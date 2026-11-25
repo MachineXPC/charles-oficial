@@ -50,6 +50,8 @@ roteador. Para acesso de fora no futuro, use uma VPN (ex.: WireGuard/Tailscale),
 - **fail2ban** no SSH, com bloqueio progressivo (1 h → até 1 semana). Bloqueios aparecem no globo.
 - **Atualizações de segurança automáticas** (sem reboot automático; o painel avisa).
 - `sysctl` endurecido (sem redirects ICMP, `kptr_restrict`, BPF restrito, hardlinks/symlinks protegidos).
+  O `ping` sem root (`net.ipv4.ping_group_range`) fica ligado — é o padrão do Debian 13 e é o que
+  permite ao monitor de internet rodar como `nobody`, sem capacidade `NET_RAW`.
 - Bluetooth desligado nos Pis.
 
 ### Serviços (isolamento)
@@ -65,8 +67,12 @@ roteador. Para acesso de fora no futuro, use uma VPN (ex.: WireGuard/Tailscale),
   | charles-rpi-metrics | 3.8 |
   | charles-claude / charles-ttyd | 4.6 (precisa de JIT e *namespaces* para o próprio sandbox do Claude Code) |
 
-- Containers: sem root (Prometheus `65534`, Gitea `1000`), sistema de arquivos **somente leitura**,
-  `cap_drop: ALL`, `no-new-privileges`.
+- Containers: sem root (Prometheus e blackbox `65534`, Gitea `1000`), sistema de arquivos
+  **somente leitura**, `cap_drop: ALL`, `no-new-privileges`. A imagem do blackbox roda como root
+  por padrão; aqui não.
+- **Reinício de serviços sem root:** uma regra do polkit (`/etc/polkit-1/rules.d/50-charles.rules`)
+  deixa o usuário `charles-core` fazer **só** `restart`, e **só** em 4 units do Charles. Nem `stop`,
+  nem `start`, nem outras units. A mesma lista está no código; um teste confere que batem.
 - A API de administração do Caddy é um socket com permissão `0600`: o Claude (outro usuário) não
   consegue reconfigurar o Caddy.
 
@@ -81,6 +87,8 @@ roteador. Para acesso de fora no futuro, use uma VPN (ex.: WireGuard/Tailscale),
   atividade, a sessão só enxerga o status geral até o PIN.
 - **CSRF**: toda requisição que altera algo precisa vir da origem do painel.
 - **Escopos**: tokens de API nunca recebem `terminal`; o token do MCP não administra nada.
+  `services:restart` permite reiniciar os serviços da lista fechada, com intervalo mínimo de 1 min
+  por serviço e registro na auditoria; o Claude não pode reiniciar a própria sessão.
 - Ações sensíveis (usuário, 2FA, PIN, tokens) **só existem na CLI local** — não há rota HTTP para elas.
 - Validação estrita de entrada; erros nunca ecoam o que foi enviado (nem senhas).
 - Limite de corpo (64 KB), cabeçalhos de segurança, documentação da API desligada em produção.
@@ -103,7 +111,8 @@ roteador. Para acesso de fora no futuro, use uma VPN (ex.: WireGuard/Tailscale),
 
 ### Claude (prompt injection)
 O Claude pode ler algo malicioso e ser induzido a agir. Por isso:
-- o MCP só oferece ações reversíveis e de baixo impacto (sem apagar, sem administrar);
+- o MCP só oferece ações reversíveis e de baixo impacto (sem apagar, sem administrar; reiniciar
+  um serviço da lista fechada é o máximo, e fica na auditoria — e vira aviso no celular);
 - o usuário `charles` não tem sudo nem acesso aos segredos do Core;
 - as permissões próprias do Claude Code (pedido de confirmação de comandos) continuam valendo —
   **não** use `--dangerously-skip-permissions` nesse Pi.
@@ -115,6 +124,18 @@ O Claude pode ler algo malicioso e ser induzido a agir. Por isso:
   métrica de sucesso → alerta "backup atrasado/falhou".
 - O storage puxa o banco do backend com uma chave SSH **restrita** (`rrsync` somente leitura, só do
   IP do storage, sem shell, sem túnel).
+
+### Avisos no celular (Telegram)
+- O bot **só envia**. Não lê mensagens nem comandos: não existe "controlar o Charles pelo Telegram".
+- Só HTTPS de saída para `api.telegram.org`; nada é aberto em casa.
+- O token do bot vai na URL da API (é assim que o Telegram funciona). Por isso o log do `httpx`
+  fica em WARNING, erros nunca carregam a exceção original (que poderia conter a URL) e o formato
+  do token é validado antes de montar a URL. Um teste garante que o token não aparece em erros.
+- Texto puro (sem HTML/Markdown): o texto de um alerta não consegue "formatar" nem esconder nada.
+- **Privacidade:** mensagens de bot passam pelos servidores do Telegram sem criptografia de ponta a
+  ponta. Por isso vão o mínimo: o resumo do alerta, a contagem e os IPs (da LAN) de falhas de login
+  — nunca o usuário tentado nem o motivo — e, por padrão, nenhum título de tarefa
+  (`task_titles = false`).
 
 ### Cadeia de suprimentos
 - Dependências Python com **hash obrigatório** (`--require-hashes`).
@@ -132,6 +153,7 @@ O Claude pode ler algo malicioso e ser induzido a agir. Por isso:
 | Senha do Prometheus | storage `credentials/prometheus-password` + backend | Caddy (hash bcrypt) / Core | apague no storage, rode o bootstrap, `charles-secret` no backend |
 | Token do MCP | `/home/charles/.config/charles/mcp.token` (0600) | Claude | `charles-admin token-revoke claude-mcp`, apague o arquivo, rode o bootstrap |
 | Token do Gitea | backend `credentials/gitea-token` | Core | revogue no Gitea, gere outro |
+| Token do bot do Telegram | backend `credentials/telegram-bot-token` | Core | @BotFather → `/revoke`, depois `charles-secret telegram-bot-token` |
 | Senha do restic | storage `credentials/restic-password` | backup | **guarde uma cópia fora do mini PC** |
 | Login da Anthropic | `/home/charles/.claude` | Claude Code | `claude` → `/logout` |
 
@@ -147,6 +169,10 @@ O Claude pode ler algo malicioso e ser induzido a agir. Por isso:
    isolamento descrito acima e manter as confirmações do Claude Code ligadas.
 5. **Certificados internos**: se o certificado raiz vazar, alguém na LAN poderia se passar pelo painel.
    A chave privada da CA fica só dentro do Caddy (`/var/lib/caddy`), legível apenas por ele.
+6. **Avisos passam por terceiros** (Telegram). Quem tiver o token do bot pode mandar mensagens
+   *como* o bot (não ler as suas, nem controlar o Charles). Se vazar, revogue no @BotFather.
+7. **Se o Pi Backend cair, os avisos caem junto** (é ele que envia). O resumo da manhã é o sinal
+   de vida: se ele não chegar, algo está errado.
 
 ## 6. Se algo der errado (resposta a incidentes)
 

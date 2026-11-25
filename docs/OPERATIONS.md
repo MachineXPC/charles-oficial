@@ -15,7 +15,47 @@ Se o Claude fechar, ele reabre sozinho em 5 s continuando a última conversa.
 
 Pedidos que usam as ferramentas do Charles (MCP):
 - "Como estão os servidores?" · "Tem algum alerta?" · "Para onde o backend está se conectando?"
-- "Crie uma tarefa urgente: trocar a fonte do Pi Display" · "Conclua a tarefa 7" · "O backup está em dia?"
+- "A internet caiu hoje?" · "Como esteve a temperatura do Pi Display nas últimas 24 h?"
+- "Crie uma tarefa urgente do projeto Homelab para sexta: trocar a fonte do Pi Display" ·
+  "O que vence esta semana no projeto ADS?" · "Conclua a tarefa 7" · "O backup está em dia?"
+- "O terminal travou, reinicie" (o Claude pode reiniciar terminal, agente e Core — nunca a própria
+  sessão; tudo fica na auditoria e, com Telegram, chega aviso no celular)
+
+## Usar o painel
+
+- **Histórico de um nó:** clique no nome do nó (ex.: "Pi Display ›"). Gráficos de CPU, RAM,
+  temperatura e rede em 6 h, 24 h ou 7 dias; passe o mouse (ou use as setas) para ver os valores;
+  "Ver tabela" mostra médias por hora/dia.
+- **Internet:** "Roteador · Lá fora · DNS" — um ponto por teste (cheio = ok, anel vermelho = falhou).
+  "Detalhes" mostra as quedas numa linha do tempo e a latência. Como ler:
+  roteador falhando → problema **em casa** (roteador, cabo, energia); só "lá fora" falhando →
+  **operadora** (reinicie o modem/ONT e, se continuar, ligue para ela); só DNS falhando → troque o
+  DNS do roteador para `1.1.1.1` e `8.8.8.8`.
+- **Reiniciar um serviço do Charles:** clique em "Pi Backend ›" → lista no fim da janela →
+  **Reiniciar** e depois **Confirmar?**. Só 4 serviços (Claude, terminal, agente, Core), no máximo
+  1 vez por minuto cada. Reiniciar o Core derruba o painel por alguns segundos (ele volta sozinho).
+- **Tarefas:** projeto e prazo são opcionais; os chips filtram por projeto; ✎ edita. "Vence hoje"
+  fica âmbar e "Atrasada", vermelha.
+- **Bloquear (modo vitrine):** a tela continua mostrando status, nós, alertas, internet e
+  armazenamento; terminal, tarefas e rede somem até o PIN.
+
+## Avisos no celular (Telegram)
+
+Configuração inicial: DEPLOY.md, seção 10. No dia a dia:
+
+| Você recebe | Quando |
+|---|---|
+| 🔴 Crítico / 🟠 Atenção | um alerta começou (uma mensagem por ciclo, mesmo que sejam vários) |
+| ✅ Resolvido … (durou X) | o alerta sumiu e ficou 2 min sem voltar |
+| 🔑 / ⚠️ Segurança | login novo pelo navegador, 3+ falhas de acesso em 15 min, token/2FA/senha alterados, serviço reiniciado |
+| ☀️ Bom dia | resumo às 8 h: status, internet de ontem, backup, tarefas vencendo — **se não chegar, o backend caiu** |
+
+- De madrugada (`quiet_hours`, padrão 23:00–07:00) só o crítico toca; os avisos de "Atenção" que
+  continuarem ativos chegam ao fim do silêncio.
+- Sem internet, os avisos ficam na fila e chegam quando ela volta, com "(aconteceu às HH:MM…)".
+- Ajustes em `/etc/charles/core.toml`, bloco `[telegram]` (horários, `min_severity = "critical"`
+  para receber menos, `enabled = false` para pausar); depois `sudo systemctl restart charles-core`.
+- Teste a qualquer hora: `$ADMIN telegram-test`.
 
 ## Ver se está tudo bem
 
@@ -40,8 +80,13 @@ ssh daniel@192.168.1.10 'cd ~/charles-v1 && sudo ./scripts/bootstrap.sh backend'
 ```
 Arquivos de configuração que você editou nunca são sobrescritos: a versão nova vira `*.new`.
 
-**Imagens do storage** (Gitea/Prometheus/Caddy): mude a versão em `deploy/storage/compose.yaml`
-depois de ler as notas da versão, envie e rode o bootstrap do storage.
+**Imagens do storage** (Gitea/Prometheus/Caddy/blackbox): mude a versão em
+`deploy/storage/compose.yaml` depois de ler as notas da versão, rode `make deploy-check` no seu PC
+(valida com os binários oficiais), envie e rode o bootstrap do storage.
+
+**Token do MCP:** se uma versão nova der ferramentas novas ao Claude que precisem de outro escopo,
+recrie o token: `$ADMIN token-revoke claude-mcp`, `sudo rm /home/charles/.config/charles/mcp.token`
+e rode o bootstrap do backend (ele cria um novo com os escopos atuais).
 
 ## Senhas, PIN, 2FA e tokens
 
@@ -107,6 +152,10 @@ de roubo, incêndio ou raio. Considere uma cópia externa periódica (veja SECUR
 | Esqueci a senha do painel | — | `$ADMIN user-password daniel` (pelo SSH) |
 | Pi lento, memória alta | Claude Code usando muita RAM | `sudo systemctl restart charles-claude` (a conversa continua com `--continue`) |
 | Disco do SD enchendo | logs / pacotes antigos | `sudo journalctl --vacuum-size=50M`, `sudo apt autoremove --purge` |
+| Internet: "Rede de casa fora" | roteador desligado/travado, cabo do mini PC solto | veja as luzes do roteador e o cabo; se a internet funciona no celular, o IP do roteador no `cluster.env` pode estar errado |
+| Internet: "Sem internet" | operadora | reinicie o modem/ONT; anote os horários (linha do tempo) para reclamar |
+| "Reiniciado há pouco. Aguarde um minuto." | intervalo mínimo entre reinícios | espere 1 min |
+| Avisos do Telegram pararam | backend fora, sem internet, ou token revogado | `journalctl -u charles-core \| grep aviso`; `$ADMIN telegram-test` mostra o erro exato |
 
 ## Onde fica cada coisa
 
@@ -118,6 +167,7 @@ de roubo, incêndio ou raio. Considere uma cópia externa periódica (veja SECUR
 | `/opt/charles/` | código instalado (Core, MCP, HUD, agente, scripts) |
 | `/var/lib/charles/` | banco do Core e bases de geolocalização |
 | `/var/backups/charles/` | cópias diárias do banco (o storage puxa daqui) |
-| `/opt/charles/storage/` | (storage) compose, Caddyfile, Prometheus, segredos do Gitea |
+| `/opt/charles/storage/` | (storage) compose, Caddyfile, Prometheus (+ regras), blackbox, segredos do Gitea |
+| `/etc/polkit-1/rules.d/50-charles.rules` | (backend) o que o Core pode reiniciar |
 | `/srv/data/gitea/` | (storage) dados do Gitea |
 | `/srv/backup/restic/` | (storage) repositório de backup criptografado |

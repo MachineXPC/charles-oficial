@@ -112,7 +112,7 @@ df -h /srv/data /srv/backup      # deve mostrar ~440G e ~220G
 Do seu PC (na pasta onde você clonou o `charles-v1`):
 ```bash
 cp deploy/cluster.env.example deploy/cluster.env
-# edite deploy/cluster.env: IPs, seu usuário, cidade (lat/lon)
+# edite deploy/cluster.env: IPs (inclusive o do roteador), seu usuário, cidade (lat/lon)
 for ip in 192.168.1.12 192.168.1.10 192.168.1.11; do
   rsync -a --exclude .venv --exclude .dev ./ daniel@$ip:~/charles-v1/
 done
@@ -129,7 +129,8 @@ cd ~/charles-v1
 sudo ./scripts/bootstrap.sh storage
 ```
 O que acontece: atualiza o sistema, endurece SSH/firewall/fail2ban, instala Docker, sobe Caddy +
-Prometheus + Gitea, cria o repositório de backup criptografado e o agente.
+Prometheus + blackbox (monitor de internet) + Gitea, cria o repositório de backup criptografado e o
+agente. Rodar de novo é seguro: se uma configuração mudou, os containers afetados são reiniciados.
 
 No fim, ele mostra os próximos passos. **Faça já o mais importante:**
 ```bash
@@ -229,7 +230,37 @@ sudo nano /etc/charles/core.toml      # descomente o bloco [gitea]
 sudo systemctl restart charles-core
 ```
 
-## 10. Seu PC
+## 10. Avisos no Telegram (opcional, recomendado)
+
+O Charles manda para o seu celular: alerta que começou e que resolveu, eventos de segurança e um
+resumo às 8 h (se o resumo não chegar, o backend caiu). De madrugada (23h–7h) só o que é crítico
+toca. O bot **só envia** — ninguém controla o Charles pelo Telegram.
+
+1. No celular, abra o Telegram, procure **@BotFather**, mande `/newbot` e escolha um nome (ex.:
+   "Charles do Daniel") e um usuário terminado em `bot`. Ele responde com um **token**
+   (`123456789:AAH...`). Trate-o como senha.
+2. No backend, grave o token (não aparece na tela):
+   ```bash
+   sudo charles-secret telegram-bot-token
+   ```
+3. No Telegram, abra o seu bot e mande `/start`. Depois, no backend:
+   ```bash
+   sudo -u charles-core charles-admin --config /etc/charles/core.toml telegram-chat-id
+   ```
+   Ele mostra `chat_id = 123456789 (Daniel; ...)`.
+4. Ative no `core.toml` (descomente o bloco `[telegram]` no fim e ponha o seu `chat_id`):
+   ```bash
+   sudo nano /etc/charles/core.toml
+   sudo systemctl restart charles-core
+   sudo -u charles-core charles-admin --config /etc/charles/core.toml telegram-test
+   ```
+   A mensagem de teste deve chegar em segundos. Se der `HTTP 401`, o token está errado; `HTTP 400`,
+   o `chat_id` está errado ou faltou o `/start`.
+
+> Rodar o bootstrap de novo **não** apaga suas edições no `core.toml`: se o modelo mudou, a versão
+> nova fica ao lado, em `core.toml.new`, para você comparar.
+
+## 11. Seu PC
 
 1. **Nomes:** adicione ao arquivo hosts
    (Windows: abra o Bloco de Notas como administrador → `C:\Windows\System32\drivers\etc\hosts`;
@@ -244,12 +275,16 @@ sudo systemctl restart charles-core
    - Firefox usa o próprio repositório: Configurações → Certificados → Importar.
 3. Abra https://charles.home.arpa e https://git.charles.home.arpa.
 
-## 11. Checklist final
+## 12. Checklist final
 
 - [ ] `charles-admin check` no backend termina com "Tudo certo."
 - [ ] O painel mostra os 3 nós **online** e o reator verde (ou com motivos que você entende)
 - [ ] O terminal do painel abre o Claude; feche a aba e abra de novo — a conversa continua
 - [ ] Botão **Bloquear** esconde o terminal; o PIN desbloqueia
+- [ ] Painel **Internet** mostra "Internet OK" e o roteador respondendo
+- [ ] Clique em **Pi Backend** → "Terminal web" → **Reiniciar** (duas vezes, para confirmar):
+      o terminal volta em segundos
+- [ ] (Se configurou o Telegram) `charles-admin telegram-test` chega no celular
 - [ ] Peça ao Claude: *"crie uma tarefa para revisar o backup amanhã"* — ela aparece no kanban
 - [ ] No storage: `sudo systemctl start charles-backup` e depois `journalctl -u charles-backup -n 20`
       → "backup concluído"; o painel mostra **Backup em dia**
@@ -266,3 +301,7 @@ sudo systemctl restart charles-core
 | Display mostra erro de certificado | CA do backend não instalada | rode o bootstrap do display com `--backend-ca` |
 | Painel diz "Prometheus inacessível" | faltou a senha ou o certificado do storage no backend | passo 7.4 |
 | Nó aparece "fora do ar" | firewall do nó ou node_exporter parado | `systemctl status prometheus-node-exporter`; `sudo ufw status` |
+| Internet diz "Rede de casa fora", mas a internet funciona | `CHARLES_ROUTER_IP` errado (ou o roteador não responde a ping) | `ip route \| grep default` no storage; corrija o `cluster.env` e rode o bootstrap do storage de novo |
+| Painel de internet "Sem medições" | blackbox parado | no storage: `sudo docker compose --project-directory /opt/charles/storage logs blackbox` |
+| Reiniciar serviço dá "polkit"/"não autorizado" | regra do polkit ausente | `ls /etc/polkit-1/rules.d/50-charles.rules`; rode o bootstrap do backend de novo |
+| Telegram: `HTTP 400 chat not found` | faltou mandar `/start` para o bot, ou `chat_id` errado | passo 10.3 |

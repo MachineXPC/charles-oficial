@@ -10,14 +10,27 @@ sempre aberta para conversar e agir.
 
 - **Claude sempre disponível**: sessão persistente (tmux) no Pi Backend, acessível pelo painel ou por
   SSH, que reabre sozinha e continua a última conversa.
-- **O Claude age, não só conversa**: ferramentas MCP para consultar status, alertas, rede e backup e
-  para gerenciar suas tarefas — com permissões mínimas.
+- **O Claude age, não só conversa**: ferramentas MCP para consultar status, histórico, internet,
+  alertas, rede e backup, gerenciar suas tarefas e reiniciar serviços do Charles — com permissões
+  mínimas.
 - **Monitoramento dos 3 nós**: CPU, RAM, temperatura, disco, rede, subtensão do Raspberry Pi,
-  atualizações pendentes, reinício pendente; 13 regras de alerta.
+  atualizações pendentes, reinício pendente; 19 regras de alerta. Clique num nó para ver o
+  **histórico** de 6 h, 24 h ou 7 dias (gráficos + tabela).
+- **Monitor de internet com diagnóstico**: testa a cada 30 s o roteador, a internet (ping e HTTPS)
+  e o DNS, e diz **onde** está o problema — rede de casa, operadora ou só DNS —, com as quedas do
+  dia/semana numa linha do tempo.
+- **Avisos no celular (Telegram)**: alerta que começa e que resolve, silêncio de madrugada (só o
+  crítico toca), eventos de segurança e um resumo toda manhã. Sem internet, os avisos esperam na
+  fila e chegam depois, com o horário.
 - **Reator de status**: verde/âmbar/vermelho com os motivos em português.
 - **Globo de conexões**: para onde cada nó está falando (geolocalização offline) e quem foi
   bloqueado pelo fail2ban.
-- **Kanban com limite de foco**: no máximo 3 tarefas em "Fazendo".
+- **Kanban com projetos e prazos**: filtro por projeto, "vence hoje"/"atrasada", e no máximo 3
+  tarefas em "Fazendo" (limite de foco).
+- **Reiniciar serviços pelo painel**: lista fechada de 4 serviços do Charles, com confirmação,
+  intervalo mínimo e auditoria; o Core continua sem root (regra do polkit).
+- **Modo vitrine**: bloqueada, a tela continua mostrando status, internet e armazenamento; terminal,
+  tarefas e rede pedem o PIN.
 - **Git próprio (Gitea)** e **backup diário criptografado (restic)** no mini PC; drive pessoal
   previsto para depois.
 - **Segurança em camadas**: HTTPS, 2FA, PIN na tela, firewall, fail2ban, sandbox do systemd,
@@ -29,7 +42,7 @@ sempre aberta para conversar e agir.
 |---|---|---|
 | Pi Backend | Raspberry Pi 3B | API + painel (Charles Core), Caddy, Claude Code, MCP |
 | Pi Display | Raspberry Pi 3B + monitor | painel em tela cheia (Chromium kiosk) |
-| Storage | mini PC + 3 SSDs | Prometheus, Gitea, backup |
+| Storage | mini PC + 3 SSDs | Prometheus, monitor de internet (blackbox), Gitea, backup |
 
 Arquitetura completa, diagramas e o porquê de cada decisão: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -66,15 +79,18 @@ docs/        arquitetura, segurança, instalação e operação
 ```bash
 make dev        # cria .venv com tudo
 make check      # lint + tipos + testes + shellcheck (o mesmo que o CI roda)
+make deploy-check  # valida prometheus/regras/blackbox/compose com os binários oficiais (Docker)
 make demo       # sobe o modo demo
 make hud-smoke  # testa o painel no Chromium (precisa do Playwright e do demo rodando)
 ```
 
 ## Estado do projeto
 
-Testado neste repositório: 117 testes automatizados, validação de todas as configurações com as
-ferramentas oficiais (`caddy validate`, `promtool`, `systemd-analyze`, ShellCheck) e um teste de
-ponta a ponta com Prometheus, Gitea e Caddy reais em Docker, agente real e backup real.
+Testado neste repositório: 182 testes automatizados (Python), 6 cenários de teste das regras de
+alerta (`promtool test rules`), um roteiro de 16 passos no Chromium (`make hud-smoke`), validação de
+todas as configurações com as ferramentas oficiais (`caddy validate`, `promtool`, blackbox
+`--config.check`, `docker compose config`, `systemd-analyze`, ShellCheck) e testes de ponta a ponta
+com Prometheus, blackbox, Gitea e Caddy reais em Docker, agente real e backup real.
 
 **Ainda não validado no hardware de verdade**: a execução completa dos scripts de bootstrap nos
 Pis e no mini PC, o kiosk na tela física e o desempenho do Claude Code no Pi 3B (1 GB de RAM é o

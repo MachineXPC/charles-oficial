@@ -70,17 +70,17 @@ limpa / hexagonal): as setas de dependência só apontam para dentro.
 
 ```
 api/              ← HTTP: rotas, validação de entrada, cookies, cabeçalhos de segurança
-application/      ← casos de uso: o que o sistema faz (login, visão geral, tarefas...)
+application/      ← casos de uso: o que o sistema faz (login, visão geral, tarefas, internet, avisos...)
   ports.py        ← CONTRATOS (interfaces) que a infraestrutura precisa cumprir
 domain/           ← regras puras: saúde dos nós, limite de foco, escopos, validações
-infrastructure/   ← detalhes: SQLite, Prometheus, agentes, GeoIP, Gitea, Argon2, TOTP
+infrastructure/   ← detalhes: SQLite, Prometheus, agentes, GeoIP, Gitea, Argon2, TOTP, systemd, Telegram
 bootstrap.py      ← raiz de composição: o ÚNICO lugar que liga contratos a implementações
 ```
 
 Por que isso importa na prática:
 
 - **Testável sem hardware.** As regras (domínio) e os casos de uso são testados com dublês; não é
-  preciso Pi, Prometheus nem rede. São 117 testes rodando em segundos.
+  preciso Pi, Prometheus nem rede. São 182 testes rodando em segundos.
 - **Trocar uma peça não espalha mudança.** O "modo demo" é só outro conjunto de adaptadores
   ligado no `bootstrap.py` — nenhuma regra de negócio sabe que ele existe.
 - **Falha parcial não derruba o painel.** Se o Prometheus ou um agente cair, o caso de uso
@@ -94,6 +94,17 @@ Outros pontos do Core:
   máximo 1×/min — menos escrita no cartão SD.
 - **Log só de erros e requisições lentas**, em JSON (uma linha por evento): o painel consulta a
   API o tempo todo e logar tudo desgastaria o SD.
+- **Monitor de internet** (`domain/internet.py`): o blackbox_exporter mede; o Core *diagnostica*.
+  A regra central separa as causas, porque cada uma pede uma ação diferente: roteador sem resposta
+  → problema em casa; roteador ok e nada lá fora → operadora; ping ok e DNS falhando → trocar o DNS.
+  Quedas são contadas numa série "a internet caiu em algum momento deste bloco?"
+  (`min_over_time`), e buracos na medição contam como "sem dados", nunca como queda.
+- **Avisos** (`application/notifications.py`): um ciclo de fundo a cada 30 s, dentro do próprio
+  processo do Core (1 worker, sem duplicatas). Avisa **mudanças** (começou/resolveu), com carência
+  de 2 min antes de dar algo como resolvido. O estado e a fila de saída ficam no SQLite: reiniciar
+  não repete avisos, e sem internet nada se perde.
+- **Reinício de serviços** (`application/services.py`): lista fechada no código *e* numa regra do
+  polkit — o Core pede `systemctl restart` sem nunca ser root.
 
 ### 2.2 Agente (`agent/charles_agent.py`)
 
@@ -108,17 +119,22 @@ Cada requisição exige assinatura **HMAC-SHA256** de `método + caminho + carim
 
 ### 2.3 Servidor MCP (`mcp/`)
 
-Processo que o Claude Code inicia (stdio). Expõe 7 ferramentas: status, rede, armazenamento,
-listar/criar/mover/concluir tarefa. Fala com o Core usando um token com escopos
-`status:read, network:read, tasks:read, tasks:write` — **sem** terminal, sem administração e
-sem apagar tarefas.
+Processo que o Claude Code inicia (stdio). Expõe 12 ferramentas: status, histórico de um nó,
+internet, rede, armazenamento, listar/criar/editar/mover/concluir tarefa, listar e reiniciar
+serviços. Fala com o Core usando um token com escopos
+`status:read, network:read, tasks:read, tasks:write, services:restart` — **sem** terminal, sem
+administração e sem apagar tarefas. O Claude não pode reiniciar a própria sessão (só uma pessoa,
+pelo painel).
 
 ### 2.4 HUD (`web/`)
 
 HTML + CSS + JavaScript puro (módulos ES), **sem etapa de build e sem nada de terceiros**:
 nada para baixar da internet e compatível com uma CSP estrita. Painéis: reator de status, nós
-(barras + mini-gráfico de CPU), alertas, terminal, globo de conexões + tabela, kanban,
-armazenamento/backup/Gitea. Telas de login (com 2FA) e de bloqueio (PIN).
+(barras + mini-gráfico de CPU; clique abre o histórico), alertas, internet, terminal, globo de
+conexões + tabela, kanban com projetos e prazos, armazenamento/backup/Gitea. Telas de login (com
+2FA) e de bloqueio (PIN). Bloqueado, o painel vira **vitrine**: status continua visível, o resto
+some da página (não só da vista). Gráficos em SVG próprio (`charts.js`), com dica, teclado e
+tabela equivalente.
 
 O globo é uma **projeção ortográfica desenhada em canvas 2D** (contornos Natural Earth, 55 KB),
 limitada a ~15 quadros/s, pausada quando a aba some ou a tela bloqueia.
@@ -127,8 +143,10 @@ limitada a ~15 quadros/s, pausada quando a aba some ou a tela bloqueia.
 
 - **Caddy** (backend e storage): HTTPS com autoridade certificadora interna, renovação
   automática, restrição à LAN, e no backend o `forward_auth` do terminal.
-- **Prometheus** + regras de alerta (13) + **node_exporter** em cada nó, com coletores de
-  atualizações pendentes (`apt`) e um coletor próprio de subtensão do Raspberry Pi.
+- **Prometheus** + regras de alerta (19, com testes `promtool`) + **node_exporter** em cada nó,
+  com coletores de atualizações pendentes (`apt`) e um coletor próprio de subtensão do Raspberry Pi.
+- **blackbox_exporter** no mini PC: ping no roteador, ping e HTTPS lá fora, DNS do roteador e da
+  Cloudflare, a cada 30 s (menos de 1 MB por dia de tráfego).
 - **Gitea** (rootless) com SQLite. Git só por HTTPS.
 - **restic**: backup criptografado e deduplicado, no SSD separado.
 
@@ -214,16 +232,37 @@ Reservado pela RFC 8375 para redes domésticas: nunca colide com um site real.
 dependências têm versão pré-compilada para ARM64 (verificado para Python 3.11 e 3.13): o Pi não
 precisa compilar nada.
 
+**ADR-12 — Avisos pelo Telegram, só de saída.**
+Um bot do Telegram é grátis, chega no celular com notificação e não exige abrir porta nenhuma em
+casa (só HTTPS de saída). O bot **só envia**: não lê comandos, então ninguém controla o Charles
+pelo Telegram. *Custo:* as mensagens passam pelos servidores do Telegram (chat de bot não tem
+criptografia de ponta a ponta) — por isso elas levam o mínimo: resumo do alerta, sem detalhes de
+falhas de login e, por padrão, sem títulos de tarefas. *Descartados:* e-mail (exigiria conta SMTP
+e cai no spam), ntfy auto-hospedado (mais um serviço no Pi de 1 GB; fica como alternativa).
+
+**ADR-13 — Monitor de internet com blackbox_exporter no mini PC.**
+Ferramenta padrão do Prometheus, ~15 MB de RAM, no nó que já tem Docker e SSD. O diagnóstico
+(casa × operadora × DNS) fica no Core, testável sem rede. *Descartado:* teste de velocidade
+periódico — consome dados da franquia, depende de servidor de terceiros e mede mal a qualidade
+do dia a dia (latência e perda dizem mais).
+
+**ADR-14 — Reinício de serviços: lista fechada em dois lugares.**
+O Core precisa reiniciar o terminal/agente/ele mesmo sem virar root. Uma regra do polkit permite
+ao usuário `charles-core` **só** o verbo `restart` em 4 units; a mesma lista existe no código, e
+um teste garante que as duas batem (e executa a regra). Mesmo um bug no Core não dá poder sobre
+outras units.
+
 ## 6. Como testamos
 
 | Nível | O que cobre |
 |---|---|
-| Unitário (domínio/aplicação) | regras de saúde, limite de foco, escopos, TOTP (vetor do RFC 6238), sessões, PIN |
-| API (TestClient) | cookies, CSRF, cabeçalhos, bloqueio de tela, terminal, tokens, limites |
-| Integração | agente real ↔ cliente do Core (HMAC); MCP real ↔ API real |
-| Front-end | Playwright/Chromium: login, painel, tarefas, globo, bloqueio, 3 tamanhos de tela |
-| Deploy | ShellCheck, `systemd-analyze verify/security`, `caddy validate`, `promtool`, `docker compose config` |
-| Ponta a ponta | Core em modo produção + Prometheus/Gitea/Caddy reais em Docker + agente real + backup real com restic |
+| Unitário (domínio/aplicação) | regras de saúde, limite de foco, prazos, escopos, TOTP (vetor do RFC 6238), sessões, PIN, diagnóstico de internet, contagem de quedas, quando avisar (silêncio, carência, fila sem internet) |
+| API (TestClient) | cookies, CSRF, cabeçalhos, bloqueio de tela, terminal, tokens, limites, reinício de serviços |
+| Integração | agente real ↔ cliente do Core (HMAC); MCP real ↔ API real; regra do polkit executada; ciclo de avisos dentro do app |
+| Regras de alerta | `promtool test rules`: operadora fora, roteador fora, só DNS, lenta + perda, perda sem falso "sem internet", blackbox parado |
+| Front-end | Playwright/Chromium (`make hud-smoke`, 16 passos): login, painel, tarefas/projetos/prazos, histórico, serviços, internet, globo, vitrine, 3 tamanhos de tela, nenhum "null/undefined/NaN" na tela, zero erros de console/CSP |
+| Deploy | ShellCheck, `systemd-analyze verify/security`, `caddy validate`, `make deploy-check` (`promtool`, blackbox `--config.check`, `docker compose config`) |
+| Ponta a ponta | Core em modo produção + Prometheus/Gitea/Caddy/blackbox reais em Docker + agente real + backup real com restic |
 
 **Ainda não validado em hardware real** (depende dos Pis e do mini PC): os scripts de bootstrap
 completos, o kiosk na tela física e o desempenho do Claude Code no Pi 3B.
