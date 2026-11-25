@@ -5,7 +5,7 @@ import { Globe } from "../globe.js";
 let globe = null;
 
 function place(loc, scope) {
-  if (!loc) return scope === "lan" ? "Rede local" : "Local desconhecido";
+  if (!loc) return scope === "lan" ? "Rede local" : "Internet (sem base GeoIP)";
   return [loc.org, loc.city || loc.country].filter(Boolean).join(" · ") || loc.country_code || "—";
 }
 

@@ -87,10 +87,10 @@ function drawSpark(svgEl, values) {
     svgEl.replaceChildren();
     return;
   }
-  const step = width / (HISTORY - 1);
-  const offset = (HISTORY - values.length) * step;
+  // Ocupa a largura toda já nas primeiras leituras (escala acompanha o histórico disponível).
+  const step = (width - 8) / (values.length - 1);
   const y = (v) => height - 4 - (Math.min(100, v) / 100) * (height - 8);
-  const pts = values.map((v, i) => `${(offset + i * step).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  const pts = values.map((v, i) => `${(4 + i * step).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
   const last = values[values.length - 1];
   const min = Math.min(...values);
   const max = Math.max(...values);
@@ -139,6 +139,18 @@ export function renderNodes(overview) {
     }
     drawSpark(card.spark, cpuHistory.get(node.name) ?? []);
 
+    if (node.online !== true) {
+      card.foot.replaceChildren(
+        h("span", {
+          class: "muted",
+          text:
+            node.online === false
+              ? "O Prometheus não consegue ler este nó: ele está desligado, sem rede ou com o node_exporter parado."
+              : "Ainda sem métricas deste nó.",
+        }),
+      );
+      continue;
+    }
     const chips = [h("span", { class: "tag tag--plain", text: `ligado ${duration(node.uptime_seconds)}` })];
     chips.push(h("span", { class: "tag tag--plain", text: `↓ ${rate(node.net_rx_bytes_per_second)} ↑ ${rate(node.net_tx_bytes_per_second)}` }));
     if (node.memory_total_bytes) chips.push(h("span", { class: "tag tag--plain", text: `RAM ${bytes(node.memory_total_bytes)}` }));

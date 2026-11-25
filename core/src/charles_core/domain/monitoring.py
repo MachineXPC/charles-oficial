@@ -150,9 +150,13 @@ class Alert:
     active_since: datetime | None = None
 
 
-def alerts_health(alerts: Iterable[Alert]) -> Health:
+def alerts_health(alerts: Iterable[Alert], offline_nodes: frozenset[str] = frozenset()) -> Health:
+    """Alertas viram motivos do reator. Alertas de um nó que já aparece como fora do ar
+    não repetem o problema (o motivo "fora do ar" já está lá)."""
     healths = []
     for a in alerts:
+        if a.node is not None and a.node in offline_nodes:
+            continue
         if a.severity is AlertSeverity.CRITICAL:
             healths.append(Health(HealthLevel.CRITICAL, (a.summary,)))
         elif a.severity is AlertSeverity.WARNING:

@@ -64,6 +64,7 @@ install_code() {
   put "$REPO_ROOT/deploy/backend/charles-session.sh" "$OPT/bin/charles-session" 0755
   put "$REPO_ROOT/deploy/backend/update-geoip.sh" "$OPT/bin/update-geoip.sh" 0755
   put "$REPO_ROOT/deploy/backend/charles-secret.sh" /usr/local/sbin/charles-secret 0755
+  put "$REPO_ROOT/scripts/dev/mcp_smoke.py" "$OPT/bin/charles-mcp-check.py" 0644
   ln -sf "$OPT/core/venv/bin/charles-admin" /usr/local/bin/charles-admin
   ok "Core $("$OPT/core/venv/bin/python" -c 'import charles_core; print(charles_core.__version__)') instalado"
 }
@@ -194,7 +195,8 @@ backend_summary() {
        sudo charles-secret agent-key-display
        sudo charles-secret agent-key-storage
        sudo charles-secret prometheus-password     (no storage: sudo cat $CREDS/prometheus-password)
-       ./scripts/fetch-ca.sh ${CHARLES_ADMIN_USER}@${CHARLES_STORAGE_IP} /opt/charles/storage/pki/storage-root.crt $ETC/pki/storage-root.crt
+       (no seu PC) scp -3 ${CHARLES_ADMIN_USER}@${CHARLES_STORAGE_IP}:/opt/charles/storage/pki/storage-root.crt ${CHARLES_ADMIN_USER}@${CHARLES_BACKEND_IP}:~/
+       sudo ./scripts/install-ca.sh ~/storage-root.crt $ETC/pki/storage-root.crt
        sudo systemctl restart charles-core
 
   3. Claude Code (se ainda não instalou): sudo ./scripts/bootstrap.sh backend --install-claude

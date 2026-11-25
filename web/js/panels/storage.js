@@ -23,7 +23,10 @@ export function renderStorage(data, thresholds) {
       },
       h("span", { class: "meter__name", text: v.name }),
       h("span", { class: "meter__bar" }, fill),
-      h("span", { class: "meter__value", text: `${pct(v.used_percent)} · ${bytes(v.size_bytes)}` }),
+      h("span", {
+        class: "meter__value",
+        text: v.used_percent == null ? "sem dados" : `${pct(v.used_percent)} · ${bytes(v.size_bytes)}`,
+      }),
     );
   });
   const box = $("volumes");

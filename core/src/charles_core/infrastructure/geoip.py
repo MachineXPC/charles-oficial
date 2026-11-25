@@ -73,6 +73,6 @@ class MaxMindGeoLocator:
 def build_geolocator(city_db: Path | None, asn_db: Path | None) -> MaxMindGeoLocator | NullGeoLocator:
     if city_db is None or not city_db.exists():
         if city_db is not None:
-            log.warning("base GeoIP não encontrada; globo mostrará só a lista", extra={"path": str(city_db)})
+            log.warning("base GeoIP não encontrada em %s; o globo mostrará só a lista", city_db)
         return NullGeoLocator()
     return MaxMindGeoLocator(city_db, asn_db)

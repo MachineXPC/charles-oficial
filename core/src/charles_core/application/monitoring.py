@@ -53,7 +53,7 @@ class AgentSnapshots:
         out: dict[str, AgentSnapshot | BaseException] = {}
         for name, result in zip(names, results, strict=True):
             if isinstance(result, BaseException):
-                log.warning("agente indisponível", extra={"node": name, "error": _describe(result)})
+                log.warning("agente do nó %s indisponível: %s", name, _describe(result), extra={"node": name})
             out[name] = result
         return out
 
@@ -93,7 +93,7 @@ class MonitoringService:
 
         metrics: dict[str, NodeMetrics] = {}
         if isinstance(metrics_r, BaseException):
-            log.warning("prometheus indisponível", extra={"error": _describe(metrics_r)})
+            log.warning("prometheus indisponível: %s", _describe(metrics_r))
             sources.append(SourceStatus("prometheus", False, _describe(metrics_r)))
         else:
             metrics = metrics_r
@@ -119,7 +119,8 @@ class MonitoringService:
             statuses.append(NodeStatus(info=info, metrics=m, health=evaluate_node(info, m, self._thresholds)))
 
         parts: list[Health] = [s.health for s in statuses]
-        parts.append(alerts_health(alerts))
+        offline = frozenset(s.info.name for s in statuses if s.metrics.online is False)
+        parts.append(alerts_health(alerts, offline))
         parts.append(assistant.health())
         overall = worst(parts)
 

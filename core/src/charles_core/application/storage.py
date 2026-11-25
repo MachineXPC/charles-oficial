@@ -54,7 +54,7 @@ class StorageService:
         else:
             volumes = vol_r
         if isinstance(repo_r, BaseException):
-            log.warning("gitea indisponível", extra={"error": str(repo_r)})
+            log.warning("gitea indisponível: %s", repo_r)
             failed.append("gitea")
         else:
             repos = repo_r

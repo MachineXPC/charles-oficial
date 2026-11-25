@@ -7,10 +7,7 @@ let activityHandler = () => {};
 export function configureTerminal(isDemo, onActivity) {
   demo = isDemo;
   activityHandler = onActivity;
-  $("btn-terminal-reload").addEventListener("click", () => {
-    unmountTerminal();
-    mountTerminal();
-  });
+  $("btn-terminal-reload").addEventListener("click", reconnect);
   $("btn-terminal-max").addEventListener("click", (e) => {
     const panel = $("terminal-panel");
     const max = panel.classList.toggle("is-max");
@@ -19,19 +16,66 @@ export function configureTerminal(isDemo, onActivity) {
   });
 }
 
-export function mountTerminal() {
+let mountSeq = 0;
+
+function placeholder(title, text, retry = false) {
+  const box = h("div", { class: "terminal__placeholder" }, h("strong", { text: title }), text);
+  if (retry) {
+    box.append(
+      h("p", {}, h("button", { class: "btn btn--small", type: "button", text: "Tentar de novo", on: { click: reconnect } })),
+    );
+  }
+  return box;
+}
+
+function unavailable(status) {
+  if (status === 401 || status === 403) {
+    return placeholder("Terminal bloqueado", "Sua sessão expirou ou a tela está bloqueada. Entre de novo.", true);
+  }
+  if (status === 404) {
+    return placeholder(
+      "Terminal não encontrado",
+      "Abra o painel pelo endereço HTTPS do Caddy (ex.: https://charles.home.arpa); é ele que liga o terminal.",
+      true,
+    );
+  }
+  return placeholder(
+    "Terminal sem resposta",
+    "O ttyd não respondeu. No backend, veja: systemctl status charles-ttyd charles-claude",
+    true,
+  );
+}
+
+function reconnect() {
+  unmountTerminal();
+  mountTerminal();
+}
+
+export async function mountTerminal() {
   const slot = $("terminal-slot");
   if (slot.firstChild) return;
   if (demo) {
     slot.append(
-      h(
-        "div",
-        { class: "terminal__placeholder" },
-        h("strong", { text: "Terminal do Claude" }),
-        "No Pi Backend, aqui aparece a sessão persistente do Claude Code (tmux + ttyd). ",
-        "No modo demo não há terminal real.",
+      placeholder(
+        "Terminal do Claude",
+        "No Pi Backend, aqui aparece a sessão persistente do Claude Code (tmux + ttyd). No modo demo não há terminal real.",
       ),
     );
+    return;
+  }
+  const seq = ++mountSeq;
+  slot.append(placeholder("Conectando ao terminal…", ""));
+  // Testa antes de abrir: assim uma falha vira uma mensagem clara, não um quadro branco.
+  let status = 0;
+  try {
+    status = (await fetch("/terminal/", { credentials: "same-origin", cache: "no-store" })).status;
+  } catch {
+    status = 0;
+  }
+  if (seq !== mountSeq) return; // a tela mudou (ex.: bloqueou) enquanto testava
+  slot.replaceChildren();
+  if (status !== 200) {
+    slot.append(unavailable(status));
     return;
   }
   const frame = h("iframe", {
@@ -52,6 +96,7 @@ export function mountTerminal() {
 }
 
 export function unmountTerminal() {
+  mountSeq += 1;
   // Remover o iframe fecha o WebSocket: com a tela bloqueada, o terminal fica realmente inacessível.
   $("terminal-slot").replaceChildren();
   $("terminal-panel").classList.remove("is-max");

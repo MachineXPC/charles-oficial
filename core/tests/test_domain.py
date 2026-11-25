@@ -76,6 +76,13 @@ class TestNodeHealth:
         alerts = [Alert("X", AlertSeverity.INFO, "info"), Alert("Y", AlertSeverity.WARNING, "aviso")]
         assert alerts_health(alerts) == Health(HealthLevel.WARNING, ("aviso",))
 
+    def test_alerts_of_offline_nodes_are_not_repeated(self) -> None:
+        alerts = [
+            Alert("NodeDown", AlertSeverity.CRITICAL, "display está fora do ar", node="display"),
+            Alert("DiskFull", AlertSeverity.CRITICAL, "storage: disco cheio", node="storage"),
+        ]
+        assert alerts_health(alerts, frozenset({"display"})).reasons == ("storage: disco cheio",)
+
     def test_assistant_down_is_warning(self) -> None:
         assert AssistantStatus(running=False).health().level is HealthLevel.WARNING
 

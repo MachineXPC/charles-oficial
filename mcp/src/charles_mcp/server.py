@@ -8,6 +8,7 @@ enganado por um texto malicioso (prompt injection), o estrago possível é peque
 
 from __future__ import annotations
 
+import logging
 import os
 import sys
 from datetime import UTC, datetime
@@ -227,6 +228,8 @@ def build_server(api: CharlesApi) -> MCPServer:
 
 
 def main() -> None:
+    # Cada consulta HTTP no log só polui a saída que o Claude Code guarda.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     build_server(CharlesApi.from_env()).run()
 
 

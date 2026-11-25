@@ -1,0 +1,160 @@
+# Segurança do Charles V1
+
+Segurança aqui segue **defesa em camadas**: nenhuma proteção sozinha é suficiente, e cada camada
+supõe que a anterior pode falhar.
+
+## 1. O que estamos protegendo
+
+| Ativo | Por que importa |
+|---|---|
+| Sessão do Claude Code (terminal) | Executa comandos como o usuário `charles` e usa sua conta da Anthropic |
+| Login da Anthropic no Pi | Dá acesso à sua assinatura |
+| Banco do Core | Hash da senha, segredo do 2FA, PIN, tarefas, auditoria |
+| Repositórios do Gitea | Seu código |
+| Backups | Cópia de tudo acima |
+| Segredos (chaves dos agentes, senha do Prometheus, tokens) | Abrem as outras portas |
+
+## 2. De quem
+
+| Ameaça | Exemplo realista |
+|---|---|
+| Aparelho comprometido na rede | Câmera IP ou TV com malware tentando senhas no SSH |
+| Visita / pessoa com acesso físico | Alguém sentando em frente ao painel da sala |
+| Conteúdo malicioso lido pelo Claude | Uma página ou arquivo com instruções escondidas (*prompt injection*) |
+| Cadeia de suprimentos | Pacote Python ou imagem Docker adulterada |
+| Falha de hardware / erro humano | SSD morre, `rm` no lugar errado, cartão SD corrompe |
+
+**Fora do escopo (por decisão):** acesso pela internet. Nada é exposto ao mundo; não abra portas no
+roteador. Para acesso de fora no futuro, use uma VPN (ex.: WireGuard/Tailscale), nunca port-forward.
+
+## 3. Camadas
+
+### Rede
+- **ufw** em todos os nós: nega toda entrada por padrão. Só passa o necessário, e de quem precisa
+  (ex.: métricas `:9100` só a partir do IP do storage; agente `:9101` só a partir do backend).
+- SSH só da LAN e com **limite de taxa** (`ufw limit`).
+- Portas internas presas a `127.0.0.1` (Core, Prometheus, Gitea) ou a socket UNIX (ttyd).
+- Caddy recusa qualquer IP fora das faixas privadas (segunda barreira se o roteador falhar).
+- No storage, Caddy/Prometheus usam a rede do host justamente para que o **ufw continue valendo**
+  (portas publicadas pelo Docker normalmente ignoram o ufw).
+
+### Transporte
+- HTTPS em tudo que o navegador toca (Caddy, autoridade interna, renovação automática, HSTS).
+- Confiança no certificado raiz estabelecida **via SSH** e conferida pela impressão digital
+  (`scripts/install-ca.sh`), nunca baixada por HTTP.
+- Agentes: requisições assinadas com HMAC-SHA256 + carimbo de tempo (±30 s) + nonce de uso único.
+
+### Sistema operacional
+- SSH **só com chave**, sem root, `AllowUsers` explícito. O script **se recusa** a desligar a senha
+  se você ainda não tiver chave cadastrada (evita te trancar para fora).
+- **fail2ban** no SSH, com bloqueio progressivo (1 h → até 1 semana). Bloqueios aparecem no globo.
+- **Atualizações de segurança automáticas** (sem reboot automático; o painel avisa).
+- `sysctl` endurecido (sem redirects ICMP, `kptr_restrict`, BPF restrito, hardlinks/symlinks protegidos).
+- Bluetooth desligado nos Pis.
+
+### Serviços (isolamento)
+- **Um usuário por função:** `charles` (Claude), `charles-core` (API), `charles-agent` (leitura de
+  `/proc`), `charles-backup` (só `rsync` de leitura), `kiosk` (só o navegador).
+- Sandbox do systemd. Nota de exposição (`systemd-analyze security`, 0 = máximo isolamento):
+
+  | Serviço | Nota |
+  |---|---|
+  | charles-db-backup | 0.7 |
+  | charles-core | 1.4 |
+  | charles-agent | 1.6 |
+  | charles-rpi-metrics | 3.8 |
+  | charles-claude / charles-ttyd | 4.6 (precisa de JIT e *namespaces* para o próprio sandbox do Claude Code) |
+
+- Containers: sem root (Prometheus `65534`, Gitea `1000`), sistema de arquivos **somente leitura**,
+  `cap_drop: ALL`, `no-new-privileges`.
+- A API de administração do Caddy é um socket com permissão `0600`: o Claude (outro usuário) não
+  consegue reconfigurar o Caddy.
+
+### Aplicação (Charles Core)
+- Senhas e PIN com **Argon2id** (perfil OWASP, leve o bastante para o Pi).
+- **2FA TOTP** opcional (recomendado), com proteção contra reuso do mesmo código.
+- Mesma resposta e mesmo tempo para "usuário inexistente" e "senha errada" (sem enumeração).
+- **Limite de tentativas** por IP e global; 5 erros de PIN encerram a sessão.
+- Sessões **no servidor**; o navegador só guarda um token aleatório de 256 bits, e o banco só guarda
+  o **SHA-256** dele. Cookie `__Host-`, `HttpOnly`, `Secure`, `SameSite=Strict`.
+- **Bloqueio por inatividade validado no servidor** (não depende do JavaScript): após 10 min sem
+  atividade, a sessão só enxerga o status geral até o PIN.
+- **CSRF**: toda requisição que altera algo precisa vir da origem do painel.
+- **Escopos**: tokens de API nunca recebem `terminal`; o token do MCP não administra nada.
+- Ações sensíveis (usuário, 2FA, PIN, tokens) **só existem na CLI local** — não há rota HTTP para elas.
+- Validação estrita de entrada; erros nunca ecoam o que foi enviado (nem senhas).
+- Limite de corpo (64 KB), cabeçalhos de segurança, documentação da API desligada em produção.
+- Todo dado externo (agentes, Prometheus, Gitea) é validado antes de usar: um nó comprometido não
+  derruba o Core.
+
+### Interface (HUD)
+- **CSP estrita**: só scripts/estilos do próprio servidor, nada inline, nada de terceiros.
+- Nenhum dado vira HTML (`textContent` sempre). Um teste automático proíbe `innerHTML`, `eval`,
+  scripts e estilos embutidos.
+- O terminal é testado antes de abrir; travar a tela **remove** o terminal (fecha o WebSocket).
+- Origem do WebSocket do terminal checada duas vezes (Core e ttyd `--check-origin`).
+
+### Painel físico (Display)
+- Usuário `kiosk` sem senha, sem sudo e fora do `AllowUsers` do SSH.
+- Chromium com política gerenciada: **só abre o endereço do Charles**; sem DevTools, downloads,
+  modo anônimo, extensões, impressão.
+- `Ctrl+Alt+F2` e `Ctrl+Alt+Backspace` desativados no X.
+- Sessão "painel fixo" dura 30 dias, mas **bloqueia por PIN** quando ociosa.
+
+### Claude (prompt injection)
+O Claude pode ler algo malicioso e ser induzido a agir. Por isso:
+- o MCP só oferece ações reversíveis e de baixo impacto (sem apagar, sem administrar);
+- o usuário `charles` não tem sudo nem acesso aos segredos do Core;
+- as permissões próprias do Claude Code (pedido de confirmação de comandos) continuam valendo —
+  **não** use `--dangerously-skip-permissions` nesse Pi.
+
+### Dados e backup
+- Banco com permissão `0600`; segredos em `/etc/charles/credentials` (`0640 root:charles-core`).
+- O agente recebe a chave via `LoadCredential` do systemd (nem o usuário do agente lê o arquivo).
+- Backup **restic criptografado** em disco separado, retenção 7/4/6, verificação a cada execução,
+  métrica de sucesso → alerta "backup atrasado/falhou".
+- O storage puxa o banco do backend com uma chave SSH **restrita** (`rrsync` somente leitura, só do
+  IP do storage, sem shell, sem túnel).
+
+### Cadeia de suprimentos
+- Dependências Python com **hash obrigatório** (`--require-hashes`).
+- Imagens Docker com versão fixa; repositórios do Caddy e do Docker com chave GPG.
+- O agente usa só a biblioteca padrão: zero dependências.
+
+## 4. Inventário de segredos
+
+| Segredo | Onde fica | Quem lê | Como trocar |
+|---|---|---|---|
+| Senha do painel | hash no banco | — | `charles-admin user-password` |
+| Segredo 2FA | banco | Core | `charles-admin totp-disable` + `totp-enable` |
+| PIN | hash no banco | — | `charles-admin pin-set` |
+| Chave de cada agente | `/etc/charles/credentials/agent-key` (nó) + `agent-key-<nó>` (backend) | agente (via systemd) / Core | apague no nó, rode o bootstrap, `charles-secret` no backend |
+| Senha do Prometheus | storage `credentials/prometheus-password` + backend | Caddy (hash bcrypt) / Core | apague no storage, rode o bootstrap, `charles-secret` no backend |
+| Token do MCP | `/home/charles/.config/charles/mcp.token` (0600) | Claude | `charles-admin token-revoke claude-mcp`, apague o arquivo, rode o bootstrap |
+| Token do Gitea | backend `credentials/gitea-token` | Core | revogue no Gitea, gere outro |
+| Senha do restic | storage `credentials/restic-password` | backup | **guarde uma cópia fora do mini PC** |
+| Login da Anthropic | `/home/charles/.claude` | Claude Code | `claude` → `/logout` |
+
+## 5. Riscos que ficam (honestamente)
+
+1. **Acesso físico ao Pi** = tudo. Quem tira o cartão SD lê os dados (o SD não é criptografado —
+   criptografar o SD do Pi 3B exigiria digitar senha a cada boot). Mantenha os aparelhos em lugar seu.
+2. **A resposta dos agentes não é criptografada** (lista de conexões em texto na LAN).
+3. **Backup no mesmo mini PC**: protege de disco que morre e de erro humano, não de roubo, incêndio
+   ou raio. Próximo passo recomendado: uma cópia externa (HD que fica fora de casa, ou restic para
+   um armazenamento em nuvem) — regra 3-2-1.
+4. **O Claude roda com o poder do usuário `charles`.** É o preço de ele ser útil; a mitigação é o
+   isolamento descrito acima e manter as confirmações do Claude Code ligadas.
+5. **Certificados internos**: se o certificado raiz vazar, alguém na LAN poderia se passar pelo painel.
+   A chave privada da CA fica só dentro do Caddy (`/var/lib/caddy`), legível apenas por ele.
+
+## 6. Se algo der errado (resposta a incidentes)
+
+1. **Desconfiou?** Bloqueie a tela e encerre todas as sessões:
+   `sudo -u charles-core charles-admin --config /etc/charles/core.toml session-revoke <usuario>`
+2. Veja o que aconteceu: `charles-admin audit --limit 100`, `journalctl -u charles-core -u ssh --since "2 hours ago"`,
+   `sudo fail2ban-client status sshd`.
+3. Troque o que pode ter vazado (tabela da seção 4).
+4. Se o Claude fez algo estranho: `sudo systemctl stop charles-claude charles-ttyd` e revise
+   `/home/charles/workspace` e o histórico do Claude.
+5. Na dúvida, restaure do backup (docs/OPERATIONS.md → "Restaurar").

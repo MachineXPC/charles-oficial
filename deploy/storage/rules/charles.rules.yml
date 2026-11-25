@@ -9,7 +9,7 @@ groups:
         labels:
           severity: critical
         annotations:
-          summary: "{{ $labels.node }} está fora do ar (sem resposta há 2 min)"
+          summary: "{{ $labels.node }} não responde ao Prometheus (fora do ar)"
 
       - alert: HighTemperature
         expr: max by (node) (node_thermal_zone_temp) > 75 or max by (node) (node_hwmon_temp_celsius) > 80

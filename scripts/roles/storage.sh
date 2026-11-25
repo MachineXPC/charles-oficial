@@ -176,8 +176,9 @@ storage_summary() {
             --token-name charles-core --scopes read:repository,read:user --raw
      (no backend: sudo charles-secret gitea-token e descomente [gitea] no core.toml)
 
-  3. Ao instalar o backend, use a chave do backup:
-       sudo ./scripts/bootstrap.sh backend --backup-pubkey <cópia de $STORAGE_DIR/pki/backup-pubkey.pub>
+  3. Ao instalar o backend, use a chave do backup (copie pelo seu PC):
+       scp -3 ${CHARLES_ADMIN_USER}@${CHARLES_STORAGE_IP}:$STORAGE_DIR/pki/backup-pubkey.pub ${CHARLES_ADMIN_USER}@${CHARLES_BACKEND_IP}:~/
+       (no backend) sudo ./scripts/bootstrap.sh backend --backup-pubkey ~/backup-pubkey.pub
 
   4. Segredos que o backend vai pedir:
        sudo cat $CREDS/prometheus-password

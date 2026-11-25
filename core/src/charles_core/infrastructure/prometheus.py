@@ -117,7 +117,7 @@ class PrometheusMetricsSource:
             if isinstance(result, BaseException):
                 if name == "up":  # sem 'up' não dá para afirmar nada sobre os nós
                     raise result
-                log.info("métrica indisponível", extra={"metric": name})
+                log.info("métrica %s indisponível", name)
                 continue
             series[name] = _by_node(result)
 

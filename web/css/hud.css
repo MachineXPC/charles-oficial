@@ -245,6 +245,7 @@ input:focus, select:focus { border-color: var(--chrome); outline: none; }
 .terminal iframe { flex: 1; border: 0; width: 100%; height: 100%; background: #01070d; }
 .terminal__placeholder { margin: auto; max-width: 520px; padding: 24px; text-align: center; color: var(--muted); }
 .terminal__placeholder strong { color: var(--text); display: block; margin-bottom: 6px; }
+.terminal__placeholder p { margin: 12px 0 0; }
 .panel--terminal.is-max { position: fixed; inset: 64px 12px 12px; z-index: 10; }
 
 /* ----------------------------------------------------------- network */
@@ -255,6 +256,8 @@ input:focus, select:focus { border-color: var(--chrome); outline: none; }
 .legend { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); }
 .legend li { display: flex; align-items: center; gap: 6px; }
 .legend b { color: var(--text); font-weight: 600; }
+.legend__credit { margin-left: auto; }
+.legend__credit a { color: var(--muted); font-size: 11px; }
 .key { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 .key--dest { background: var(--accent); }
 .key--threat { background: var(--critical); }
