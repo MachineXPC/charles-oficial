@@ -31,3 +31,11 @@ jobs:
         run: make test
       - name: ShellCheck
         run: make shellcheck
+
+  deploy:
+    name: configs do mini PC (promtool, blackbox, compose)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validar com os binários oficiais
+        run: make deploy-check

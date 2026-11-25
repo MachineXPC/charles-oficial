@@ -4,7 +4,7 @@ BIN := .venv/bin
 SHELL_SCRIPTS := scripts/*.sh scripts/roles/*.sh scripts/dev/*.sh deploy/backend/*.sh \
 	deploy/storage/charles-backup.sh deploy/display/kiosk.sh
 
-.PHONY: help dev lint fmt typecheck test shellcheck check demo hud-smoke lock
+.PHONY: help dev lint fmt typecheck test shellcheck deploy-check check demo hud-smoke lock
 
 help: ## mostra os comandos
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*## "}{printf "  make %-11s %s\n", $$1, $$2}'
@@ -35,7 +35,10 @@ shellcheck: ## análise dos scripts de shell
 	$(BIN)/shellcheck -x -P SCRIPTDIR -s bash $(SHELL_SCRIPTS)
 	$(BIN)/shellcheck -s sh deploy/common/rpi-throttle-metrics.sh deploy/display/xinitrc
 
-check: lint typecheck test shellcheck ## tudo que o CI roda
+deploy-check: ## valida prometheus/regras/blackbox/compose com os binários oficiais (precisa de Docker)
+	scripts/dev/check-deploy.sh
+
+check: lint typecheck test shellcheck ## tudo que o CI roda (sem Docker)
 
 demo: ## sobe o modo demonstração em http://127.0.0.1:8700
 	./scripts/dev/run-demo.sh

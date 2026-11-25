@@ -7,6 +7,12 @@ PROM_DATA=/var/lib/charles-storage/prometheus
 GITEA_DATA=/srv/data/gitea
 IMG_GITEA=gitea/gitea:1.24-rootless
 
+# Hash das configs montadas como arquivo nos containers (para saber se precisam reiniciar).
+storage_config_hash() {
+  cat "$STORAGE_DIR/Caddyfile" "$STORAGE_DIR/blackbox.yml" "$STORAGE_DIR/prometheus/prometheus.yml" \
+    "$STORAGE_DIR"/prometheus/rules/*.yml "$STORAGE_DIR/secrets/prometheus-auth.caddy" 2>/dev/null | sha256sum
+}
+
 storage_setup() {
   check_disks
   install_docker
@@ -15,10 +21,13 @@ storage_setup() {
   ok "restic e htpasswd instalados"
 
   step "Arquivos do stack em $STORAGE_DIR"
+  local before after
+  before=$(storage_config_hash)
   install -d -m 0755 "$STORAGE_DIR" "$STORAGE_DIR/prometheus" "$STORAGE_DIR/prometheus/rules" "$STORAGE_DIR/pki"
   install -d -m 0700 "$STORAGE_DIR/secrets"
   put "$REPO_ROOT/deploy/storage/compose.yaml" "$STORAGE_DIR/compose.yaml"
   put "$REPO_ROOT/deploy/storage/Caddyfile" "$STORAGE_DIR/Caddyfile"
+  put "$REPO_ROOT/deploy/storage/blackbox.yml" "$STORAGE_DIR/blackbox.yml"
   put "$REPO_ROOT/deploy/storage/rules/charles.rules.yml" "$STORAGE_DIR/prometheus/rules/charles.rules.yml"
   render "$REPO_ROOT/deploy/storage/prometheus.yml.tmpl" "$STORAGE_DIR/prometheus/prometheus.yml" 0644
   cat > "$STORAGE_DIR/.env" <<EOF
@@ -35,9 +44,17 @@ EOF
 
   storage_secrets
 
-  step "Subindo Caddy, Prometheus e Gitea"
+  after=$(storage_config_hash)
+
+  step "Subindo Caddy, Prometheus, blackbox e Gitea"
   docker compose --project-directory "$STORAGE_DIR" pull -q
   docker compose --project-directory "$STORAGE_DIR" up -d --remove-orphans
+  # O Docker monta ARQUIVOS pelo inode: um arquivo reescrito (install/render) não aparece no
+  # container até ele reiniciar. Sem isto, rodar o bootstrap de novo não aplicaria config nova.
+  if [[ $before != "$after" ]]; then
+    docker compose --project-directory "$STORAGE_DIR" restart caddy prometheus blackbox
+    ok "configuração nova aplicada (Caddy, Prometheus e blackbox reiniciados)"
+  fi
   export_storage_ca
   setup_backup
 }

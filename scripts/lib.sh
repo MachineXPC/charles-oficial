@@ -42,6 +42,7 @@ is_raspberry_pi() {
 
 # --------------------------------------------------------------- cluster.env
 CLUSTER_KEYS=(CHARLES_ADMIN_USER CHARLES_LAN_CIDR CHARLES_BACKEND_IP CHARLES_DISPLAY_IP CHARLES_STORAGE_IP
+  CHARLES_ROUTER_IP
   CHARLES_DOMAIN CHARLES_GIT_DOMAIN CHARLES_STORAGE_DOMAIN CHARLES_HOME_NAME CHARLES_HOME_LAT CHARLES_HOME_LON
   CHARLES_TIMEZONE)
 
@@ -77,7 +78,7 @@ validate_cluster() {
   [[ $CHARLES_HOME_NAME =~ ^[[:alnum:][:space:]._-]{1,40}$ ]] || die "CHARLES_HOME_NAME inválido"
   [[ $CHARLES_TIMEZONE =~ ^[A-Za-z_]+(/[A-Za-z_+-]+)*$ ]] || die "CHARLES_TIMEZONE inválido"
   python3 - "$CHARLES_LAN_CIDR" "$CHARLES_BACKEND_IP" "$CHARLES_DISPLAY_IP" "$CHARLES_STORAGE_IP" \
-    "$CHARLES_HOME_LAT" "$CHARLES_HOME_LON" <<'PY' || die "IPs/coordenadas inválidos no cluster.env"
+    "$CHARLES_ROUTER_IP" "$CHARLES_HOME_LAT" "$CHARLES_HOME_LON" <<'PY' || die "IPs/coordenadas inválidos no cluster.env"
 import ipaddress, sys
 cidr, *ips, lat, lon = sys.argv[1:]
 net = ipaddress.ip_network(cidr, strict=False)

@@ -36,6 +36,8 @@ def test_cluster_env_example_is_valid() -> None:
     [
         ("CHARLES_DOMAIN=$(touch /tmp/charles-pwned)", "CHARLES_DOMAIN inválido"),
         ("CHARLES_BACKEND_IP=10.0.0.1", "não está dentro"),
+        ("CHARLES_ROUTER_IP=8.8.8.8", "não está dentro"),  # roteador tem de estar na LAN
+        ("CHARLES_ROUTER_IP=192.168.1.10", "IPs repetidos"),  # não pode ser o IP de um nó
         ("CHARLES_ADMIN_USER=root; rm -rf /", "CHARLES_ADMIN_USER inválido"),
         ("LD_PRELOAD=/tmp/x.so", "chave desconhecida"),
         ("isto não é uma linha válida", "linha inválida"),

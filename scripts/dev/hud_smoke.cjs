@@ -13,8 +13,9 @@ const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".
   let expected = 0;
   page.on("console", (m) => {
     if (!["error", "warning"].includes(m.type())) return;
-    // 401 (sem login / senha errada) e 409 (limite de foco) são provocados de propósito pelo teste.
-    if (/Failed to load resource.*status of (401|409)/.test(m.text())) {
+    // 401 (sem login / senha errada), 409 (limite de foco) e 429 (reinício repetido em menos de
+    // 1 min, se o roteiro rodar duas vezes seguidas) são provocados de propósito pelo teste.
+    if (/Failed to load resource.*status of (401|409|429)/.test(m.text())) {
       expected += 1;
       return;
     }
@@ -60,6 +61,7 @@ const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".
   await step("painéis preenchidos", async () => {
     const info = await page.evaluate(() => ({
       nodes: document.querySelectorAll("#nodes .node").length,
+      internet: document.querySelectorAll("#internet-probes .dot").length,
       reactor: document.getElementById("reactor-label").textContent,
       dest: document.querySelectorAll("#dest-rows tr").length,
       lanes: document.querySelectorAll("#kanban .lane__head").length,
@@ -148,6 +150,26 @@ const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".
     await page.click("#node-close");
   });
 
+  await step("internet: painel, quedas na linha do tempo, latência, 7 dias", async () => {
+    await page.waitForFunction(() => document.querySelectorAll("#internet-probes .dot").length >= 5, null, { timeout: 8000 });
+    const meta = await page.textContent("#internet-meta");
+    if (!/^hoje \d+(,\d)?% · \d+ quedas?$/.test(meta)) throw new Error(`resumo do dia estranho: ${meta}`);
+    await page.click("#internet-open");
+    await page.waitForSelector("#net-dialog[open]", { timeout: 3000 });
+    await page.waitForFunction(() => document.querySelectorAll("#net-timeline .timeline__out").length === 2, null, { timeout: 8000 });
+    await page.waitForSelector("#chart-latency .chart__line", { timeout: 3000 });
+    const box = await page.locator("#chart-latency svg").boundingBox();
+    await page.mouse.move(box.x + box.width * 0.7, box.y + box.height / 2);
+    await page.waitForFunction(() => !document.querySelector("#chart-latency .chart__tip").hidden, null, { timeout: 3000 });
+    await page.screenshot({ path: `${out}/11-internet.png` });
+    await page.click("#net-range .chip[data-hours='168']");
+    await page.waitForFunction(() => document.querySelectorAll("#net-timeline .timeline__out").length === 4, null, { timeout: 8000 });
+    const rows = await page.evaluate(() => document.querySelectorAll("#net-outages li").length);
+    if (rows !== 4) throw new Error(`lista de quedas da semana com ${rows} linhas`);
+    await page.click("#net-close");
+    await page.screenshot({ path: `${out}/12-internet-painel.png`, clip: { x: 1488, y: 60, width: 432, height: 1020 } });
+  });
+
   await step("hover no globo mostra detalhes", async () => {
     const box = await page.locator("#globe").boundingBox();
     let found = false;
@@ -170,12 +192,13 @@ const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".
       tasks: document.getElementById("kanban").childElementCount,
       dests: document.getElementById("dest-rows").childElementCount,
       nodes: document.querySelectorAll("#nodes .node").length,
+      internet: document.querySelectorAll("#internet-probes .dot").length,
       reactor: document.getElementById("reactor-label").textContent,
       lockCard: getComputedStyle(document.getElementById("lock-card")).display,
     }));
     console.log("     ", JSON.stringify(info));
     if (info.terminal || info.tasks || info.dests) throw new Error("conteúdo sensível continuou na página bloqueada");
-    if (info.nodes !== 3 || info.lockCard === "none") throw new Error("modo vitrine não mostra o status");
+    if (info.nodes !== 3 || !(info.internet >= 5) || info.lockCard === "none") throw new Error("modo vitrine não mostra o status");
     await page.screenshot({ path: `${out}/04-lock.png` });
   });
 
@@ -239,7 +262,7 @@ const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".
   });
 
   await browser.close();
-  console.log(`\n${expected} resposta(s) 401/409 esperada(s) pelo roteiro do teste.`);
+  console.log(`\n${expected} resposta(s) 401/409/429 esperada(s) pelo roteiro do teste.`);
   console.log(problems.length ? `PROBLEMAS (${problems.length}):\n${problems.join("\n")}` : "Sem erros de console, CSP ou rede.");
   process.exit(problems.length ? 1 : 0);
 })();

@@ -52,6 +52,7 @@ async def test_tool_catalog_has_no_dangerous_tools(container: bootstrap.Containe
     assert set(tools) == {
         "charles_status",
         "charles_node_history",
+        "charles_internet",
         "charles_network",
         "charles_storage",
         "charles_list_tasks",
@@ -150,3 +151,15 @@ async def test_restart_needs_scope(container: bootstrap.Container) -> None:
     server = server_for(container, ["status:read"], name="so-leitura")
     with pytest.raises(ToolError, match="403"):
         await server.call_tool("charles_restart_service", {"service": "agent"})
+
+
+async def test_internet_tool(container: bootstrap.Container) -> None:
+    server = server_for(container, ["status:read"], name="leitura")  # só status: é o suficiente
+    out = await text(server, "charles_internet")
+    assert out.startswith("Internet: Internet OK")
+    assert "Roteador (ping, casa" in out and "DNS do roteador (DNS, casa" in out
+    assert "Últimos 24 h:" in out and "2 queda(s), 8 min fora" in out and "→" in out
+    week = await text(server, "charles_internet", {"hours": 168})
+    assert "Últimos 7 dias:" in week and "4 queda(s)" in week
+    with pytest.raises(ToolError):
+        await server.call_tool("charles_internet", {"hours": 3})

@@ -6,6 +6,7 @@ from datetime import date, datetime
 from typing import Any
 
 from ..application.tasks import TaskBoard
+from ..domain.internet import InternetReport
 from ..domain.monitoring import Alert, AssistantStatus, Health, NodeHistory, NodeStatus, Overview
 from ..domain.network import Destination, GeoLocation, NetworkPicture, Threat
 from ..domain.services import ServiceStatus
@@ -216,4 +217,40 @@ def services(statuses: list[ServiceStatus], enabled: bool) -> dict[str, Any]:
             }
             for st in statuses
         ],
+    }
+
+
+def internet(r: InternetReport) -> dict[str, Any]:
+    d = r.diagnosis
+    u = r.uptime
+    return {
+        "verdict": d.verdict.value,
+        "level": d.verdict.level.value,
+        "title": d.title,
+        "detail": d.detail,
+        "latency_ms": _num(d.latency_ms),
+        "loss_pct": _num(d.loss_pct, 0),
+        "probes": [
+            {
+                "probe": p.probe,
+                "name": p.name,
+                "kind": p.kind.value,
+                "method": p.method.value,
+                "method_label": p.method.label,
+                "target": p.target,
+                "up": p.up,
+                "latency_ms": _num(p.latency_ms),
+                "loss_pct": _num(p.loss_pct, 0),
+            }
+            for p in r.probes
+        ],
+        "hours": r.hours,
+        "uptime": {
+            "availability_pct": None if u.availability_pct is None else round(u.availability_pct, 2),
+            "down_minutes": u.down_minutes,
+            "outage_count": u.outage_count,
+            "outages": [{"start": iso(o.start), "end": iso(o.end), "minutes": o.minutes} for o in u.outages],
+        },
+        "latency": [[int(t.timestamp()), round(v, 1)] for t, v in r.latency],
+        "measured_at": iso(r.measured_at),
     }

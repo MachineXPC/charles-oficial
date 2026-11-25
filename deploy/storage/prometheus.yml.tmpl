@@ -19,3 +19,43 @@ scrape_configs:
       - targets: ["127.0.0.1:9100"]
         labels:
           node: storage
+
+  # ---- Monitor de internet (blackbox_exporter em 127.0.0.1:9115) ----
+  # kind=lan: dentro de casa (roteador). kind=internet: fora de casa.
+  - job_name: probe-icmp
+    metrics_path: /probe
+    params: { module: [icmp] }
+    static_configs:
+      - targets: ["{{CHARLES_ROUTER_IP}}"]
+        labels: { probe: router, kind: lan, target_name: "Roteador" }
+      - targets: ["1.1.1.1"]
+        labels: { probe: cloudflare, kind: internet, target_name: "Cloudflare" }
+      - targets: ["8.8.8.8"]
+        labels: { probe: google, kind: internet, target_name: "Google" }
+    relabel_configs: &probe_relabel
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: 127.0.0.1:9115
+
+  - job_name: probe-dns
+    metrics_path: /probe
+    params: { module: [dns] }
+    static_configs:
+      - targets: ["{{CHARLES_ROUTER_IP}}"]
+        labels: { probe: dns-router, kind: lan, target_name: "DNS do roteador" }
+      - targets: ["1.1.1.1"]
+        labels: { probe: dns-cloudflare, kind: internet, target_name: "DNS Cloudflare" }
+    relabel_configs: *probe_relabel
+
+  - job_name: probe-http
+    metrics_path: /probe
+    params: { module: [http_204] }
+    static_configs:
+      - targets: ["https://www.google.com/generate_204"]
+        labels: { probe: https-google, kind: internet, target_name: "HTTPS Google" }
+      - targets: ["https://cp.cloudflare.com/generate_204"]
+        labels: { probe: https-cloudflare, kind: internet, target_name: "HTTPS Cloudflare" }
+    relabel_configs: *probe_relabel

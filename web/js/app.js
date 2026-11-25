@@ -2,6 +2,7 @@
 import { ApiError, api } from "./api.js";
 import { $, show } from "./dom.js";
 import { clock } from "./format.js";
+import { bindInternet, renderInternet } from "./panels/internet.js";
 import { bindNodeDetail, setDetailThresholds } from "./panels/nodedetail.js";
 import { renderAlerts, renderNodes, renderReactor } from "./panels/status.js";
 import { clearNetwork, initGlobe, renderNetwork, setGlobeRunning } from "./panels/network.js";
@@ -202,6 +203,7 @@ poller.add(
   ["hud", "locked"],
 );
 poller.add("network", async () => renderNetwork(await api("/api/v1/network")), 15000, ["hud"]);
+poller.add("internet", async () => renderInternet(await api("/api/v1/internet")), 30000, ["hud", "locked"]);
 poller.add("storage", async () => renderStorage(await api("/api/v1/storage"), state.thresholds), 30000, [
   "hud",
   "locked",
@@ -230,6 +232,7 @@ function init() {
   });
   bindTaskForm(() => poller.refresh("tasks"));
   bindNodeDetail();
+  bindInternet();
   $("btn-lock").addEventListener("click", lockNow);
   $("btn-logout").addEventListener("click", logout);
 

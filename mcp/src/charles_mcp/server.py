@@ -186,6 +186,12 @@ def _status_tools(server: MCPServer, api: CharlesApi) -> None:
         return format_history(await api.request("GET", f"/api/v1/nodes/{node}/history?hours={int(hours)}"))
 
     @server.tool(annotations=READ_ONLY)
+    async def charles_internet(hours: Literal[24, 168] = 24) -> str:
+        """Internet de casa agora (diagnóstico: ok, lenta, instável, só DNS, operadora fora ou rede local fora),
+        cada teste (roteador, ping lá fora, HTTPS, DNS) e as quedas do período. hours: 24 ou 168 (7 dias)."""
+        return format_internet(await api.request("GET", f"/api/v1/internet?hours={int(hours)}"))
+
+    @server.tool(annotations=READ_ONLY)
     async def charles_network() -> str:
         """Para onde os nós estão se conectando (com país/organização) e IPs bloqueados pelo fail2ban."""
         data = await api.request("GET", "/api/v1/network")
@@ -222,6 +228,36 @@ def _status_tools(server: MCPServer, api: CharlesApi) -> None:
         if not data["drive_configured"]:
             lines.append("Drive pessoal ainda não configurado.")
         return "\n".join(lines)
+
+
+def _ms(value: float | None) -> str:
+    return "—" if value is None else f"{value:.0f} ms"
+
+
+def format_internet(data: dict[str, Any]) -> str:
+    u = data["uptime"]
+    lines = [f"Internet: {data['title']} — {data['detail']}"]
+    if data["latency_ms"] is not None:
+        loss = "" if data["loss_pct"] is None else f", perda {data['loss_pct']:.0f}% (10 min)"
+        lines.append(f"Latência lá fora: {_ms(data['latency_ms'])}{loss}")
+    lines.append("Testes:")
+    for p in data["probes"]:
+        where = "casa" if p["kind"] == "lan" else "lá fora"
+        state = f"ok, {_ms(p['latency_ms'])}" if p["up"] else "FALHOU"
+        lines.append(f"  - {p['name']} ({p['method_label']}, {where}, {p['target']}): {state}")
+    period = "24 h" if data["hours"] <= 24 else "7 dias"
+    if u["availability_pct"] is None:
+        lines.append(f"Últimos {period}: sem dados.")
+        return "\n".join(lines)
+    lines.append(
+        f"Últimos {period}: {u['availability_pct']:.2f}% no ar, "
+        f"{u['outage_count']} queda(s), {u['down_minutes']} min fora."
+    )
+    for o in u["outages"][:10]:
+        start = datetime.fromisoformat(o["start"]).astimezone().strftime("%d/%m %H:%M")
+        end = datetime.fromisoformat(o["end"]).astimezone().strftime("%H:%M") if o["end"] else "ainda fora"
+        lines.append(f"  - {start} → {end} ({o['minutes']} min)")
+    return "\n".join(lines)
 
 
 def format_history(data: dict[str, Any]) -> str:

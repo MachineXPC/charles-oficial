@@ -13,9 +13,18 @@ import httpx
 
 from .application.auth import AuthService, AuthSettings
 from .application.cache import AsyncTTLCache
+from .application.internet import InternetMonitor
 from .application.monitoring import AgentSnapshots, MonitoringService
 from .application.network import NetworkService
-from .application.ports import AgentGateway, GeoLocator, GitService, MetricsSource, ServiceManager, VolumeSpec
+from .application.ports import (
+    AgentGateway,
+    ConnectivitySource,
+    GeoLocator,
+    GitService,
+    MetricsSource,
+    ServiceManager,
+    VolumeSpec,
+)
 from .application.ratelimit import FailureLimiter
 from .application.services import ServiceControl
 from .application.storage import StorageService
@@ -28,6 +37,7 @@ from .infrastructure.agents import AgentEndpoint, HttpAgentGateway
 from .infrastructure.db import Database
 from .infrastructure.demo import (
     DemoAgentGateway,
+    DemoConnectivitySource,
     DemoGeoLocator,
     DemoGitService,
     DemoMetricsSource,
@@ -35,7 +45,7 @@ from .infrastructure.demo import (
 )
 from .infrastructure.geoip import build_geolocator
 from .infrastructure.gitea import GiteaClient
-from .infrastructure.prometheus import PrometheusClient, PrometheusMetricsSource
+from .infrastructure.prometheus import PrometheusClient, PrometheusConnectivitySource, PrometheusMetricsSource
 from .infrastructure.repositories import (
     SqliteAuditLog,
     SqliteSessionRepository,
@@ -59,6 +69,7 @@ class Container:
     network: NetworkService
     storage: StorageService
     services: ServiceControl
+    internet: InternetMonitor
     clients: list[httpx.AsyncClient] = field(default_factory=list)
 
     @property
@@ -111,6 +122,7 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
     clients: list[httpx.AsyncClient] = []
 
     metrics: MetricsSource
+    connectivity: ConnectivitySource
     agents: AgentGateway
     geo: GeoLocator
     git: GitService | None
@@ -118,6 +130,7 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
     if settings.demo.enabled:
         log.warning("MODO DEMO ATIVO: dados sintéticos, nada é lido dos nós reais")
         metrics, agents, geo, git = DemoMetricsSource(), DemoAgentGateway(), DemoGeoLocator(), DemoGitService()
+        connectivity = DemoConnectivitySource()
     else:
         prom = settings.prometheus
         if prom is None:  # garantido pela validação de Settings
@@ -127,7 +140,9 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
             auth = httpx.BasicAuth(prom.username, secrets.read(prom.password_secret))
         prom_client = _http_client(prom.ca_file, prom.timeout_seconds, auth=auth)
         clients.append(prom_client)
-        metrics = PrometheusMetricsSource(PrometheusClient(prom_client, prom.url))
+        prometheus = PrometheusClient(prom_client, prom.url)
+        metrics = PrometheusMetricsSource(prometheus)
+        connectivity = PrometheusConnectivitySource(prometheus)
 
         agent_client = _http_client(None, 3.0)
         clients.append(agent_client)
@@ -185,6 +200,7 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
             cache,
         ),
         services=services,
+        internet=InternetMonitor(connectivity, clock, cache),
         clients=clients,
     )
     if settings.demo.enabled:

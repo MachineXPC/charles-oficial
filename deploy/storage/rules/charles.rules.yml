@@ -106,3 +106,67 @@ groups:
           severity: warning
         annotations:
           summary: "Nenhum backup com sucesso há mais de 36 h"
+
+  # Monitor de internet (blackbox no mini PC). Os alertas se excluem entre si para não
+  # virar uma avalanche: se o roteador caiu, não adianta avisar também que "a internet caiu".
+  # "max_over_time(...[2m])" = respondeu ao menos uma vez em 2 min: com perda de pacotes o
+  # valor instantâneo pisca e zeraria o "for:" — o alerta de perda nunca dispararia.
+  # Testes destas regras: deploy/storage/rules/tests/internet_test.yml (promtool test rules).
+  - name: charles-internet
+    rules:
+      - alert: RouterUnreachable
+        expr: max(probe_success{job="probe-icmp", kind="lan"}) == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "O roteador não responde: a rede de casa caiu (ou o cabo do mini PC soltou)"
+
+      - alert: InternetDown
+        expr: >
+          max(probe_success{kind="internet", job=~"probe-icmp|probe-http"}) == 0
+          and on() max(probe_success{job="probe-icmp", kind="lan"}) == 1
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Sem internet — o roteador responde, então o problema é na operadora"
+
+      - alert: DNSFailing
+        expr: >
+          probe_success{job="probe-dns"} == 0
+          and on() max(max_over_time(probe_success{job="probe-icmp", kind="internet"}[2m])) == 1
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.target_name }} não resolve nomes (a internet em si responde)"
+
+      - alert: InternetPacketLoss
+        expr: >
+          (1 - avg_over_time(probe_success{job="probe-icmp", kind="internet"}[10m])) * 100 > 10
+          and on() max(max_over_time(probe_success{kind="internet", job=~"probe-icmp|probe-http"}[2m])) == 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Perda de pacotes de {{ $value | printf \"%.0f\" }}% até {{ $labels.target_name }} (10 min)"
+
+      - alert: InternetSlow
+        # "> 0" ignora os testes que falharam (latência 0), senão a média ficaria mentirosa.
+        expr: >
+          avg(avg_over_time((probe_icmp_duration_seconds{phase="rtt", kind="internet"} > 0)[10m:30s])) * 1000 > 150
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Internet lenta: latência média de {{ $value | printf \"%.0f\" }} ms (normal: < 60 ms)"
+
+      - alert: InternetMonitorDown
+        expr: min(up{job=~"probe-.*"}) == 0
+        for: 5m
+        labels:
+          severity: warning
+          node: storage
+        annotations:
+          summary: "O monitor de internet (blackbox) parou — veja: docker compose logs blackbox"

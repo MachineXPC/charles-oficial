@@ -154,6 +154,15 @@ async def node_history(
     return presenters.history(await container.monitoring.history(name, hours), info.label)
 
 
+@status_router.get("/internet")
+async def internet(
+    _: StatusRead,
+    container: ContainerDep,
+    hours: Annotated[int, Query(ge=1, le=168)] = 24,
+) -> dict[str, Any]:
+    return presenters.internet(await container.internet.report(hours))
+
+
 @status_router.get("/network")
 async def network(_: NetworkRead, container: ContainerDep) -> dict[str, Any]:
     return presenters.network(await container.network.picture())

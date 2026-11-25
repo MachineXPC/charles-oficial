@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
 from ..application.ports import VolumeSpec
+from ..domain.internet import InternetSeries, ProbeKind, ProbeMethod, ProbeReading, uptime_step
 from ..domain.monitoring import (
     HISTORY_SERIES,
     Alert,
@@ -103,6 +104,65 @@ class DemoMetricsSource:
         return NodeHistory(node, hours, step, {k: tuple(v) for k, v in series.items()})
 
 
+# (probe, nome, tipo, método, alvo, latência típica em ms)
+_DEMO_PROBES = (
+    ("router", "Roteador", ProbeKind.LAN, ProbeMethod.ICMP, "192.168.1.1", 1.2),
+    ("cloudflare", "Cloudflare", ProbeKind.INTERNET, ProbeMethod.ICMP, "1.1.1.1", 14.0),
+    ("google", "Google", ProbeKind.INTERNET, ProbeMethod.ICMP, "8.8.8.8", 19.0),
+    ("https-google", "HTTPS Google", ProbeKind.INTERNET, ProbeMethod.HTTP, "https://www.google.com/generate_204", 88.0),
+    (
+        "https-cloudflare",
+        "HTTPS Cloudflare",
+        ProbeKind.INTERNET,
+        ProbeMethod.HTTP,
+        "https://cp.cloudflare.com/generate_204",
+        71.0,
+    ),
+    ("dns-router", "DNS do roteador", ProbeKind.LAN, ProbeMethod.DNS, "192.168.1.1", 9.0),
+    ("dns-cloudflare", "DNS Cloudflare", ProbeKind.INTERNET, ProbeMethod.DNS, "1.1.1.1", 17.0),
+)
+# Quedas simuladas: (horas atrás, minutos fora). Uma de hoje, outras na semana.
+_DEMO_OUTAGES = ((3.6, 6), (15.2, 2), (40.0, 18), (97.5, 4))
+
+
+class DemoConnectivitySource:
+    async def probe_readings(self) -> list[ProbeReading]:
+        rng = random.Random()
+        return [
+            ProbeReading(
+                probe,
+                name,
+                kind,
+                method,
+                target,
+                True,
+                round(ms * rng.uniform(0.85, 1.3), 1),
+                0.0 if method is ProbeMethod.ICMP else None,
+            )
+            for probe, name, kind, method, target, ms in _DEMO_PROBES
+        ]
+
+    async def internet_series(self, hours: int) -> InternetSeries:
+        step = uptime_step(hours)
+        end = datetime.now(UTC).replace(second=0, microsecond=0)
+        count = hours * 3600 // step
+        down = [(end - timedelta(hours=h), timedelta(minutes=m)) for h, m in _DEMO_OUTAGES if h < hours]
+        up: list[tuple[datetime, float]] = []
+        for i in range(count + 1):
+            t = end - timedelta(seconds=(count - i) * step)
+            block = timedelta(seconds=step)  # como o min_over_time real: caiu em algum momento do bloco?
+            is_down = any(start < t + block and start + length > t for start, length in down)
+            up.append((t, 0.0 if is_down else 1.0))
+        lat_step = history_step(hours)
+        rng = random.Random(f"internet-{hours}")
+        latency: list[tuple[datetime, float]] = []
+        for i in range(hours * 3600 // lat_step + 1):
+            t = end - timedelta(seconds=(hours * 3600 // lat_step - i) * lat_step)
+            evening = max(0.0, math.sin(2 * math.pi * (t.hour - 14) / 24))  # rede mais cheia à noite
+            latency.append((t, 15 + 14 * evening + rng.uniform(-2, 3) + (40 if rng.random() < 0.01 else 0)))
+        return InternetSeries(tuple(up), step, tuple(latency))
+
+
 # IPs públicos reais de serviços conhecidos, com localização aproximada — só para ilustrar.
 _DESTINATIONS = {
     "160.79.104.10": GeoLocation(37.77, -122.42, "US", "Estados Unidos", "San Francisco", "Anthropic"),
@@ -125,6 +185,7 @@ _LAYOUT = {
     "storage": ["54.236.113.205", "54.236.113.205", "185.199.108.133", "151.101.2.132", "1.1.1.1"],
 }
 _LAN = {"backend": "192.168.1.10", "display": "192.168.1.11", "storage": "192.168.1.12"}
+_ALWAYS_ON = "160.79.104.10"  # Anthropic
 
 
 class DemoAgentGateway:
@@ -133,10 +194,12 @@ class DemoAgentGateway:
 
     async def snapshot(self, node: str) -> AgentSnapshot:
         now = datetime.now(UTC)
+        # Destinos vêm e vão (15% de chance de sumir a cada leitura), exceto a Anthropic:
+        # a sessão do Claude fica sempre aberta. (Também deixa os testes determinísticos.)
         conns = [
             Connection(node, ip, 443, random.randint(40000, 60000), Direction.OUTBOUND)
             for ip in _LAYOUT[node]
-            if random.random() > 0.15
+            if ip == _ALWAYS_ON or random.random() > 0.15
         ]
         if node == "backend":
             conns.append(Connection(node, _LAN["display"], 50433, 443, Direction.INBOUND))

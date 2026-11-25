@@ -8,6 +8,7 @@ from datetime import datetime
 from typing import Protocol
 
 from ..domain.auth import ApiToken, Scope, Session, User
+from ..domain.internet import InternetSeries, ProbeReading
 from ..domain.monitoring import Alert, NodeHistory, NodeInfo, NodeMetrics
 from ..domain.network import AgentSnapshot, GeoLocation
 from ..domain.services import ServiceStatus
@@ -121,3 +122,10 @@ class AuditLog(Protocol):
 class ServiceManager(Protocol):
     async def status(self, units: Sequence[str]) -> dict[str, ServiceStatus]: ...
     async def restart(self, unit: str) -> None: ...
+
+
+class ConnectivitySource(Protocol):
+    """Testes de conectividade (blackbox_exporter, via Prometheus)."""
+
+    async def probe_readings(self) -> list[ProbeReading]: ...
+    async def internet_series(self, hours: int) -> InternetSeries: ...

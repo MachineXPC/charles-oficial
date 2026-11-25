@@ -185,6 +185,19 @@
           <div id="kanban" class="kanban"></div>
         </section>
 
+        <section class="panel panel--internet" aria-labelledby="internet-title">
+          <header class="panel__head">
+            <h2 id="internet-title" class="panel__title">Internet</h2>
+            <span id="internet-meta" class="panel__meta"></span>
+            <div class="panel__actions">
+              <button id="internet-open" class="btn btn--small btn--ghost" type="button">Detalhes</button>
+            </div>
+          </header>
+          <div id="internet-status" class="inet__status" role="status" aria-live="polite"></div>
+          <ul id="internet-probes" class="inet__groups" aria-label="Testes de conectividade"></ul>
+          <svg id="internet-spark" class="spark" role="img" aria-label="Latência nas últimas 24 horas"></svg>
+        </section>
+
         <section class="panel panel--storage" aria-labelledby="storage-title">
           <header class="panel__head"><h2 id="storage-title" class="panel__title">Armazenamento · Git · Backup</h2></header>
           <div id="volumes" class="meters"></div>
@@ -226,6 +239,43 @@
       </table>
     </details>
     <div id="node-services"></div>
+  </dialog>
+
+  <dialog id="net-dialog" class="dialog dialog--wide" aria-labelledby="net-dialog-title">
+    <header class="dialog__head">
+      <h2 id="net-dialog-title" class="panel__title">Internet · histórico</h2>
+      <div id="net-range" class="chips" role="group" aria-label="Período">
+        <button class="chip" type="button" data-hours="24">24 h</button>
+        <button class="chip" type="button" data-hours="168">7 dias</button>
+      </div>
+      <button id="net-close" class="btn btn--small btn--ghost dialog__close" type="button">Fechar</button>
+    </header>
+    <p id="net-msg" class="muted" role="status"></p>
+    <div id="net-summary" class="inet__summary"></div>
+    <figure class="chart-card">
+      <figcaption>Quedas no período <span class="muted">(vermelho = sem internet)</span></figcaption>
+      <div id="net-timeline" class="timeline"></div>
+    </figure>
+    <figure class="chart-card">
+      <figcaption>Latência média até a internet</figcaption>
+      <div id="chart-latency" class="chart-host"></div>
+    </figure>
+    <div class="inet__cols">
+      <section>
+        <h3 class="subtitle">Quedas recentes</h3>
+        <ul id="net-outages" class="list list--compact"></ul>
+      </section>
+      <section>
+        <h3 class="subtitle">Testes agora</h3>
+        <table class="table">
+          <thead><tr><th scope="col">Teste</th><th scope="col">Tipo</th><th scope="col">Estado</th><th scope="col" class="num">Tempo</th><th scope="col" class="num">Perda 10 min</th></tr></thead>
+          <tbody id="net-probes"></tbody>
+        </table>
+      </section>
+    </div>
+    <p class="muted">Como ler: se o <b>roteador</b> falha, o problema é dentro de casa. Se só os testes
+      <b>lá fora</b> falham, é a operadora. Se o ping funciona e o <b>DNS</b> não, os sites não abrem
+      pelo nome — trocar o DNS do roteador para 1.1.1.1 resolve.</p>
   </dialog>
 
   <dialog id="task-dialog" class="dialog" aria-labelledby="task-dialog-title">

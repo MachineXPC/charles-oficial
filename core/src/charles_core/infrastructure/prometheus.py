@@ -14,6 +14,7 @@ import httpx
 
 from ..application.ports import VolumeSpec
 from ..domain.errors import UpstreamUnavailableError
+from ..domain.internet import InternetSeries, ProbeKind, ProbeMethod, ProbeReading, uptime_step
 from ..domain.monitoring import Alert, AlertSeverity, NodeHistory, NodeInfo, NodeMetrics, Point, history_step
 from ..domain.storage import BackupStatus, Volume
 
@@ -255,3 +256,92 @@ class PrometheusMetricsSource:
         last_success = datetime.fromtimestamp(last[0][1], UTC) if last and last[0][1] > 0 else None
         last_ok = (ok[0][1] >= 1) if ok else None
         return BackupStatus(last_success_at=last_success, last_run_ok=last_ok)
+
+
+# ---------------------------------------------------------------- monitor de internet
+_PROBE_ID_RE = re.compile(r"^[a-z0-9-]{1,30}$")
+_PROBE_JOBS = 'job=~"probe-(icmp|dns|http)"'
+_OUTSIDE = 'kind="internet", job=~"probe-icmp|probe-http"'
+_RTT_OUTSIDE = 'probe_icmp_duration_seconds{phase="rtt", kind="internet"}'
+
+
+def _clean_text(raw: str, limit: int) -> str:
+    text = "".join(ch for ch in raw if ch.isprintable()).strip()
+    return text[:limit]
+
+
+class PrometheusConnectivitySource:
+    """Lê o que o blackbox_exporter mediu (jobs probe-* no prometheus.yml)."""
+
+    def __init__(self, client: PrometheusClient) -> None:
+        self._client = client
+
+    async def probe_readings(self) -> list[ProbeReading]:
+        success, stamps, rtt, duration, loss = await asyncio.gather(
+            self._client.query(f"probe_success{{{_PROBE_JOBS}}}"),
+            self._client.query(f"timestamp(probe_success{{{_PROBE_JOBS}}})"),
+            self._client.query('1000 * probe_icmp_duration_seconds{phase="rtt", job="probe-icmp"}'),
+            self._client.query('1000 * probe_duration_seconds{job=~"probe-(dns|http)"}'),
+            self._client.query('100 * (1 - avg_over_time(probe_success{job="probe-icmp"}[10m]))'),
+        )
+
+        def key(labels: dict[str, str]) -> tuple[str, str]:
+            return labels.get("probe", ""), labels.get("instance", "")
+
+        latency = {key(labels): value for labels, value in (*rtt, *duration)}
+        losses = {key(labels): value for labels, value in loss}
+        seen_at = {key(labels): value for labels, value in stamps}
+        # Depois de mudar um alvo (ex.: IP do roteador) e reiniciar o Prometheus, a série antiga
+        # continua "viva" por até 5 min: o mesmo teste apareceria duas vezes. Fica a mais recente.
+        newest: dict[str, tuple[float, dict[str, str], float]] = {}
+        for labels, value in success:
+            probe = labels.get("probe", "")
+            stamp = seen_at.get(key(labels), 0.0)
+            if probe not in newest or stamp > newest[probe][0]:
+                newest[probe] = (stamp, labels, value)
+
+        readings: list[ProbeReading] = []
+        for probe, (_, labels, value) in newest.items():
+            try:
+                kind = ProbeKind(labels.get("kind", ""))
+                method = ProbeMethod(labels.get("job", "").removeprefix("probe-"))
+            except ValueError:
+                continue
+            if not _PROBE_ID_RE.fullmatch(probe):
+                continue
+            up = value >= 0.5
+            k = key(labels)
+            readings.append(
+                ProbeReading(
+                    probe=probe,
+                    name=_clean_text(labels.get("target_name", probe), 40) or probe,
+                    kind=kind,
+                    method=method,
+                    target=_clean_text(labels.get("instance", ""), 80),
+                    up=up,
+                    latency_ms=latency.get(k) if up else None,  # teste que falhou mede 0: não é latência
+                    loss_pct=max(0.0, losses[k]) if k in losses else None,
+                )
+            )
+        order = {ProbeMethod.ICMP: 0, ProbeMethod.HTTP: 1, ProbeMethod.DNS: 2}
+        readings.sort(key=lambda r: (r.kind is not ProbeKind.LAN, order[r.method], r.name))
+        return readings
+
+    async def internet_series(self, hours: int) -> InternetSeries:
+        step = uptime_step(hours)
+        lat_step = history_step(hours)
+        end = datetime.now(UTC)
+        start = end - timedelta(hours=hours)
+        # "caiu em algum momento deste bloco?": min_over_time sobre a subconsulta de 30 s em 30 s.
+        up_query = f"min_over_time((max(probe_success{{{_OUTSIDE}}}))[{step}s:30s])"
+        lat_query = f"1000 * avg(avg_over_time(({_RTT_OUTSIDE} > 0)[{lat_step}s:30s]))"
+        up, latency = await asyncio.gather(
+            self._client.query_range(up_query, start, end, step),
+            self._client.query_range(lat_query, start, end, lat_step),
+            return_exceptions=True,
+        )
+        if isinstance(up, BaseException):
+            raise up
+        return InternetSeries(
+            up=tuple(up), up_step_seconds=step, latency=() if isinstance(latency, BaseException) else tuple(latency)
+        )

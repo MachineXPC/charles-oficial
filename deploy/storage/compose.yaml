@@ -1,4 +1,4 @@
-# Charles V1 — mini PC de armazenamento: Caddy (HTTPS), Prometheus (métricas) e Gitea (git).
+# Charles V1 — mini PC de armazenamento: Caddy (HTTPS), Prometheus (métricas), blackbox (internet) e Gitea (git).
 # Variáveis: /opt/charles/storage/.env (gerado pelo bootstrap a partir do cluster.env).
 # Imagens com versão fixa: atualize de propósito, lendo as notas de versão.
 name: charles-storage
@@ -52,6 +52,19 @@ services:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./prometheus/rules:/etc/prometheus/rules:ro
       - ${CHARLES_PROMETHEUS_DATA:-/var/lib/charles-storage/prometheus}:/prometheus
+
+  blackbox:
+    <<: *hardening
+    image: prom/blackbox-exporter:v0.28.0
+    # A imagem roda como root por padrão; aqui não: nobody + ping sem privilégio (sysctl).
+    user: "65534:65534"
+    network_mode: host
+    command:
+      - --config.file=/etc/blackbox/blackbox.yml
+      # Só o Prometheus (mesma máquina) consulta. Nada exposto na LAN.
+      - --web.listen-address=127.0.0.1:9115
+    volumes:
+      - ./blackbox.yml:/etc/blackbox/blackbox.yml:ro
 
   gitea:
     <<: *hardening
