@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
+from ..application.tasks import TaskBoard
 from ..domain.monitoring import Alert, AssistantStatus, Health, NodeStatus, Overview
 from ..domain.network import Destination, GeoLocation, NetworkPicture, Threat
 from ..domain.storage import StorageSummary
-from ..domain.tasks import Task
+from ..domain.tasks import Task, due_state
 
 
 def iso(dt: datetime | None) -> str | None:
@@ -154,14 +155,28 @@ def storage(s: StorageSummary) -> dict[str, Any]:
     }
 
 
-def task(t: Task) -> dict[str, Any]:
+def task(t: Task, today: date) -> dict[str, Any]:
+    state = due_state(t, today)
     return {
         "id": t.id,
         "title": t.title,
         "notes": t.notes,
         "column": t.column.value,
         "priority": t.priority.value,
+        "project": t.project,
+        "due_date": t.due_date.isoformat() if t.due_date else None,
+        "due_state": state.value if state else None,
         "created_at": iso(t.created_at),
         "updated_at": iso(t.updated_at),
         "completed_at": iso(t.completed_at),
+    }
+
+
+def board(b: TaskBoard) -> dict[str, Any]:
+    return {
+        "today": b.today.isoformat(),
+        "wip_limit": b.wip_limit,
+        "overdue": b.overdue,
+        "projects": [{"name": p.name, "open": p.open_tasks, "overdue": p.overdue} for p in b.projects],
+        "tasks": [task(t, b.today) for t in b.tasks],
     }

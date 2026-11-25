@@ -55,6 +55,7 @@ async def test_tool_catalog_has_no_dangerous_tools(container: bootstrap.Containe
         "charles_storage",
         "charles_list_tasks",
         "charles_create_task",
+        "charles_update_task",
         "charles_move_task",
         "charles_complete_task",
     }
@@ -104,3 +105,20 @@ async def test_revoked_token(container: bootstrap.Container) -> None:
     container.auth.revoke_token("mcp")
     with pytest.raises(ToolError, match="401"):
         await server.call_tool("charles_status", {})
+
+
+async def test_projects_and_due_dates_through_mcp(container: bootstrap.Container) -> None:
+    server = server_for(container, ALL)
+    created = await text(
+        server, "charles_create_task", {"title": "Prova de SO", "project": "ADS", "due_date": "2026-12-01"}
+    )
+    task_id = int(created.split("#")[1].split()[0])
+    assert "projeto ADS" in created
+    listing = await text(server, "charles_list_tasks", {"project": "ADS"})
+    assert "Prova de SO" in listing and "prazo 2026-12-01" in listing
+    updated = await text(server, "charles_update_task", {"task_id": task_id, "project": "", "priority": "high"})
+    assert "(ADS)" not in updated and "[high]" in updated
+    with pytest.raises(ToolError, match="Nada para mudar"):
+        await server.call_tool("charles_update_task", {"task_id": task_id})
+    with pytest.raises(ToolError, match="due_date"):
+        await server.call_tool("charles_create_task", {"title": "x", "due_date": "amanhã"})

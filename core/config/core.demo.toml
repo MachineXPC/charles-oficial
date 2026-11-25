@@ -24,6 +24,7 @@ idle_lock_minutes = 10
 name = "Casa"
 latitude = -23.55
 longitude = -46.63
+timezone = "America/Sao_Paulo"
 
 [[nodes]]
 name = "backend"

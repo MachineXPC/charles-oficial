@@ -175,8 +175,12 @@
               <option value="high">Alta</option>
               <option value="low">Baixa</option>
             </select>
+            <input id="task-project" list="project-list" maxlength="30" placeholder="Projeto" aria-label="Projeto">
+            <input id="task-due" type="date" aria-label="Prazo">
             <button class="btn btn--small btn--primary" type="submit">Adicionar</button>
           </form>
+          <datalist id="project-list"></datalist>
+          <div id="project-filter" class="chips" role="toolbar" aria-label="Filtrar por projeto"></div>
           <p id="task-msg" class="form__msg" role="alert" aria-live="assertive"></p>
           <div id="kanban" class="kanban"></div>
         </section>
@@ -192,5 +196,42 @@
       </div>
     </main>
   </div>
+  <dialog id="task-dialog" class="dialog" aria-labelledby="task-dialog-title">
+    <form id="task-edit" class="form" novalidate>
+      <h2 id="task-dialog-title" class="panel__title">Editar tarefa</h2>
+      <label class="field">
+        <span class="field__label">Título</span>
+        <input id="edit-title" maxlength="200" required>
+      </label>
+      <label class="field">
+        <span class="field__label">Anotações</span>
+        <textarea id="edit-notes" maxlength="2000" rows="4"></textarea>
+      </label>
+      <div class="form__row">
+        <label class="field">
+          <span class="field__label">Projeto</span>
+          <input id="edit-project" list="project-list" maxlength="30">
+        </label>
+        <label class="field">
+          <span class="field__label">Prazo</span>
+          <input id="edit-due" type="date">
+        </label>
+        <label class="field">
+          <span class="field__label">Prioridade</span>
+          <select id="edit-priority">
+            <option value="normal">Normal</option>
+            <option value="urgent">Urgente</option>
+            <option value="high">Alta</option>
+            <option value="low">Baixa</option>
+          </select>
+        </label>
+      </div>
+      <p id="edit-msg" class="form__msg" role="alert" aria-live="assertive"></p>
+      <div class="dialog__actions">
+        <button id="edit-cancel" class="btn btn--ghost" type="button">Cancelar</button>
+        <button class="btn btn--primary" type="submit">Salvar</button>
+      </div>
+    </form>
+  </dialog>
 </body>
 </html>

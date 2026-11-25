@@ -14,6 +14,7 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import urlencode
 
 import httpx
 from mcp.server.mcpserver import MCPServer
@@ -133,26 +134,42 @@ def format_overview(data: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+DUE_LABEL = {"overdue": "ATRASADA", "today": "vence hoje", "soon": "vence em breve"}
+
+
+def _task_line(t: dict[str, Any]) -> str:
+    parts = [f"  #{t['id']}"]
+    if t["priority"] != "normal":
+        parts.append(f"[{t['priority']}]")
+    if t.get("project"):
+        parts.append(f"({t['project']})")
+    parts.append(t["title"])
+    if t.get("due_date"):
+        state = DUE_LABEL.get(t.get("due_state") or "", "")
+        parts.append(f"— prazo {t['due_date']}" + (f" {state}" if state else ""))
+    return " ".join(parts)
+
+
 def format_tasks(data: dict[str, Any]) -> str:
     tasks = data["tasks"]
     if not tasks:
         return "Nenhuma tarefa."
     doing = sum(1 for t in tasks if t["column"] == "doing")
-    lines = [f"Limite de foco ('Fazendo'): {doing}/{data['wip_limit']}"]
+    lines = [f"Hoje: {data.get('today', '?')} · limite de foco ('Fazendo'): {doing}/{data['wip_limit']}"]
+    if data.get("overdue"):
+        lines.append(f"Tarefas atrasadas: {data['overdue']}")
+    if data.get("projects"):
+        lines.append("Projetos: " + ", ".join(f"{p['name']} ({p['open']} abertas)" for p in data["projects"]))
     for column in ("doing", "next", "someday", "done"):
         items = [t for t in tasks if t["column"] == column]
         if not items:
             continue
         lines.append(f"{COLUMN_LABEL[column]}:")
-        for t in items[:30]:
-            flag = "" if t["priority"] == "normal" else f" [{t['priority']}]"
-            lines.append(f"  #{t['id']}{flag} {t['title']}")
+        lines += [_task_line(t) for t in items[:30]]
     return "\n".join(lines)
 
 
-def build_server(api: CharlesApi) -> MCPServer:
-    server: MCPServer = MCPServer(name="charles", title="Charles V1", version="1.0.0", instructions=INSTRUCTIONS)
-
+def _status_tools(server: MCPServer, api: CharlesApi) -> None:
     @server.tool(annotations=READ_ONLY)
     async def charles_status() -> str:
         """Saúde geral do homelab: estado de cada nó (CPU, RAM, disco, temperatura), sessão do Claude e alertas."""
@@ -196,21 +213,56 @@ def build_server(api: CharlesApi) -> MCPServer:
             lines.append("Drive pessoal ainda não configurado.")
         return "\n".join(lines)
 
+
+def _task_tools(server: MCPServer, api: CharlesApi) -> None:
     @server.tool(annotations=READ_ONLY)
-    async def charles_list_tasks(column: Coluna | None = None) -> str:
-        """Lista as tarefas do kanban. column: someday (Algum dia), next (Próximo), doing (Fazendo), done (Feito)."""
-        path = "/api/v1/tasks" + (f"?column={column}" if column else "")
+    async def charles_list_tasks(column: Coluna | None = None, project: str | None = None) -> str:
+        """Lista as tarefas do kanban, com projeto e prazo. column: someday (Algum dia), next (Próximo),
+        doing (Fazendo), done (Feito). project: filtra por projeto (ex.: Homelab, ADS, Trabalho)."""
+        params = {k: v for k, v in {"column": column, "project": project}.items() if v}
+        path = "/api/v1/tasks" + (f"?{urlencode(params)}" if params else "")
         return format_tasks(await api.request("GET", path))
 
     @server.tool(annotations=WRITE)
     async def charles_create_task(
-        title: str, column: Coluna = "next", priority: Prioridade = "normal", notes: str = ""
+        title: str,
+        column: Coluna = "next",
+        priority: Prioridade = "normal",
+        notes: str = "",
+        project: str | None = None,
+        due_date: str | None = None,
     ) -> str:
-        """Cria uma tarefa no kanban. Use 'someday' para ideias sem prazo e 'next' para o que vem a seguir."""
-        task = await api.request(
-            "POST", "/api/v1/tasks", {"title": title, "column": column, "priority": priority, "notes": notes}
-        )
-        return f"Tarefa #{task['id']} criada em '{COLUMN_LABEL[task['column']]}': {task['title']}"
+        """Cria uma tarefa no kanban. Use 'someday' para ideias sem prazo e 'next' para o que vem a seguir.
+        project: rótulo curto do projeto (ex.: Homelab, ADS, Trabalho). due_date: prazo no formato AAAA-MM-DD."""
+        body: dict[str, Any] = {"title": title, "column": column, "priority": priority, "notes": notes}
+        if project:
+            body["project"] = project
+        if due_date:
+            body["due_date"] = due_date
+        task = await api.request("POST", "/api/v1/tasks", body)
+        extra = f" (projeto {task['project']})" if task.get("project") else ""
+        return f"Tarefa #{task['id']} criada em '{COLUMN_LABEL[task['column']]}'{extra}: {task['title']}"
+
+    @server.tool(annotations=WRITE)
+    async def charles_update_task(
+        task_id: int,
+        title: str | None = None,
+        notes: str | None = None,
+        priority: Prioridade | None = None,
+        project: str | None = None,
+        due_date: str | None = None,
+    ) -> str:
+        """Edita uma tarefa: só os campos informados mudam. Para tirar o projeto ou o prazo, envie "" (vazio).
+        due_date no formato AAAA-MM-DD."""
+        body: dict[str, Any] = {k: v for k, v in {"title": title, "notes": notes, "priority": priority}.items() if v}
+        if project is not None:
+            body["project"] = project or None
+        if due_date is not None:
+            body["due_date"] = due_date or None
+        if not body:
+            raise ToolError("Nada para mudar: informe pelo menos um campo.")
+        task = await api.request("PATCH", f"/api/v1/tasks/{int(task_id)}", body)
+        return "Tarefa atualizada:\n" + _task_line(task)
 
     @server.tool(annotations=WRITE)
     async def charles_move_task(task_id: int, column: Coluna) -> str:
@@ -224,6 +276,11 @@ def build_server(api: CharlesApi) -> MCPServer:
         task = await api.request("POST", f"/api/v1/tasks/{int(task_id)}/move", {"column": "done"})
         return f"Tarefa #{task['id']} concluída: {task['title']}"
 
+
+def build_server(api: CharlesApi) -> MCPServer:
+    server: MCPServer = MCPServer(name="charles", title="Charles V1", version="1.0.0", instructions=INSTRUCTIONS)
+    _status_tools(server, api)
+    _task_tools(server, api)
     return server
 
 

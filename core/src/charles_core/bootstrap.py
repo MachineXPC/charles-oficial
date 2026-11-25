@@ -7,6 +7,7 @@ import logging
 from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import httpx
 
@@ -144,7 +145,7 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
     container = Container(
         settings=settings,
         db=db,
-        tasks=TaskService(SqliteTaskRepository(db), clock, settings.tasks.wip_limit),
+        tasks=TaskService(SqliteTaskRepository(db), clock, settings.tasks.wip_limit, ZoneInfo(settings.home.timezone)),
         auth=build_auth(settings, db),
         monitoring=MonitoringService(
             nodes,
@@ -180,13 +181,23 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
 def seed_demo_tasks(tasks: TaskService) -> None:
     if tasks.list():
         return
-    for title, column, priority in [
-        ("Comprar 2 cartões microSD de 16 GB", Column.NEXT, Priority.HIGH),
-        ("Gravar Raspberry Pi OS Lite 64-bit nos Pis", Column.NEXT, Priority.NORMAL),
-        ("Estudar ponteiros em C (lista 3)", Column.DOING, Priority.NORMAL),
-        ("Documentar chamado da impressora no Notion", Column.DOING, Priority.URGENT),
-        ("Escolher mini PC usado para o storage", Column.SOMEDAY, Priority.NORMAL),
-        ("Configurar o drive pessoal (Nextcloud/Seafile)", Column.SOMEDAY, Priority.LOW),
-        ("Instalar o Charles Core no Pi Backend", Column.DONE, Priority.HIGH),
+    today = tasks.today()
+    for title, column, priority, project, due in [
+        ("Comprar 2 cartões microSD de 16 GB", Column.NEXT, Priority.HIGH, "Homelab", 1),
+        ("Gravar Raspberry Pi OS Lite 64-bit nos Pis", Column.NEXT, Priority.NORMAL, "Homelab", 4),
+        ("Estudar ponteiros em C (lista 3)", Column.DOING, Priority.NORMAL, "ADS", 0),
+        ("Documentar chamado da impressora no Notion", Column.DOING, Priority.URGENT, "Trabalho", -1),
+        ("Escolher mini PC usado para o storage", Column.SOMEDAY, Priority.NORMAL, "Homelab", None),
+        ("Configurar o drive pessoal (Nextcloud/Seafile)", Column.SOMEDAY, Priority.LOW, "Homelab", None),
+        ("Entregar trabalho de banco de dados", Column.NEXT, Priority.HIGH, "ADS", 6),
+        ("Instalar o Charles Core no Pi Backend", Column.DONE, Priority.HIGH, "Homelab", None),
     ]:
-        tasks.create(TaskDraft(title=title, column=column, priority=priority))
+        tasks.create(
+            TaskDraft(
+                title=title,
+                column=column,
+                priority=priority,
+                project=project,
+                due_date=today + timedelta(days=due) if due is not None else None,
+            )
+        )

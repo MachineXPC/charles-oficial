@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..domain.tasks import NOTES_MAX, TITLE_MAX, Column, Priority
+from ..domain.tasks import NOTES_MAX, PROJECT_MAX, TITLE_MAX, Column, Priority
 
 
 class _In(BaseModel):
@@ -33,12 +34,18 @@ class TaskCreateRequest(_In):
     notes: Annotated[str, Field(max_length=NOTES_MAX * 2)] = ""
     column: Column = Column.NEXT
     priority: Priority = Priority.NORMAL
+    project: Annotated[str | None, Field(max_length=PROJECT_MAX * 2)] = None
+    due_date: date | None = None
 
 
 class TaskUpdateRequest(_In):
+    """Campos ausentes não mudam; project/due_date = null apagam o valor."""
+
     title: Annotated[str | None, Field(min_length=1, max_length=TITLE_MAX * 2)] = None
     notes: Annotated[str | None, Field(max_length=NOTES_MAX * 2)] = None
     priority: Priority | None = None
+    project: Annotated[str | None, Field(max_length=PROJECT_MAX * 2)] = None
+    due_date: date | None = None
 
 
 class TaskMoveRequest(_In):

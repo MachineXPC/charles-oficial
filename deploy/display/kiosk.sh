@@ -26,6 +26,7 @@ while true; do
   fi
   "$BROWSER" \
     --kiosk "$URL" \
+    --lang=pt-BR \
     --noerrdialogs \
     --disable-infobars \
     --no-first-run \

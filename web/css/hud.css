@@ -288,9 +288,36 @@ input:focus, select:focus { border-color: var(--chrome); outline: none; }
 .table td.place { overflow-wrap: anywhere; }
 
 /* ------------------------------------------------------------- tasks */
-.task-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 6px; }
-.task-form__title { grid-column: 1 / -1; }
-.task-form select { min-height: 30px; padding: 4px 8px; font-size: 12px; }
+.task-form {
+  display: grid; gap: 6px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  grid-template-areas: "title title title" "col prio prio" "proj due add";
+}
+.task-form__title { grid-area: title; }
+#task-column { grid-area: col; }
+#task-priority { grid-area: prio; }
+#task-project { grid-area: proj; }
+#task-due { grid-area: due; }
+.task-form .btn { grid-area: add; }
+.task-form select, .task-form input:not(.task-form__title) { min-height: 30px; padding: 4px 8px; font-size: 12px; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.chip { border: 1px solid var(--line); background: transparent; color: var(--muted); border-radius: 999px; padding: 2px 10px; font-size: 12px; min-height: 26px; cursor: pointer; }
+.chip[aria-pressed="true"] { border-color: var(--chrome); color: var(--text); background: rgba(31, 166, 214, 0.12); }
+.task__title { cursor: pointer; }
+.task__title:hover { text-decoration: underline; text-decoration-color: var(--line-strong); }
+.task__meta { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.task__body { flex: 1; min-width: 0; }
+.proj { font-size: 10px; letter-spacing: 0.06em; color: var(--muted); border: 1px dashed var(--line-strong); border-radius: 3px; padding: 0 4px; }
+
+/* ------------------------------------------------------------- dialog */
+.dialog { background: var(--surface); color: var(--text); border: 1px solid var(--line-strong); border-radius: var(--radius); padding: 20px; width: min(560px, calc(100% - 32px)); }
+.dialog::backdrop { background: rgba(1, 6, 12, 0.72); }
+.dialog .form { gap: 12px; }
+.form__row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.dialog__actions { display: flex; justify-content: flex-end; gap: 8px; }
+textarea { background: var(--page); border: 1px solid var(--line-strong); border-radius: 4px; padding: 9px 10px; width: 100%; font: inherit; color: inherit; resize: vertical; }
+textarea:focus { border-color: var(--chrome); outline: none; }
+@media (max-width: 560px) { .form__row { grid-template-columns: minmax(0, 1fr); } }
 .kanban { flex: 1; min-height: 0; overflow: auto; display: grid; gap: 4px; align-content: start; }
 .lane__head { display: flex; align-items: center; gap: 8px; margin: 10px 0 4px; }
 .lane__title { margin: 0; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
@@ -346,3 +373,6 @@ input:focus, select:focus { border-color: var(--chrome); outline: none; }
   .reactor__arc { animation: none; }
   .meter__fill { transition: none; }
 }
+
+/* botão com cara de texto (título da tarefa abre a edição; acessível por teclado) */
+.linklike { background: none; border: 0; padding: 0; margin: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; display: block; width: 100%; }

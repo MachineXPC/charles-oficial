@@ -82,6 +82,36 @@ const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".
     await page.waitForFunction(() => document.getElementById("task-msg").textContent.includes("limite"), null, { timeout: 5000 });
   });
 
+  await step("projeto, prazo, filtro e edição de tarefa", async () => {
+    await page.fill("#task-title", "Revisar backup do Gitea");
+    await page.selectOption("#task-column", "next");
+    await page.fill("#task-project", "Homelab");
+    const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+    await page.fill("#task-due", yesterday);
+    await page.click("#task-form button[type=submit]");
+    await page.waitForFunction(() => document.getElementById("kanban").textContent.includes("Revisar backup do Gitea"), null, { timeout: 5000 });
+    const overdue = await page.evaluate(() =>
+      [...document.querySelectorAll("#kanban .task")].some((li) => li.textContent.includes("Revisar backup do Gitea") && li.textContent.includes("Atrasada")),
+    );
+    if (!overdue) throw new Error("tarefa com prazo vencido não aparece como atrasada");
+    await page.click("#project-filter .chip:has-text('ADS')");
+    const onlyAds = await page.evaluate(() => [...document.querySelectorAll("#kanban .task .proj")].every((el) => el.textContent === "ADS"));
+    if (!onlyAds) throw new Error("filtro por projeto mostrou tarefas de outro projeto");
+    await page.click("#project-filter .chip:has-text('Todos')");
+    await page.click("#kanban button.task__title:has-text('Revisar backup do Gitea')");
+    await page.waitForSelector("#task-dialog[open]", { timeout: 3000 });
+    await page.fill("#edit-due", "");
+    await page.fill("#edit-notes", "conferir o dump");
+    await page.click("#task-edit button[type=submit]");
+    await page.waitForFunction(() => !document.getElementById("task-dialog").open, null, { timeout: 5000 });
+    await page.waitForFunction(
+      () => [...document.querySelectorAll("#kanban .task")].some((li) => li.textContent.includes("Revisar backup do Gitea") && !li.textContent.includes("Atrasada")),
+      null,
+      { timeout: 5000 },
+    );
+    await page.screenshot({ path: `${out}/07-kanban.png`, clip: { x: 1488, y: 60, width: 432, height: 570 } });
+  });
+
   await step("hover no globo mostra detalhes", async () => {
     const box = await page.locator("#globe").boundingBox();
     let found = false;

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime
+from datetime import date, datetime
 
 from ..application.ports import AuditEntry
 from ..domain.auth import ApiToken, Scope, Session, SessionKind, User
@@ -23,6 +23,8 @@ def _task(row: sqlite3.Row) -> Task:
         created_at=from_db_required(row["created_at"]),
         updated_at=from_db_required(row["updated_at"]),
         completed_at=from_db(row["completed_at"]),
+        project=row["project"],
+        due_date=date.fromisoformat(row["due_date"]) if row["due_date"] else None,
     )
 
 
@@ -30,12 +32,18 @@ class SqliteTaskRepository:
     def __init__(self, db: Database) -> None:
         self._db = db
 
-    def list(self, column: Column | None = None) -> list[Task]:
+    def list(self, column: Column | None = None, project: str | None = None) -> list[Task]:
+        clauses: list[str] = []
+        params: list[str] = []
+        if column is not None:
+            clauses.append("column_name = ?")
+            params.append(column.value)
+        if project is not None:
+            clauses.append("project = ?")
+            params.append(project)
+        where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
         with self._db.connect() as conn:
-            if column is None:
-                rows = conn.execute("SELECT * FROM tasks").fetchall()
-            else:
-                rows = conn.execute("SELECT * FROM tasks WHERE column_name = ?", (column.value,)).fetchall()
+            rows = conn.execute(f"SELECT * FROM tasks{where}", params).fetchall()  # noqa: S608 - só cláusulas fixas
         return [_task(r) for r in rows]
 
     def get(self, task_id: int) -> Task:
@@ -49,7 +57,7 @@ class SqliteTaskRepository:
         with self._db.transaction() as conn:
             cur = conn.execute(
                 "INSERT INTO tasks (title, notes, column_name, priority, position, created_at, updated_at,"
-                " completed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                " completed_at, project, due_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     draft.title,
                     draft.notes,
@@ -59,6 +67,8 @@ class SqliteTaskRepository:
                     to_db(now),
                     to_db(now),
                     to_db(now) if draft.column is Column.DONE else None,
+                    draft.project,
+                    draft.due_date.isoformat() if draft.due_date else None,
                 ),
             )
             task_id = int(cur.lastrowid or 0)
@@ -68,7 +78,7 @@ class SqliteTaskRepository:
         with self._db.transaction() as conn:
             cur = conn.execute(
                 "UPDATE tasks SET title = ?, notes = ?, column_name = ?, priority = ?, position = ?,"
-                " updated_at = ?, completed_at = ? WHERE id = ?",
+                " updated_at = ?, completed_at = ?, project = ?, due_date = ? WHERE id = ?",
                 (
                     task.title,
                     task.notes,
@@ -77,6 +87,8 @@ class SqliteTaskRepository:
                     task.position,
                     to_db(task.updated_at),
                     to_db(task.completed_at),
+                    task.project,
+                    task.due_date.isoformat() if task.due_date else None,
                     task.id,
                 ),
             )

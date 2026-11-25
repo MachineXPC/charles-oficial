@@ -2,13 +2,13 @@ from __future__ import annotations
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Path, Request, Response, status
+from fastapi import APIRouter, Depends, Path, Query, Request, Response, status
 
 from ..application.auth import IssuedSession
 from ..bootstrap import Container
 from ..domain.auth import Principal, Scope, SessionKind
 from ..domain.errors import AuthenticationFailedError
-from ..domain.tasks import Column, TaskDraft, TaskPatch
+from ..domain.tasks import UNSET, Column, TaskDraft, TaskPatch
 from . import presenters
 from .deps import (
     ContainerDep,
@@ -158,30 +158,46 @@ tasks_router = APIRouter(prefix="/api/v1/tasks", tags=["tarefas"])
 
 
 @tasks_router.get("")
-def list_tasks(_: TasksRead, container: ContainerDep, column: Column | None = None) -> dict[str, Any]:
-    return {
-        "tasks": [presenters.task(t) for t in container.tasks.list(column)],
-        "wip_limit": container.tasks.wip_limit,
-    }
+def list_tasks(
+    _: TasksRead,
+    container: ContainerDep,
+    column: Column | None = None,
+    project: Annotated[str | None, Query(max_length=60)] = None,
+) -> dict[str, Any]:
+    return presenters.board(container.tasks.board(column, project))
 
 
 @tasks_router.post("", status_code=status.HTTP_201_CREATED)
 def create_task(body: TaskCreateRequest, _: TasksWrite, container: ContainerDep) -> dict[str, Any]:
     task = container.tasks.create(
-        TaskDraft(title=body.title, notes=body.notes, column=body.column, priority=body.priority)
+        TaskDraft(
+            title=body.title,
+            notes=body.notes,
+            column=body.column,
+            priority=body.priority,
+            project=body.project,
+            due_date=body.due_date,
+        )
     )
-    return presenters.task(task)
+    return presenters.task(task, container.tasks.today())
 
 
 @tasks_router.patch("/{task_id}")
 def update_task(task_id: TaskId, body: TaskUpdateRequest, _: TasksWrite, container: ContainerDep) -> dict[str, Any]:
-    task = container.tasks.update(task_id, TaskPatch(title=body.title, notes=body.notes, priority=body.priority))
-    return presenters.task(task)
+    sent = body.model_fields_set  # distingue "não enviado" (não mexe) de null (apaga)
+    patch = TaskPatch(
+        title=body.title,
+        notes=body.notes,
+        priority=body.priority,
+        project=body.project if "project" in sent else UNSET,
+        due_date=body.due_date if "due_date" in sent else UNSET,
+    )
+    return presenters.task(container.tasks.update(task_id, patch), container.tasks.today())
 
 
 @tasks_router.post("/{task_id}/move")
 def move_task(task_id: TaskId, body: TaskMoveRequest, _: TasksWrite, container: ContainerDep) -> dict[str, Any]:
-    return presenters.task(container.tasks.move(task_id, body.column))
+    return presenters.task(container.tasks.move(task_id, body.column), container.tasks.today())
 
 
 @tasks_router.delete("/{task_id}", status_code=status.HTTP_204_NO_CONTENT)
