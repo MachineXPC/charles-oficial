@@ -1,0 +1,209 @@
+#!/usr/bin/env bash
+# Pi Backend: Charles Core (API + HUD), Caddy (HTTPS), sessão do Claude (tmux + ttyd) e MCP.
+# shellcheck disable=SC2154  # variáveis CHARLES_* vêm de load_cluster_env
+
+CADDY_ROOT=/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt
+
+backend_setup() {
+  step "Pacotes do backend"
+  apt_install python3-venv tmux ttyd sqlite3 git qrencode libnss3-tools gnupg debian-keyring debian-archive-keyring
+  install_caddy_repo
+  apt_install caddy
+  ok "python, tmux, ttyd e caddy instalados"
+
+  step "Usuários e grupos (cada serviço com o mínimo de acesso)"
+  ensure_assistant_user
+  ensure_system_user charles-core /var/lib/charles
+  ensure_system_user charles-backup /var/lib/charles-backup /bin/sh
+  ensure_group charles-term
+  usermod -aG charles-term caddy
+  ok "charles (Claude) · charles-core (API) · charles-backup (só leitura do backup) · caddy ∈ charles-term"
+
+  install_code
+  configure_core
+  configure_mcp
+  configure_backup_account
+  install_units
+  wait_for_caddy_ca
+  update_geoip_once
+  maybe_install_claude
+}
+
+install_caddy_repo() {
+  local key=/usr/share/keyrings/caddy-stable-archive-keyring.gpg
+  if [[ ! -f /etc/apt/sources.list.d/caddy-stable.list ]]; then
+    info "adicionando o repositório oficial do Caddy (versão atual, com assinatura GPG)"
+    curl -fsSL --proto '=https' https://dl.cloudsmith.io/public/caddy/stable/gpg.key | gpg --dearmor -o "$key"
+    curl -fsSL --proto '=https' https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt \
+      > /etc/apt/sources.list.d/caddy-stable.list
+    apt-get update -qq
+  fi
+}
+
+install_code() {
+  step "Código do Charles em $OPT"
+  install -d -m 0755 "$OPT" "$OPT/bin" "$OPT/src" "$OPT/docs"
+  rsync -a --delete --exclude '__pycache__' --exclude 'tests' "$REPO_ROOT/core/" "$OPT/src/core/"
+  rsync -a --delete --exclude '__pycache__' --exclude 'tests' "$REPO_ROOT/mcp/" "$OPT/src/mcp/"
+  rsync -a --delete "$REPO_ROOT/web/" "$OPT/web/"
+  rsync -a --delete "$REPO_ROOT/docs/" "$OPT/docs/" 2>/dev/null || true
+  chown -R root:root "$OPT"
+  chmod -R u=rwX,go=rX "$OPT"
+
+  info "ambiente Python do Core (dependências com hash verificado)…"
+  [[ -x $OPT/core/venv/bin/python ]] || python3 -m venv "$OPT/core/venv"
+  "$OPT/core/venv/bin/pip" install -q --upgrade pip
+  "$OPT/core/venv/bin/pip" install -q --require-hashes -r "$OPT/src/core/requirements.lock"
+  "$OPT/core/venv/bin/pip" install -q --no-deps --force-reinstall "$OPT/src/core"
+  info "ambiente Python do MCP…"
+  [[ -x $OPT/mcp/venv/bin/python ]] || python3 -m venv "$OPT/mcp/venv"
+  "$OPT/mcp/venv/bin/pip" install -q --upgrade pip
+  "$OPT/mcp/venv/bin/pip" install -q --require-hashes -r "$OPT/src/mcp/requirements.lock"
+  "$OPT/mcp/venv/bin/pip" install -q --no-deps --force-reinstall "$OPT/src/mcp"
+
+  put "$REPO_ROOT/deploy/backend/charles-session.sh" "$OPT/bin/charles-session" 0755
+  put "$REPO_ROOT/deploy/backend/update-geoip.sh" "$OPT/bin/update-geoip.sh" 0755
+  put "$REPO_ROOT/deploy/backend/charles-secret.sh" /usr/local/sbin/charles-secret 0755
+  ln -sf "$OPT/core/venv/bin/charles-admin" /usr/local/bin/charles-admin
+  ok "Core $("$OPT/core/venv/bin/python" -c 'import charles_core; print(charles_core.__version__)') instalado"
+}
+
+configure_core() {
+  step "Configuração e segredos do Core"
+  install -d -m 0755 "$ETC" "$ETC/pki"
+  install -d -m 0750 -o root -g charles-core "$CREDS"
+  render_config "$REPO_ROOT/deploy/backend/core.toml.tmpl" "$ETC/core.toml" 0644
+  printf 'CHARLES_DOMAIN=%s\nCHARLES_BACKEND_IP=%s\n' "$CHARLES_DOMAIN" "$CHARLES_BACKEND_IP" > "$ETC/caddy.env"
+
+  # O Core lê a chave do próprio agente; os segredos são do grupo charles-core (0640).
+  install -m 0640 -o root -g charles-core "$CREDS/agent-key" "$CREDS/agent-key-backend"
+  local missing=()
+  for name in agent-key-display agent-key-storage prometheus-password; do
+    [[ -s $CREDS/$name ]] || missing+=("$name")
+  done
+  [[ -f $ETC/pki/storage-root.crt ]] || missing+=("pki/storage-root.crt")
+  install -d -m 0700 -o charles-core -g charles-core /var/lib/charles
+  sudo -u charles-core "$OPT/core/venv/bin/charles-admin" --config "$ETC/core.toml" init-db >/dev/null
+  ok "banco pronto em /var/lib/charles/charles.db"
+  if ((${#missing[@]})); then
+    warn "ainda faltam (normal antes de ligar os outros nós): ${missing[*]} — veja o resumo no final"
+  fi
+}
+
+configure_mcp() {
+  step "MCP: ferramentas do Claude (token com escopo mínimo)"
+  local dir=/home/charles/.config/charles token
+  install -d -m 0700 -o charles -g charles "$dir"
+  if [[ ! -s $dir/mcp.token ]]; then
+    # Se o arquivo sumiu, o token antigo está perdido: revoga e emite outro.
+    sudo -u charles-core "$OPT/core/venv/bin/charles-admin" --config "$ETC/core.toml" \
+      token-revoke claude-mcp >/dev/null 2>&1 || true
+    token=$(sudo -u charles-core "$OPT/core/venv/bin/charles-admin" --config "$ETC/core.toml" \
+      token-create claude-mcp --scopes status:read,network:read,tasks:read,tasks:write --raw)
+    (umask 077 && printf '%s\n' "$token" > "$dir/mcp.token")
+    chown charles:charles "$dir/mcp.token"
+    ok "token 'claude-mcp' criado (sem acesso a terminal, usuários ou exclusão)"
+  else
+    ok "token do MCP já existe"
+  fi
+}
+
+configure_backup_account() {
+  step "Conta restrita para o storage puxar o backup do banco"
+  install -d -m 0750 -o charles-core -g charles-backup /var/backups/charles
+  install -d -m 0750 -o charles-backup -g charles-backup /var/lib/charles-backup /var/lib/charles-backup/.ssh
+  if [[ -n $BACKUP_PUBKEY ]]; then
+    [[ -f $BACKUP_PUBKEY ]] || die "arquivo $BACKUP_PUBKEY não existe"
+    local key
+    key=$(head -n1 "$BACKUP_PUBKEY")
+    [[ $key =~ ^ssh-ed25519\ [A-Za-z0-9+/=]+(\ .*)?$ ]] || die "$BACKUP_PUBKEY não parece uma chave pública ed25519"
+    # Só pode rodar "rsync somente leitura" naquela pasta, só a partir do IP do storage.
+    printf 'from="%s",command="/usr/bin/rrsync -ro /var/backups/charles",restrict %s\n' \
+      "$CHARLES_STORAGE_IP" "$key" > /var/lib/charles-backup/.ssh/authorized_keys
+    chown charles-backup:charles-backup /var/lib/charles-backup/.ssh/authorized_keys
+    chmod 0600 /var/lib/charles-backup/.ssh/authorized_keys
+    ok "chave do storage autorizada (rsync somente leitura, apenas de $CHARLES_STORAGE_IP)"
+  elif [[ ! -s /var/lib/charles-backup/.ssh/authorized_keys ]]; then
+    warn "chave do storage ainda não autorizada (opção --backup-pubkey; veja o resumo)"
+  fi
+}
+
+install_units() {
+  step "Serviços (systemd)"
+  local unit
+  for unit in charles-core.service charles-claude.service charles-ttyd.service charles-db-backup.service \
+    charles-db-backup.timer charles-geoip.service charles-geoip.timer; do
+    put "$REPO_ROOT/deploy/backend/$unit" "/etc/systemd/system/$unit"
+  done
+  put "$REPO_ROOT/deploy/backend/caddy-override.conf" /etc/systemd/system/caddy.service.d/charles.conf
+  put "$REPO_ROOT/deploy/backend/Caddyfile" /etc/caddy/Caddyfile
+  systemctl daemon-reload
+  systemctl enable charles-core charles-claude charles-ttyd charles-db-backup.timer charles-geoip.timer caddy \
+    >/dev/null 2>&1
+  systemctl restart charles-core charles-claude charles-ttyd caddy
+  systemctl start charles-db-backup.timer charles-geoip.timer
+  ok "charles-core, charles-claude, charles-ttyd, caddy e timers ativos"
+}
+
+wait_for_caddy_ca() {
+  for _ in $(seq 1 30); do
+    [[ -f $CADDY_ROOT ]] && break
+    sleep 1
+  done
+  if [[ -f $CADDY_ROOT ]]; then
+    install -m 0644 "$CADDY_ROOT" "$ETC/pki/backend-root.crt"
+    ok "certificado raiz do painel: $ETC/pki/backend-root.crt"
+  else
+    warn "o Caddy ainda não gerou a autoridade local; veja: journalctl -u caddy"
+  fi
+}
+
+update_geoip_once() {
+  if [[ ! -f /var/lib/charles/geoip/dbip-city-lite.mmdb ]]; then
+    step "Geolocalização offline (DB-IP Lite, ~130 MB)"
+    "$OPT/bin/update-geoip.sh" || warn "não consegui baixar agora; o timer mensal tenta de novo"
+  fi
+}
+
+maybe_install_claude() {
+  local claude=/home/charles/.local/bin/claude
+  if [[ $INSTALL_CLAUDE -eq 1 && ! -x $claude ]]; then
+    step "Claude Code para o usuário 'charles' (instalador oficial)"
+    sudo -u charles -H bash -c 'curl -fsSL https://claude.ai/install.sh | bash'
+  fi
+  if [[ -x $claude ]]; then
+    if ! sudo -u charles -H "$claude" mcp list 2>/dev/null | grep -q '^charles'; then
+      sudo -u charles -H "$claude" mcp add --scope user charles -- "$OPT/mcp/venv/bin/charles-mcp" >/dev/null
+      ok "MCP 'charles' registrado no Claude Code"
+    fi
+    systemctl restart charles-claude charles-ttyd
+  fi
+}
+
+backend_summary() {
+  local fp="(ainda não gerado)"
+  [[ -f $ETC/pki/backend-root.crt ]] && fp=$(fingerprint "$ETC/pki/backend-root.crt")
+  step "Backend pronto. Próximos passos"
+  cat <<EOF
+  1. Crie seu login do painel (e depois o PIN e o 2FA):
+       sudo -u charles-core charles-admin --config $ETC/core.toml user-create ${CHARLES_ADMIN_USER}
+       sudo -u charles-core charles-admin --config $ETC/core.toml pin-set ${CHARLES_ADMIN_USER}
+       sudo -u charles-core charles-admin --config $ETC/core.toml totp-enable ${CHARLES_ADMIN_USER}
+
+  2. Traga os segredos dos outros nós (em cada nó: sudo cat /etc/charles/credentials/agent-key):
+       sudo charles-secret agent-key-display
+       sudo charles-secret agent-key-storage
+       sudo charles-secret prometheus-password     (no storage: sudo cat $CREDS/prometheus-password)
+       ./scripts/fetch-ca.sh ${CHARLES_ADMIN_USER}@${CHARLES_STORAGE_IP} /opt/charles/storage/pki/storage-root.crt $ETC/pki/storage-root.crt
+       sudo systemctl restart charles-core
+
+  3. Claude Code (se ainda não instalou): sudo ./scripts/bootstrap.sh backend --install-claude
+     e faça login uma vez:  sudo -iu charles claude
+
+  4. Confira tudo:  sudo -u charles-core charles-admin --config $ETC/core.toml check
+
+  Certificado do painel (confira esta impressão digital ao instalar no Display e no seu PC):
+     SHA-256 $fp
+  Painel: https://${CHARLES_DOMAIN}
+EOF
+}

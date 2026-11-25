@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="referrer" content="no-referrer">
+  <title>Charles V1</title>
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/hud.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <div id="boot" class="boot" role="status">
+    <span class="boot__mark">CHARLES</span>
+    <span class="boot__text">Inicializando…</span>
+  </div>
+
+  <!-- ============================================================ LOGIN -->
+  <main id="view-login" class="view view--center" hidden>
+    <section class="panel panel--login" aria-labelledby="login-title">
+      <header class="panel__head">
+        <h1 id="login-title" class="panel__title">Charles V1 · Identificação</h1>
+      </header>
+      <form id="login-form" class="form" autocomplete="on" novalidate>
+        <label class="field">
+          <span class="field__label">Usuário</span>
+          <input id="login-user" name="username" autocomplete="username" required maxlength="64" spellcheck="false" autocapitalize="none">
+        </label>
+        <label class="field">
+          <span class="field__label">Senha</span>
+          <input id="login-pass" name="password" type="password" autocomplete="current-password" required maxlength="256">
+        </label>
+        <label class="check">
+          <input id="login-kiosk" type="checkbox">
+          <span>Este é o painel fixo da casa (mantém conectado e bloqueia por PIN)</span>
+        </label>
+        <button class="btn btn--primary" type="submit">Entrar</button>
+      </form>
+      <form id="totp-form" class="form" hidden novalidate>
+        <p class="form__hint">Digite o código de 6 dígitos do seu app autenticador.</p>
+        <label class="field">
+          <span class="field__label">Código</span>
+          <input id="totp-code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
+        </label>
+        <button class="btn btn--primary" type="submit">Confirmar</button>
+        <button id="totp-cancel" class="btn btn--ghost" type="button">Voltar</button>
+      </form>
+      <p id="login-msg" class="form__msg" role="alert" aria-live="assertive"></p>
+    </section>
+  </main>
+
+  <!-- =========================================================== BLOQUEIO -->
+  <main id="view-lock" class="view view--center" hidden>
+    <section class="lock" aria-labelledby="lock-title">
+      <h1 id="lock-title" class="sr-only">Painel bloqueado</h1>
+      <p id="lock-clock" class="lock__clock">--:--</p>
+      <p id="lock-date" class="lock__date"></p>
+      <div id="lock-status" class="lock__status" role="status" aria-live="polite"></div>
+      <form id="unlock-form" class="lock__form" novalidate>
+        <label class="field">
+          <span id="unlock-label" class="field__label">PIN</span>
+          <input id="unlock-secret" type="password" inputmode="numeric" autocomplete="off" maxlength="256" required>
+        </label>
+        <div id="keypad" class="keypad" aria-label="Teclado numérico"></div>
+        <button class="btn btn--primary" type="submit">Desbloquear</button>
+      </form>
+      <p id="unlock-msg" class="form__msg" role="alert" aria-live="assertive"></p>
+      <button id="lock-logout" class="btn btn--ghost btn--small" type="button">Sair desta sessão</button>
+    </section>
+  </main>
+
+  <!-- ============================================================== HUD -->
+  <div id="view-hud" class="view view--hud" hidden>
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand__mark">CHARLES</span><span class="brand__ver">V1</span>
+        <span id="demo-badge" class="tag tag--demo" hidden>MODO DEMO · dados sintéticos</span>
+      </div>
+      <p id="topbar-status" class="topbar__status" role="status" aria-live="polite"></p>
+      <div class="topbar__right">
+        <span id="conn-state" class="conn" hidden>Sem conexão com o Core</span>
+        <time id="clock" class="clock">--:--:--</time>
+        <button id="btn-lock" class="btn btn--small" type="button">Bloquear</button>
+        <button id="btn-logout" class="btn btn--small btn--ghost" type="button">Sair</button>
+      </div>
+    </header>
+
+    <main class="grid">
+      <div class="col col--left">
+        <section class="panel panel--reactor" aria-labelledby="reactor-title">
+          <header class="panel__head"><h2 id="reactor-title" class="panel__title">Status geral</h2></header>
+          <div class="reactor">
+            <svg class="reactor__ring" viewBox="0 0 120 120" aria-hidden="true">
+              <circle class="reactor__track" cx="60" cy="60" r="52"></circle>
+              <circle class="reactor__arc" cx="60" cy="60" r="52"></circle>
+              <circle class="reactor__inner" cx="60" cy="60" r="38"></circle>
+            </svg>
+            <div class="reactor__core">
+              <span id="reactor-icon" class="reactor__icon" aria-hidden="true"></span>
+              <span id="reactor-label" class="reactor__label">—</span>
+            </div>
+          </div>
+          <ul id="reactor-reasons" class="reasons"></ul>
+          <p id="assistant-line" class="assistant"></p>
+        </section>
+
+        <section class="panel panel--nodes" aria-labelledby="nodes-title">
+          <header class="panel__head"><h2 id="nodes-title" class="panel__title">Nós</h2></header>
+          <div id="nodes" class="nodes"></div>
+        </section>
+
+        <section class="panel panel--alerts" aria-labelledby="alerts-title">
+          <header class="panel__head"><h2 id="alerts-title" class="panel__title">Alertas</h2></header>
+          <ul id="alerts" class="list" aria-live="polite"></ul>
+        </section>
+      </div>
+
+      <div class="col col--center">
+        <section id="terminal-panel" class="panel panel--terminal" aria-labelledby="terminal-title">
+          <header class="panel__head">
+            <h2 id="terminal-title" class="panel__title">Claude · Terminal</h2>
+            <span id="terminal-state" class="panel__meta"></span>
+            <div class="panel__actions">
+              <button id="btn-terminal-reload" class="btn btn--small btn--ghost" type="button">Reconectar</button>
+              <button id="btn-terminal-max" class="btn btn--small btn--ghost" type="button" aria-pressed="false">Expandir</button>
+            </div>
+          </header>
+          <div id="terminal-slot" class="terminal"></div>
+        </section>
+
+        <section class="panel panel--network" aria-labelledby="network-title">
+          <header class="panel__head">
+            <h2 id="network-title" class="panel__title">Rede · para onde os nós estão falando</h2>
+            <span id="network-meta" class="panel__meta"></span>
+          </header>
+          <div class="network">
+            <div class="globe">
+              <canvas id="globe" class="globe__canvas" role="img" aria-label="Globo com as conexões dos nós"></canvas>
+              <div id="globe-tip" class="tooltip" hidden></div>
+              <ul class="legend" aria-label="Legenda do globo">
+                <li><span class="key key--dest" aria-hidden="true"></span>Destinos <b id="legend-dest">0</b></li>
+                <li><span class="key key--threat" aria-hidden="true"></span>Bloqueados <b id="legend-threat">0</b></li>
+                <li><span class="key key--home" aria-hidden="true"></span><span id="legend-home">Casa</span></li>
+              </ul>
+            </div>
+            <div class="network__lists">
+              <h3 class="subtitle">Destinos mais usados</h3>
+              <table class="table">
+                <thead><tr><th scope="col">Onde</th><th scope="col">IP</th><th scope="col">Nós</th><th scope="col" class="num">Con.</th></tr></thead>
+                <tbody id="dest-rows"></tbody>
+              </table>
+              <h3 class="subtitle">Bloqueios (fail2ban)</h3>
+              <ul id="threats" class="list list--compact"></ul>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div class="col col--right">
+        <section class="panel panel--tasks" aria-labelledby="tasks-title">
+          <header class="panel__head">
+            <h2 id="tasks-title" class="panel__title">Tarefas</h2>
+            <span id="wip" class="panel__meta"></span>
+          </header>
+          <form id="task-form" class="task-form" novalidate>
+            <input id="task-title" class="task-form__title" maxlength="200" placeholder="Nova tarefa…" aria-label="Título da nova tarefa" required>
+            <select id="task-column" aria-label="Coluna">
+              <option value="next">Próximo</option>
+              <option value="doing">Fazendo</option>
+              <option value="someday">Algum dia</option>
+            </select>
+            <select id="task-priority" aria-label="Prioridade">
+              <option value="normal">Normal</option>
+              <option value="urgent">Urgente</option>
+              <option value="high">Alta</option>
+              <option value="low">Baixa</option>
+            </select>
+            <button class="btn btn--small btn--primary" type="submit">Adicionar</button>
+          </form>
+          <p id="task-msg" class="form__msg" role="alert" aria-live="assertive"></p>
+          <div id="kanban" class="kanban"></div>
+        </section>
+
+        <section class="panel panel--storage" aria-labelledby="storage-title">
+          <header class="panel__head"><h2 id="storage-title" class="panel__title">Armazenamento · Git · Backup</h2></header>
+          <div id="volumes" class="meters"></div>
+          <p id="backup" class="backup"></p>
+          <h3 class="subtitle">Gitea · atividade recente</h3>
+          <ul id="repos" class="list list--compact"></ul>
+          <p id="drive" class="muted"></p>
+        </section>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

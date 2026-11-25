@@ -1,0 +1,89 @@
+# Charles V1 — configuração do Core (Pi Backend). Gerado por scripts/bootstrap.sh;
+# pode editar à vontade: o bootstrap não sobrescreve este arquivo (grava core.toml.new).
+# Segredos NÃO ficam aqui: são arquivos em /etc/charles/credentials (veja docs/SECURITY.md).
+
+assistant_node = "backend"
+drive_configured = false
+secrets_dir = "/etc/charles/credentials"
+
+[server]
+host = "127.0.0.1"          # só o Caddy (na mesma máquina) fala com o Core
+port = 8700
+allowed_origins = ["https://{{CHARLES_DOMAIN}}", "https://{{CHARLES_BACKEND_IP}}"]
+secure_cookies = true
+web_dir = "/opt/charles/web"
+trusted_proxies = ["127.0.0.1"]
+enable_docs = false
+
+[database]
+path = "/var/lib/charles/charles.db"
+
+[auth]
+session_ttl_hours = 12          # navegador comum
+kiosk_session_ttl_days = 30     # painel fixo (bloqueia por PIN quando ocioso)
+idle_lock_minutes = 10
+
+[home]
+name = "{{CHARLES_HOME_NAME}}"
+latitude = {{CHARLES_HOME_LAT}}
+longitude = {{CHARLES_HOME_LON}}
+
+[prometheus]
+url = "https://{{CHARLES_STORAGE_DOMAIN}}/prometheus"
+username = "charles-core"
+password_secret = "prometheus-password"
+ca_file = "/etc/charles/pki/storage-root.crt"
+
+# Descomente depois de criar o token do Gitea (docs/DEPLOY.md, passo "Gitea").
+# [gitea]
+# url = "https://{{CHARLES_GIT_DOMAIN}}"
+# token_secret = "gitea-token"
+# ca_file = "/etc/charles/pki/storage-root.crt"
+
+[geoip]
+city_db = "/var/lib/charles/geoip/dbip-city-lite.mmdb"
+asn_db = "/var/lib/charles/geoip/dbip-asn-lite.mmdb"
+
+[tasks]
+wip_limit = 3
+
+[[nodes]]
+name = "backend"
+label = "Pi Backend"
+role = "backend"
+agent_url = "http://127.0.0.1:9101"
+agent_key_secret = "agent-key-backend"
+
+[[nodes]]
+name = "display"
+label = "Pi Display"
+role = "display"
+agent_url = "http://{{CHARLES_DISPLAY_IP}}:9101"
+agent_key_secret = "agent-key-display"
+
+[[nodes]]
+name = "storage"
+label = "Mini PC Storage"
+role = "storage"
+agent_url = "http://{{CHARLES_STORAGE_IP}}:9101"
+agent_key_secret = "agent-key-storage"
+
+[[volumes]]
+name = "Sistema (storage)"
+node = "storage"
+mountpoint = "/"
+
+[[volumes]]
+name = "Dados (Gitea + Drive)"
+node = "storage"
+mountpoint = "/srv/data"
+
+[[volumes]]
+name = "Backup"
+node = "storage"
+mountpoint = "/srv/backup"
+
+[[volumes]]
+name = "Cartão SD (backend)"
+node = "backend"
+mountpoint = "/"

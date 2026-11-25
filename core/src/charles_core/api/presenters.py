@@ -1,0 +1,167 @@
+"""Converte objetos de domínio em JSON. Campos explícitos: nada vaza sem querer."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any
+
+from ..domain.monitoring import Alert, AssistantStatus, Health, NodeStatus, Overview
+from ..domain.network import Destination, GeoLocation, NetworkPicture, Threat
+from ..domain.storage import StorageSummary
+from ..domain.tasks import Task
+
+
+def iso(dt: datetime | None) -> str | None:
+    return dt.isoformat() if dt else None
+
+
+def _num(value: float | None, digits: int = 1) -> float | None:
+    return None if value is None else round(value, digits)
+
+
+def health(h: Health) -> dict[str, Any]:
+    return {"level": h.level.value, "reasons": list(h.reasons)}
+
+
+def node(s: NodeStatus) -> dict[str, Any]:
+    m = s.metrics
+    return {
+        "name": s.info.name,
+        "label": s.info.label,
+        "role": s.info.role,
+        "online": m.online,
+        "health": health(s.health),
+        "cpu_percent": _num(m.cpu_percent),
+        "memory_percent": _num(m.memory_percent),
+        "memory_total_bytes": _num(m.memory_total_bytes, 0),
+        "temperature_celsius": _num(m.temperature_celsius),
+        "disk_percent": _num(m.disk_percent),
+        "uptime_seconds": _num(m.uptime_seconds, 0),
+        "load1": _num(m.load1, 2),
+        "net_rx_bytes_per_second": _num(m.net_rx_bytes_per_second, 0),
+        "net_tx_bytes_per_second": _num(m.net_tx_bytes_per_second, 0),
+        "under_voltage_now": m.under_voltage_now,
+        "under_voltage_since_boot": m.under_voltage_since_boot,
+        "throttled_now": m.throttled_now,
+        "upgrades_pending": m.upgrades_pending,
+        "reboot_required": m.reboot_required,
+    }
+
+
+def alert(a: Alert) -> dict[str, Any]:
+    return {
+        "name": a.name,
+        "severity": a.severity.value,
+        "summary": a.summary,
+        "node": a.node,
+        "active_since": iso(a.active_since),
+    }
+
+
+def assistant(a: AssistantStatus) -> dict[str, Any]:
+    return {"running": a.running, "since": iso(a.since)}
+
+
+def overview(o: Overview, demo: bool, thresholds: dict[str, float]) -> dict[str, Any]:
+    return {
+        "generated_at": iso(o.generated_at),
+        "demo": demo,
+        "thresholds": thresholds,
+        "health": health(o.health),
+        "nodes": [node(n) for n in o.nodes],
+        "alerts": [alert(a) for a in o.alerts],
+        "assistant": assistant(o.assistant),
+        "sources": [{"name": s.name, "ok": s.ok, "detail": s.detail} for s in o.sources],
+    }
+
+
+def _geo(g: GeoLocation | None) -> dict[str, Any] | None:
+    if g is None:
+        return None
+    return {
+        "lat": round(g.latitude, 3),
+        "lon": round(g.longitude, 3),
+        "country_code": g.country_code,
+        "country": g.country,
+        "city": g.city,
+        "org": g.organization,
+    }
+
+
+def destination(d: Destination) -> dict[str, Any]:
+    return {
+        "ip": d.ip,
+        "scope": d.scope.value,
+        "location": _geo(d.location),
+        "nodes": list(d.nodes),
+        "ports": list(d.ports),
+        "connections": d.connections,
+        "inbound": d.inbound,
+    }
+
+
+def threat(t: Threat) -> dict[str, Any]:
+    return {
+        "ip": t.ip,
+        "scope": t.scope.value,
+        "location": _geo(t.location),
+        "jail": t.jail,
+        "node": t.node,
+        "banned_at": iso(t.banned_at),
+    }
+
+
+def network(p: NetworkPicture) -> dict[str, Any]:
+    return {
+        "generated_at": iso(p.generated_at),
+        "home": {"name": p.home.name, "lat": p.home.latitude, "lon": p.home.longitude},
+        "destinations": [destination(d) for d in p.destinations],
+        "threats": [threat(t) for t in p.threats],
+        "failed_nodes": list(p.failed_nodes),
+    }
+
+
+def storage(s: StorageSummary) -> dict[str, Any]:
+    return {
+        "generated_at": iso(s.generated_at),
+        "volumes": [
+            {
+                "name": v.name,
+                "node": v.node,
+                "mountpoint": v.mountpoint,
+                "size_bytes": _num(v.size_bytes, 0),
+                "available_bytes": _num(v.available_bytes, 0),
+                "used_percent": _num(v.used_percent),
+            }
+            for v in s.volumes
+        ],
+        "repositories": [
+            {
+                "full_name": r.full_name,
+                "private": r.private,
+                "updated_at": iso(r.updated_at),
+                "last_commit_message": r.last_commit_message,
+                "last_commit_at": iso(r.last_commit_at),
+            }
+            for r in s.repositories
+        ],
+        "backup": {
+            "state": s.backup.state(s.generated_at).value,
+            "last_success_at": iso(s.backup.last_success_at),
+        },
+        "drive_configured": s.drive_configured,
+        "failed_sources": list(s.failed_sources),
+    }
+
+
+def task(t: Task) -> dict[str, Any]:
+    return {
+        "id": t.id,
+        "title": t.title,
+        "notes": t.notes,
+        "column": t.column.value,
+        "priority": t.priority.value,
+        "created_at": iso(t.created_at),
+        "updated_at": iso(t.updated_at),
+        "completed_at": iso(t.completed_at),
+    }

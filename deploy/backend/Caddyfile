@@ -1,0 +1,45 @@
+# Charles V1 — Caddy no Pi Backend: única porta de entrada (HTTPS) do painel.
+# Variáveis vêm de /etc/charles/caddy.env (systemd drop-in).
+{
+	# API de administração só por socket local com permissão restrita: nenhum outro
+	# processo (nem o Claude, que roda como outro usuário) consegue reconfigurar o Caddy.
+	admin unix//run/caddy/admin.sock|0600
+	skip_install_trust
+	servers {
+		protocols h1 h2
+	}
+}
+
+(lan_only) {
+	@outside not remote_ip private_ranges
+	respond @outside "Acesso permitido apenas pela rede local." 403
+}
+
+{$CHARLES_DOMAIN}, {$CHARLES_BACKEND_IP} {
+	tls internal
+	import lan_only
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	# Rotas internas do Core nunca são expostas.
+	handle /internal/* {
+		respond 404
+	}
+
+	# Terminal do Claude: cada acesso (inclusive o WebSocket) passa antes pela checagem
+	# de sessão do Core. Sem login, ou com a tela bloqueada, o Caddy nem fala com o ttyd.
+	handle /terminal* {
+		forward_auth 127.0.0.1:8700 {
+			uri /internal/auth/terminal
+		}
+		reverse_proxy unix//run/charles-ttyd/ttyd.sock
+	}
+
+	handle {
+		reverse_proxy 127.0.0.1:8700
+	}
+}

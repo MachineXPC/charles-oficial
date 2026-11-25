@@ -1,0 +1,117 @@
+"""Testes das funções de instalação (scripts/lib.sh) e dos templates de deploy."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import tomllib
+from pathlib import Path
+
+import pytest
+
+from charles_core.config import Settings
+
+ROOT = Path(__file__).resolve().parents[2]
+EXAMPLE = ROOT / "deploy" / "cluster.env.example"
+
+
+def bash(script: str, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["bash", "-c", f"set -Eeuo pipefail; source {ROOT}/scripts/lib.sh; {script}"],
+        capture_output=True,
+        text=True,
+        env={"PATH": "/usr/bin:/bin:/usr/local/bin", **(env or {})},
+        check=False,
+    )
+
+
+def test_cluster_env_example_is_valid() -> None:
+    result = bash(f"load_cluster_env {EXAMPLE}; echo $CHARLES_DOMAIN $CHARLES_BACKEND_IP")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "charles.home.arpa 192.168.1.10"
+
+
+@pytest.mark.parametrize(
+    ("line", "message"),
+    [
+        ("CHARLES_DOMAIN=$(touch /tmp/charles-pwned)", "CHARLES_DOMAIN inválido"),
+        ("CHARLES_BACKEND_IP=10.0.0.1", "não está dentro"),
+        ("CHARLES_ADMIN_USER=root; rm -rf /", "CHARLES_ADMIN_USER inválido"),
+        ("LD_PRELOAD=/tmp/x.so", "chave desconhecida"),
+        ("isto não é uma linha válida", "linha inválida"),
+    ],
+)
+def test_cluster_env_rejects_bad_values(tmp_path: Path, line: str, message: str) -> None:
+    cluster = tmp_path / "cluster.env"
+    cluster.write_text(EXAMPLE.read_text() + "\n" + line + "\n")
+    result = bash(f"load_cluster_env {cluster}")
+    assert result.returncode != 0
+    assert message in result.stderr
+    assert not Path("/tmp/charles-pwned").exists()  # nada foi executado
+
+
+def _render(template: Path, out: Path, extra: dict[str, str] | None = None) -> None:
+    env_exports = " ".join(f"{k}={v!r}" for k, v in (extra or {}).items())
+    result = bash(f"load_cluster_env {EXAMPLE}; {env_exports} render {template} {out} 0644 $(id -un):$(id -gn)")
+    assert result.returncode == 0, result.stderr
+    assert "{{" not in out.read_text()
+
+
+def test_core_toml_template_renders_to_valid_settings(tmp_path: Path) -> None:
+    out = tmp_path / "core.toml"
+    _render(ROOT / "deploy/backend/core.toml.tmpl", out)
+    settings = Settings.model_validate(tomllib.loads(out.read_text()))
+    assert settings.server.allowed_origins == ["https://charles.home.arpa", "https://192.168.1.10"]
+    assert settings.prometheus is not None and settings.prometheus.url.endswith("/prometheus")
+    assert [n.name for n in settings.nodes] == ["backend", "display", "storage"]
+    assert settings.home.latitude == -23.55
+
+
+def test_other_templates_render(tmp_path: Path) -> None:
+    _render(ROOT / "deploy/display/chromium-policy.json.tmpl", tmp_path / "policy.json")
+    policy = json.loads((tmp_path / "policy.json").read_text())
+    assert policy["URLBlocklist"] == ["*"] and "https://charles.home.arpa" in policy["URLAllowlist"]
+    _render(ROOT / "deploy/storage/prometheus.yml.tmpl", tmp_path / "prometheus.yml")
+    assert "192.168.1.11:9100" in (tmp_path / "prometheus.yml").read_text()
+    _render(
+        ROOT / "deploy/common/agent.env.tmpl",
+        tmp_path / "agent.env",
+        {"NODE": "display", "AGENT_BIND": "192.168.1.11", "AGENT_PEERS": "192.168.1.10", "ASSISTANT_USER": ""},
+    )
+    assert "CHARLES_AGENT_NODE=display" in (tmp_path / "agent.env").read_text()
+    _render(ROOT / "deploy/common/sshd-charles.conf.tmpl", tmp_path / "sshd.conf", {"ALLOW_USERS": "daniel"})
+    assert "PasswordAuthentication no" in (tmp_path / "sshd.conf").read_text()
+
+
+def test_render_fails_on_missing_variable(tmp_path: Path) -> None:
+    template = tmp_path / "t.tmpl"
+    template.write_text("x={{NAO_EXISTE}}\n")
+    result = bash(f"render {template} {tmp_path / 'out'} 0644 $(id -un):$(id -gn)")
+    assert result.returncode != 0 and "NAO_EXISTE" in result.stderr
+
+
+def test_render_config_never_overwrites_user_edits(tmp_path: Path) -> None:
+    template = tmp_path / "t.tmpl"
+    template.write_text("valor=1\n")
+    dest = tmp_path / "conf"
+    dest.write_text("valor=editado-pelo-usuario\n")
+    result = bash(f"render_config {template} {dest} 0644 $(id -un):$(id -gn)")
+    assert result.returncode == 0
+    assert dest.read_text() == "valor=editado-pelo-usuario\n"
+    assert (tmp_path / "conf.new").read_text() == "valor=1\n"
+
+
+def test_managed_block_is_idempotent(tmp_path: Path) -> None:
+    hosts = tmp_path / "hosts"
+    hosts.write_text("127.0.0.1 localhost\n")
+    for _ in range(3):
+        assert bash(f"managed_block {hosts} '192.168.1.10 charles.home.arpa'").returncode == 0
+    assert bash(f"managed_block {hosts} '192.168.1.99 charles.home.arpa'").returncode == 0
+    text = hosts.read_text()
+    assert text.count(">>> charles-v1") == 1 and "192.168.1.99" in text and "192.168.1.10" not in text
+    assert text.startswith("127.0.0.1 localhost")
+
+
+def test_ip_in_cidr() -> None:
+    assert bash("ip_in_cidr 192.168.1.50 192.168.1.0/24").returncode == 0
+    assert bash("ip_in_cidr 10.8.0.2 192.168.1.0/24").returncode != 0

@@ -1,0 +1,148 @@
+// Teste de fumaça do HUD no Chromium (Playwright): login → painel → bloqueio → desbloqueio.
+// Uso: node scripts/dev/hud_smoke.cjs http://127.0.0.1:8700 <senha> <pasta-de-saída>
+const { chromium } = require("playwright");
+
+const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".dev/screens"] = process.argv.slice(2);
+
+(async () => {
+  const fs = require("fs");
+  fs.mkdirSync(out, { recursive: true });
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
+  const problems = [];
+  let expected = 0;
+  page.on("console", (m) => {
+    if (!["error", "warning"].includes(m.type())) return;
+    // 401 (sem login / senha errada) e 409 (limite de foco) são provocados de propósito pelo teste.
+    if (/Failed to load resource.*status of (401|409)/.test(m.text())) {
+      expected += 1;
+      return;
+    }
+    problems.push(`${m.type()}: ${m.text()}`);
+  });
+  page.on("pageerror", (e) => problems.push(`pageerror: ${e.message}`));
+  page.on("requestfailed", (r) => problems.push(`requestfailed: ${r.url()} ${r.failure()?.errorText}`));
+
+  const step = async (name, fn) => {
+    try {
+      await fn();
+      console.log(`OK   ${name}`);
+    } catch (err) {
+      console.log(`FAIL ${name}: ${err.message.split("\n")[0]}`);
+      problems.push(`step ${name}: ${err.message.split("\n")[0]}`);
+    }
+  };
+
+  await step("abre a tela de login", async () => {
+    await page.goto(base + "/");
+    await page.waitForSelector("#view-login:not([hidden])", { timeout: 5000 });
+    await page.screenshot({ path: `${out}/01-login.png` });
+  });
+
+  await step("senha errada mostra erro genérico", async () => {
+    await page.fill("#login-user", "daniel");
+    await page.fill("#login-pass", "errada-123");
+    await page.click("#login-form button[type=submit]");
+    await page.waitForFunction(() => document.getElementById("login-msg").textContent.includes("incorretos"), null, { timeout: 5000 });
+  });
+
+  await step("login como painel fixo", async () => {
+    await page.fill("#login-pass", password);
+    await page.check("#login-kiosk");
+    await page.click("#login-form button[type=submit]");
+    await page.waitForSelector("#view-hud:not([hidden])", { timeout: 5000 });
+    await page.waitForTimeout(3500);
+    await page.screenshot({ path: `${out}/02-hud.png` });
+  });
+
+  await step("painéis preenchidos", async () => {
+    const info = await page.evaluate(() => ({
+      nodes: document.querySelectorAll("#nodes .node").length,
+      reactor: document.getElementById("reactor-label").textContent,
+      dest: document.querySelectorAll("#dest-rows tr").length,
+      lanes: document.querySelectorAll("#kanban .lane__head").length,
+      volumes: document.querySelectorAll("#volumes .meter").length,
+      demo: !document.getElementById("demo-badge").hidden,
+      scrollW: document.documentElement.scrollWidth,
+      scrollH: document.documentElement.scrollHeight,
+    }));
+    console.log("     ", JSON.stringify(info));
+    if (info.nodes !== 3 || info.dest < 3 || info.lanes !== 4 || info.volumes < 1) throw new Error("painel incompleto");
+    if (info.scrollW > 1920) throw new Error(`rolagem horizontal (${info.scrollW}px)`);
+  });
+
+  await step("criar tarefa e respeitar limite de foco", async () => {
+    await page.fill("#task-title", "Tarefa criada pelo teste");
+    await page.selectOption("#task-column", "doing");
+    await page.click("#task-form button[type=submit]");
+    await page.waitForFunction(() => document.getElementById("kanban").textContent.includes("Tarefa criada pelo teste"), null, { timeout: 5000 });
+    await page.fill("#task-title", "Quarta em andamento");
+    await page.selectOption("#task-column", "doing");
+    await page.click("#task-form button[type=submit]");
+    await page.waitForFunction(() => document.getElementById("task-msg").textContent.includes("limite"), null, { timeout: 5000 });
+  });
+
+  await step("hover no globo mostra detalhes", async () => {
+    const box = await page.locator("#globe").boundingBox();
+    let found = false;
+    for (let x = box.x + 10; x < box.x + box.width && !found; x += 8) {
+      for (let y = box.y + 10; y < box.y + box.height && !found; y += 8) {
+        await page.mouse.move(x, y);
+        found = await page.evaluate(() => !document.getElementById("globe-tip").hidden);
+      }
+    }
+    if (!found) throw new Error("nenhum ponto com tooltip encontrado");
+    await page.screenshot({ path: `${out}/03-globe-tooltip.png`, clip: { x: box.x - 20, y: box.y - 40, width: box.width + 360, height: box.height + 80 } });
+  });
+
+  await step("bloquear", async () => {
+    await page.click("#btn-lock");
+    await page.waitForSelector("#view-lock:not([hidden])", { timeout: 5000 });
+    await page.waitForTimeout(1500);
+    const terminalGone = await page.evaluate(() => document.getElementById("terminal-slot").childElementCount === 0);
+    if (!terminalGone) throw new Error("terminal continuou montado com a tela bloqueada");
+    await page.screenshot({ path: `${out}/04-lock.png` });
+  });
+
+  await step("desbloquear com a senha (sem PIN cadastrado)", async () => {
+    await page.fill("#unlock-secret", "errada");
+    await page.click("#unlock-form > button.btn--primary");
+    await page.waitForFunction(() => document.getElementById("unlock-msg").textContent.includes("Restam"), null, { timeout: 5000 });
+    await page.fill("#unlock-secret", password);
+    await page.click("#unlock-form > button.btn--primary");
+    await page.waitForSelector("#view-hud:not([hidden])", { timeout: 5000 });
+  });
+
+  await step("layout em tela de notebook (1366x768)", async () => {
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.waitForTimeout(800);
+    await page.screenshot({ path: `${out}/05-hud-1366.png`, fullPage: true });
+  });
+
+  await step("layout em celular (390x844)", async () => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(800);
+    const w = await page.evaluate(() => document.documentElement.scrollWidth);
+    await page.screenshot({ path: `${out}/06-hud-mobile.png`, fullPage: true });
+    if (w > 390) {
+      const culprits = await page.evaluate(() =>
+        [...document.querySelectorAll("body *")]
+          .filter((el) => el.getBoundingClientRect().right > window.innerWidth + 1 && el.offsetParent !== null)
+          .slice(0, 6)
+          .map((el) => `${el.tagName.toLowerCase()}#${el.id}.${el.className} → ${Math.round(el.getBoundingClientRect().right)}px`),
+      );
+      throw new Error(`rolagem horizontal no celular (${w}px): ${culprits.join(" | ")}`);
+    }
+  });
+
+  await step("sair", async () => {
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await page.click("#btn-logout");
+    await page.waitForSelector("#view-login:not([hidden])", { timeout: 5000 });
+  });
+
+  await browser.close();
+  console.log(`\n${expected} resposta(s) 401/409 esperada(s) pelo roteiro do teste.`);
+  console.log(problems.length ? `PROBLEMAS (${problems.length}):\n${problems.join("\n")}` : "Sem erros de console, CSP ou rede.");
+  process.exit(problems.length ? 1 : 0);
+})();

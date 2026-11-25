@@ -1,0 +1,56 @@
+# Configuração de DEMONSTRAÇÃO — roda em qualquer PC, sem os Pis.
+# Uso: veja scripts/dev/run-demo.sh (cria um banco temporário em .dev/).
+
+demo = { enabled = true }
+assistant_node = "backend"
+drive_configured = false
+secrets_dir = ".dev/credentials"
+
+[server]
+host = "127.0.0.1"
+port = 8700
+allowed_origins = ["http://127.0.0.1:8700", "http://localhost:8700"]
+secure_cookies = false        # só porque o demo roda em http://localhost
+web_dir = "web"
+enable_docs = true
+
+[database]
+path = ".dev/charles-demo.db"
+
+[auth]
+idle_lock_minutes = 10
+
+[home]
+name = "Casa"
+latitude = -23.55
+longitude = -46.63
+
+[[nodes]]
+name = "backend"
+label = "Pi Backend"
+role = "backend"
+
+[[nodes]]
+name = "display"
+label = "Pi Display"
+role = "display"
+
+[[nodes]]
+name = "storage"
+label = "Mini PC Storage"
+role = "storage"
+
+[[volumes]]
+name = "Sistema"
+node = "storage"
+mountpoint = "/"
+
+[[volumes]]
+name = "Dados (Gitea + Drive)"
+node = "storage"
+mountpoint = "/srv/data"
+
+[[volumes]]
+name = "Backup"
+node = "storage"
+mountpoint = "/srv/backup"

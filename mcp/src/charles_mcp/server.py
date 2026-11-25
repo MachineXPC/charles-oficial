@@ -1,0 +1,234 @@
+"""Servidor MCP (stdio) que o Claude Code inicia no Pi Backend.
+
+Ele fala com a API do Charles usando um token com escopos mínimos
+(status:read, network:read, tasks:read, tasks:write). Não existe ferramenta para
+terminal, usuários, tokens ou para apagar tarefas — mesmo que o Claude seja
+enganado por um texto malicioso (prompt injection), o estrago possível é pequeno.
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any, Literal
+
+import httpx
+from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
+from mcp_types import ToolAnnotations
+
+Coluna = Literal["someday", "next", "doing", "done"]
+Prioridade = Literal["low", "normal", "high", "urgent"]
+
+COLUMN_LABEL = {"someday": "Algum dia", "next": "Próximo", "doing": "Fazendo", "done": "Feito"}
+LEVEL_LABEL = {"ok": "OK", "warning": "ATENÇÃO", "critical": "CRÍTICO", "unknown": "DESCONHECIDO"}
+
+READ_ONLY = ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world_hint=False)
+WRITE = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False)
+
+INSTRUCTIONS = (
+    "Ferramentas do Charles V1, o painel do homelab do Daniel (2 Raspberry Pi 3B + mini PC). "
+    "Use-as para responder sobre a saúde dos nós, alertas, rede, armazenamento e para organizar "
+    "as tarefas pessoais no kanban (Algum dia → Próximo → Fazendo → Feito). "
+    "A coluna 'Fazendo' tem limite de tarefas simultâneas para manter o foco: respeite a recusa "
+    "e sugira concluir ou devolver uma tarefa antes de começar outra."
+)
+
+
+class CharlesApi:
+    def __init__(self, base_url: str, token: str, transport: httpx.AsyncBaseTransport | None = None) -> None:
+        self._base = base_url.rstrip("/")
+        self._token = token
+        self._transport = transport
+
+    @classmethod
+    def from_env(cls) -> CharlesApi:
+        url = os.environ.get("CHARLES_API_URL", "http://127.0.0.1:8700")
+        token_file = Path(os.environ.get("CHARLES_TOKEN_FILE", "~/.config/charles/mcp.token")).expanduser()
+        try:
+            token = token_file.read_text(encoding="utf-8").strip()
+        except OSError as exc:
+            raise SystemExit(f"charles-mcp: não consegui ler o token em {token_file}: {exc}") from exc
+        if token_file.stat().st_mode & 0o077:
+            print(
+                f"charles-mcp: AVISO: {token_file} pode ser lido por outros usuários (use chmod 600)", file=sys.stderr
+            )
+        return cls(url, token)
+
+    async def request(self, method: str, path: str, json: dict[str, Any] | None = None) -> Any:
+        async with httpx.AsyncClient(
+            base_url=self._base,
+            transport=self._transport,
+            timeout=10.0,
+            trust_env=False,
+            headers={"Authorization": f"Bearer {self._token}", "User-Agent": "charles-mcp/1.0"},
+        ) as client:
+            try:
+                resp = await client.request(method, path, json=json)
+            except httpx.HTTPError as exc:
+                raise ToolError(f"Charles Core inacessível ({type(exc).__name__}). O serviço está rodando?") from exc
+        if resp.status_code >= 400:
+            try:
+                message = resp.json().get("message", resp.text)
+            except ValueError:
+                message = resp.text
+            raise ToolError(f"Charles recusou ({resp.status_code}): {message}")
+        return resp.json() if resp.content else None
+
+
+def _ago(raw: str | None) -> str:
+    if not raw:
+        return "-"
+    seconds = int((datetime.now(UTC) - datetime.fromisoformat(raw)).total_seconds())
+    if seconds < 3600:
+        return f"há {max(1, seconds // 60)} min"
+    if seconds < 86400:
+        return f"há {seconds // 3600} h"
+    return f"há {seconds // 86400} dia(s)"
+
+
+def _pct(value: float | None) -> str:
+    return "-" if value is None else f"{value:.0f}%"
+
+
+def _fmt_bytes(value: float | None) -> str:
+    if value is None:
+        return "-"
+    for unit in ("B", "KB", "MB", "GB", "TB"):
+        if abs(value) < 1024:
+            return f"{value:.1f} {unit}"
+        value /= 1024
+    return f"{value:.1f} PB"
+
+
+def format_overview(data: dict[str, Any]) -> str:
+    lines = [f"Saúde geral: {LEVEL_LABEL.get(data['health']['level'], '?')}"]
+    lines += [f"  - {r}" for r in data["health"]["reasons"]]
+    for n in data["nodes"]:
+        state = {True: "online", False: "FORA DO AR", None: "sem dados"}[n["online"]]
+        temp = "-" if n["temperature_celsius"] is None else f"{n['temperature_celsius']:.0f}°C"
+        lines.append(
+            f"{n['label']} ({n['name']}): {state}; CPU {_pct(n['cpu_percent'])}, RAM {_pct(n['memory_percent'])},"
+            f" disco {_pct(n['disk_percent'])}, temp {temp}"
+            + (f", {n['upgrades_pending']} atualização(ões) pendente(s)" if n.get("upgrades_pending") else "")
+        )
+    assistant = data["assistant"]
+    running = {True: "rodando", False: "PARADO", None: "desconhecido"}[assistant["running"]]
+    lines.append(
+        f"Sessão do Claude: {running}" + (f" (desde {_ago(assistant['since'])})" if assistant["since"] else "")
+    )
+    if data["alerts"]:
+        lines.append("Alertas ativos:")
+        lines += [f"  - [{a['severity']}] {a['summary']} ({_ago(a['active_since'])})" for a in data["alerts"]]
+    else:
+        lines.append("Nenhum alerta ativo.")
+    degraded = [s for s in data.get("sources", []) if not s["ok"]]
+    if degraded:
+        lines.append("Fontes com problema: " + ", ".join(f"{s['name']} ({s['detail']})" for s in degraded))
+    if data.get("demo"):
+        lines.append("(Atenção: o Charles está em MODO DEMO — dados sintéticos.)")
+    return "\n".join(lines)
+
+
+def format_tasks(data: dict[str, Any]) -> str:
+    tasks = data["tasks"]
+    if not tasks:
+        return "Nenhuma tarefa."
+    doing = sum(1 for t in tasks if t["column"] == "doing")
+    lines = [f"Limite de foco ('Fazendo'): {doing}/{data['wip_limit']}"]
+    for column in ("doing", "next", "someday", "done"):
+        items = [t for t in tasks if t["column"] == column]
+        if not items:
+            continue
+        lines.append(f"{COLUMN_LABEL[column]}:")
+        for t in items[:30]:
+            flag = "" if t["priority"] == "normal" else f" [{t['priority']}]"
+            lines.append(f"  #{t['id']}{flag} {t['title']}")
+    return "\n".join(lines)
+
+
+def build_server(api: CharlesApi) -> MCPServer:
+    server: MCPServer = MCPServer(name="charles", title="Charles V1", version="1.0.0", instructions=INSTRUCTIONS)
+
+    @server.tool(annotations=READ_ONLY)
+    async def charles_status() -> str:
+        """Saúde geral do homelab: estado de cada nó (CPU, RAM, disco, temperatura), sessão do Claude e alertas."""
+        return format_overview(await api.request("GET", "/api/v1/overview"))
+
+    @server.tool(annotations=READ_ONLY)
+    async def charles_network() -> str:
+        """Para onde os nós estão se conectando (com país/organização) e IPs bloqueados pelo fail2ban."""
+        data = await api.request("GET", "/api/v1/network")
+        lines = ["Destinos mais usados:"]
+        for d in data["destinations"][:15]:
+            loc = d["location"] or {}
+            place = ", ".join(x for x in (loc.get("org"), loc.get("city"), loc.get("country")) if x) or d["scope"]
+            lines.append(f"  - {d['ip']} ({place}) — nós: {', '.join(d['nodes'])}; conexões: {d['connections']}")
+        if data["threats"]:
+            lines.append("Bloqueios recentes (fail2ban):")
+            lines += [
+                f"  - {t['ip']} [{t['jail']}] em {t['node']} {_ago(t['banned_at'])}" for t in data["threats"][:15]
+            ]
+        else:
+            lines.append("Nenhum bloqueio recente.")
+        if data["failed_nodes"]:
+            lines.append("Agentes sem resposta: " + ", ".join(data["failed_nodes"]))
+        return "\n".join(lines)
+
+    @server.tool(annotations=READ_ONLY)
+    async def charles_storage() -> str:
+        """Uso dos discos (drive, Gitea, backup), estado do último backup e atividade recente no Gitea."""
+        data = await api.request("GET", "/api/v1/storage")
+        lines = []
+        for v in data["volumes"]:
+            lines.append(
+                f"{v['name']} ({v['node']}:{v['mountpoint']}): {_pct(v['used_percent'])} usado"
+                f" de {_fmt_bytes(v['size_bytes'])}"
+            )
+        backup = data["backup"]
+        lines.append(f"Backup: {backup['state']} (último sucesso {_ago(backup['last_success_at'])})")
+        for r in data["repositories"]:
+            lines.append(f"Repo {r['full_name']}: '{r['last_commit_message']}' {_ago(r['last_commit_at'])}")
+        if not data["drive_configured"]:
+            lines.append("Drive pessoal ainda não configurado.")
+        return "\n".join(lines)
+
+    @server.tool(annotations=READ_ONLY)
+    async def charles_list_tasks(column: Coluna | None = None) -> str:
+        """Lista as tarefas do kanban. column: someday (Algum dia), next (Próximo), doing (Fazendo), done (Feito)."""
+        path = "/api/v1/tasks" + (f"?column={column}" if column else "")
+        return format_tasks(await api.request("GET", path))
+
+    @server.tool(annotations=WRITE)
+    async def charles_create_task(
+        title: str, column: Coluna = "next", priority: Prioridade = "normal", notes: str = ""
+    ) -> str:
+        """Cria uma tarefa no kanban. Use 'someday' para ideias sem prazo e 'next' para o que vem a seguir."""
+        task = await api.request(
+            "POST", "/api/v1/tasks", {"title": title, "column": column, "priority": priority, "notes": notes}
+        )
+        return f"Tarefa #{task['id']} criada em '{COLUMN_LABEL[task['column']]}': {task['title']}"
+
+    @server.tool(annotations=WRITE)
+    async def charles_move_task(task_id: int, column: Coluna) -> str:
+        """Move uma tarefa de coluna (ex.: começar = 'doing', concluir = 'done', adiar = 'someday')."""
+        task = await api.request("POST", f"/api/v1/tasks/{int(task_id)}/move", {"column": column})
+        return f"Tarefa #{task['id']} agora está em '{COLUMN_LABEL[task['column']]}'."
+
+    @server.tool(annotations=WRITE)
+    async def charles_complete_task(task_id: int) -> str:
+        """Marca uma tarefa como concluída (coluna 'Feito')."""
+        task = await api.request("POST", f"/api/v1/tasks/{int(task_id)}/move", {"column": "done"})
+        return f"Tarefa #{task['id']} concluída: {task['title']}"
+
+    return server
+
+
+def main() -> None:
+    build_server(CharlesApi.from_env()).run()
+
+
+if __name__ == "__main__":
+    main()

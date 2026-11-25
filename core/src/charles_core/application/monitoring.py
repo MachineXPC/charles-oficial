@@ -1,0 +1,133 @@
+from __future__ import annotations
+
+import asyncio
+import logging
+from collections.abc import Sequence
+
+from ..domain.errors import UpstreamUnavailableError
+from ..domain.monitoring import (
+    Alert,
+    AssistantStatus,
+    Health,
+    NodeInfo,
+    NodeMetrics,
+    NodeStatus,
+    Overview,
+    SourceStatus,
+    Thresholds,
+    alerts_health,
+    evaluate_node,
+    worst,
+)
+from ..domain.network import AgentSnapshot
+from .cache import AsyncTTLCache
+from .ports import AgentGateway, Clock, MetricsSource
+
+log = logging.getLogger(__name__)
+
+
+def _describe(exc: BaseException) -> str:
+    if isinstance(exc, UpstreamUnavailableError):
+        return exc.detail
+    return type(exc).__name__
+
+
+class AgentSnapshots:
+    """Busca os 'retratos' dos agentes de todos os nós em paralelo, com cache curto.
+    Compartilhado entre monitoramento (status do Claude) e rede (globo)."""
+
+    def __init__(self, gateway: AgentGateway, cache: AsyncTTLCache, ttl: float = 5.0) -> None:
+        self._gateway = gateway
+        self._cache = cache
+        self._ttl = ttl
+
+    def nodes(self) -> Sequence[str]:
+        return self._gateway.nodes()
+
+    async def all(self) -> dict[str, AgentSnapshot | BaseException]:
+        return await self._cache.get_or_load("agents:all", self._load, self._ttl)
+
+    async def _load(self) -> dict[str, AgentSnapshot | BaseException]:
+        names = list(self._gateway.nodes())
+        results = await asyncio.gather(*(self._gateway.snapshot(n) for n in names), return_exceptions=True)
+        out: dict[str, AgentSnapshot | BaseException] = {}
+        for name, result in zip(names, results, strict=True):
+            if isinstance(result, BaseException):
+                log.warning("agente indisponível", extra={"node": name, "error": _describe(result)})
+            out[name] = result
+        return out
+
+
+class MonitoringService:
+    def __init__(
+        self,
+        nodes: Sequence[NodeInfo],
+        metrics: MetricsSource,
+        snapshots: AgentSnapshots,
+        assistant_node: str | None,
+        thresholds: Thresholds,
+        clock: Clock,
+        cache: AsyncTTLCache,
+        ttl: float = 5.0,
+    ) -> None:
+        self._nodes = tuple(nodes)
+        self._metrics = metrics
+        self._snapshots = snapshots
+        self._assistant_node = assistant_node
+        self._thresholds = thresholds
+        self._clock = clock
+        self._cache = cache
+        self._ttl = ttl
+
+    async def overview(self) -> Overview:
+        return await self._cache.get_or_load("overview", self._load, self._ttl)
+
+    async def _load(self) -> Overview:
+        metrics_r, alerts_r, snaps = await asyncio.gather(
+            self._metrics.node_metrics(self._nodes),
+            self._metrics.active_alerts(),
+            self._snapshots.all(),
+            return_exceptions=True,
+        )
+        sources: list[SourceStatus] = []
+
+        metrics: dict[str, NodeMetrics] = {}
+        if isinstance(metrics_r, BaseException):
+            log.warning("prometheus indisponível", extra={"error": _describe(metrics_r)})
+            sources.append(SourceStatus("prometheus", False, _describe(metrics_r)))
+        else:
+            metrics = metrics_r
+            sources.append(SourceStatus("prometheus", True))
+
+        alerts: list[Alert] = []
+        if isinstance(alerts_r, BaseException):
+            sources.append(SourceStatus("alertas", False, _describe(alerts_r)))
+        else:
+            alerts = alerts_r
+
+        assistant = AssistantStatus(running=None)
+        if self._assistant_node and not isinstance(snaps, BaseException):
+            snap = snaps.get(self._assistant_node)
+            if isinstance(snap, AgentSnapshot) and snap.assistant is not None:
+                assistant = snap.assistant
+            elif isinstance(snap, BaseException):
+                sources.append(SourceStatus(f"agente:{self._assistant_node}", False, _describe(snap)))
+
+        statuses = []
+        for info in self._nodes:
+            m = metrics.get(info.name, NodeMetrics())
+            statuses.append(NodeStatus(info=info, metrics=m, health=evaluate_node(info, m, self._thresholds)))
+
+        parts: list[Health] = [s.health for s in statuses]
+        parts.append(alerts_health(alerts))
+        parts.append(assistant.health())
+        overall = worst(parts)
+
+        return Overview(
+            generated_at=self._clock.now(),
+            health=overall,
+            nodes=tuple(statuses),
+            alerts=tuple(sorted(alerts, key=lambda a: a.severity.value)),
+            assistant=assistant,
+            sources=tuple(sources),
+        )

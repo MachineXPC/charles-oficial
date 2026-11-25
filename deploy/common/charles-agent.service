@@ -1,0 +1,50 @@
+[Unit]
+Description=Charles V1 — agente do nó (conexões, bloqueios, sessão do Claude)
+Documentation=file:///opt/charles/docs/ARCHITECTURE.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=charles-agent
+Group=charles-agent
+SupplementaryGroups=charles-sec
+EnvironmentFile=/etc/charles/agent.env
+# A chave só existe dentro de $CREDENTIALS_DIRECTORY, visível apenas para este processo.
+LoadCredential=agent-key:/etc/charles/credentials/agent-key
+ExecStart=/usr/bin/python3 -I /opt/charles/agent/charles_agent.py
+Restart=on-failure
+RestartSec=5
+
+# --- sandbox: o agente só LÊ /proc e o log de bloqueios ---
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+# ProtectProc fica no padrão: o agente precisa ver o processo do Claude (outro usuário).
+# AF_UNIX: a resolução de usuários do systemd (nss-systemd) usa socket local.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+SystemCallErrorNumber=EPERM
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
+MemoryMax=64M
+TasksMax=32
+
+[Install]
+WantedBy=multi-user.target

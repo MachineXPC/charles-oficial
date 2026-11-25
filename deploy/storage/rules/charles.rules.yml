@@ -1,0 +1,108 @@
+# Charles V1 — regras de alerta. Aparecem no HUD (painel Alertas) e no reator de status.
+# severity: critical (vermelho), warning (âmbar), info (só informa).
+groups:
+  - name: charles-nodes
+    rules:
+      - alert: NodeDown
+        expr: up{job="node"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.node }} está fora do ar (sem resposta há 2 min)"
+
+      - alert: HighTemperature
+        expr: max by (node) (node_thermal_zone_temp) > 75 or max by (node) (node_hwmon_temp_celsius) > 80
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.node }}: temperatura em {{ $value | printf \"%.0f\" }}°C há 5 min"
+
+      - alert: CriticalTemperature
+        expr: max by (node) (node_thermal_zone_temp) > 82
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.node }}: {{ $value | printf \"%.0f\" }}°C — o Pi vai reduzir a velocidade"
+
+      - alert: LowMemory
+        expr: (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100 > 90
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.node }}: memória acima de 90% há 10 min"
+
+      - alert: DiskAlmostFull
+        expr: (1 - node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs|devtmpfs|ramfs"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs|devtmpfs|ramfs"}) * 100 > 85
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.node }}: disco {{ $labels.mountpoint }} com {{ $value | printf \"%.0f\" }}% de uso"
+
+      - alert: DiskFull
+        expr: (1 - node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs|devtmpfs|ramfs"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs|devtmpfs|ramfs"}) * 100 > 95
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.node }}: disco {{ $labels.mountpoint }} quase cheio ({{ $value | printf \"%.0f\" }}%)"
+
+      - alert: PiUnderVoltage
+        expr: rpi_throttled{flag="under_voltage_now"} == 1
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.node }}: alimentação insuficiente agora — troque a fonte ou o cabo"
+
+      - alert: PiThrottled
+        expr: rpi_throttled{flag="throttled_now"} == 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.node }}: CPU limitada (calor ou energia) há 5 min"
+
+      - alert: ClockNotSynced
+        expr: node_timex_sync_status == 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.node }}: relógio sem sincronizar (afeta login com código 2FA e HTTPS)"
+
+      - alert: RebootRequired
+        expr: node_reboot_required > 0
+        for: 24h
+        labels:
+          severity: info
+        annotations:
+          summary: "{{ $labels.node }}: reinício pendente após atualização"
+
+      - alert: UpdatesPending
+        expr: sum by (node) (apt_upgrades_pending) > 0
+        for: 3d
+        labels:
+          severity: info
+        annotations:
+          summary: "{{ $labels.node }}: {{ $value }} atualização(ões) aguardando há 3 dias"
+
+  - name: charles-backup
+    rules:
+      - alert: BackupFailed
+        expr: charles_backup_last_run_success == 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "O último backup falhou — veja: journalctl -u charles-backup"
+
+      - alert: BackupStale
+        expr: time() - charles_backup_last_success_timestamp_seconds > 36 * 3600
+        labels:
+          severity: warning
+        annotations:
+          summary: "Nenhum backup com sucesso há mais de 36 h"

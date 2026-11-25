@@ -1,0 +1,192 @@
+"""Raiz de composição: o único ponto que conhece as implementações concretas.
+Troque um adaptador aqui (ex.: modo demo) sem tocar em domínio, aplicação ou API."""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass, field
+from datetime import timedelta
+from pathlib import Path
+
+import httpx
+
+from .application.auth import AuthService, AuthSettings
+from .application.cache import AsyncTTLCache
+from .application.monitoring import AgentSnapshots, MonitoringService
+from .application.network import NetworkService
+from .application.ports import AgentGateway, GeoLocator, GitService, MetricsSource, VolumeSpec
+from .application.ratelimit import FailureLimiter
+from .application.storage import StorageService
+from .application.tasks import TaskService
+from .config import SecretStore, Settings
+from .domain.monitoring import NodeInfo, Thresholds
+from .domain.network import HomeLocation
+from .domain.tasks import Column, Priority, TaskDraft
+from .infrastructure.agents import AgentEndpoint, HttpAgentGateway
+from .infrastructure.db import Database
+from .infrastructure.demo import DemoAgentGateway, DemoGeoLocator, DemoGitService, DemoMetricsSource
+from .infrastructure.geoip import build_geolocator
+from .infrastructure.gitea import GiteaClient
+from .infrastructure.prometheus import PrometheusClient, PrometheusMetricsSource
+from .infrastructure.repositories import (
+    SqliteAuditLog,
+    SqliteSessionRepository,
+    SqliteTaskRepository,
+    SqliteTokenRepository,
+    SqliteUserRepository,
+)
+from .infrastructure.security import Argon2Hasher, SystemClock, Totp
+
+log = logging.getLogger(__name__)
+
+
+@dataclass
+class Container:
+    settings: Settings
+    db: Database
+    tasks: TaskService
+    auth: AuthService
+    monitoring: MonitoringService
+    network: NetworkService
+    storage: StorageService
+    clients: list[httpx.AsyncClient] = field(default_factory=list)
+
+    @property
+    def demo(self) -> bool:
+        return self.settings.demo.enabled
+
+    async def aclose(self) -> None:
+        for client in self.clients:
+            await client.aclose()
+
+
+def _http_client(ca_file: Path | None, timeout: float, **kwargs: object) -> httpx.AsyncClient:
+    return httpx.AsyncClient(
+        verify=str(ca_file) if ca_file else True,
+        timeout=httpx.Timeout(timeout, connect=min(2.0, timeout)),
+        follow_redirects=False,
+        trust_env=False,  # ignora variáveis de proxy do sistema: tráfego interno não sai da rede
+        limits=httpx.Limits(max_connections=10, max_keepalive_connections=5),
+        **kwargs,  # type: ignore[arg-type]
+    )
+
+
+def build_auth(settings: Settings, db: Database) -> AuthService:
+    a = settings.auth
+    clock = SystemClock()
+    return AuthService(
+        users=SqliteUserRepository(db),
+        sessions=SqliteSessionRepository(db),
+        tokens=SqliteTokenRepository(db),
+        hasher=Argon2Hasher(),
+        otp=Totp(),
+        audit=SqliteAuditLog(db),
+        clock=clock,
+        limiter=FailureLimiter(a.login_max_failures, a.login_global_max_failures, a.login_window_minutes * 60),
+        settings=AuthSettings(
+            session_ttl=timedelta(hours=a.session_ttl_hours),
+            kiosk_session_ttl=timedelta(days=a.kiosk_session_ttl_days),
+            idle_lock=timedelta(minutes=a.idle_lock_minutes) if a.idle_lock_minutes else None,
+            pin_max_failures=a.pin_max_failures,
+        ),
+    )
+
+
+def build_container(settings: Settings, secrets: SecretStore | None = None) -> Container:
+    secrets = secrets or SecretStore(settings.secrets_dir)
+    db = Database(settings.database.path)
+    db.initialize()
+    clock = SystemClock()
+    cache = AsyncTTLCache()
+    clients: list[httpx.AsyncClient] = []
+
+    metrics: MetricsSource
+    agents: AgentGateway
+    geo: GeoLocator
+    git: GitService | None
+
+    if settings.demo.enabled:
+        log.warning("MODO DEMO ATIVO: dados sintéticos, nada é lido dos nós reais")
+        metrics, agents, geo, git = DemoMetricsSource(), DemoAgentGateway(), DemoGeoLocator(), DemoGitService()
+    else:
+        prom = settings.prometheus
+        if prom is None:  # garantido pela validação de Settings
+            raise RuntimeError("prometheus não configurado")
+        auth = None
+        if prom.username and prom.password_secret:
+            auth = httpx.BasicAuth(prom.username, secrets.read(prom.password_secret))
+        prom_client = _http_client(prom.ca_file, prom.timeout_seconds, auth=auth)
+        clients.append(prom_client)
+        metrics = PrometheusMetricsSource(PrometheusClient(prom_client, prom.url))
+
+        agent_client = _http_client(None, 3.0)
+        clients.append(agent_client)
+        endpoints = [
+            AgentEndpoint(n.name, n.agent_url, secrets.read(n.agent_key_secret).encode())
+            for n in settings.nodes
+            if n.agent_url and n.agent_key_secret
+        ]
+        agents = HttpAgentGateway(agent_client, endpoints)
+        geo = build_geolocator(settings.geoip.city_db, settings.geoip.asn_db)
+
+        git = None
+        if settings.gitea is not None:
+            g = settings.gitea
+            gitea_client = _http_client(
+                g.ca_file, g.timeout_seconds, headers={"Authorization": f"token {secrets.read(g.token_secret)}"}
+            )
+            clients.append(gitea_client)
+            git = GiteaClient(gitea_client, g.url)
+
+    nodes = [NodeInfo(n.name, n.label, n.role) for n in settings.nodes]
+    snapshots = AgentSnapshots(agents, cache)
+    t = settings.thresholds
+    container = Container(
+        settings=settings,
+        db=db,
+        tasks=TaskService(SqliteTaskRepository(db), clock, settings.tasks.wip_limit),
+        auth=build_auth(settings, db),
+        monitoring=MonitoringService(
+            nodes,
+            metrics,
+            snapshots,
+            settings.assistant_node,
+            Thresholds(**t.model_dump()),
+            clock,
+            cache,
+        ),
+        network=NetworkService(
+            snapshots,
+            geo,
+            HomeLocation(settings.home.name, settings.home.latitude, settings.home.longitude),
+            clock,
+            cache,
+        ),
+        storage=StorageService(
+            metrics,
+            git,
+            [VolumeSpec(v.name, v.node, v.mountpoint) for v in settings.volumes],
+            settings.drive_configured,
+            clock,
+            cache,
+        ),
+        clients=clients,
+    )
+    if settings.demo.enabled:
+        seed_demo_tasks(container.tasks)
+    return container
+
+
+def seed_demo_tasks(tasks: TaskService) -> None:
+    if tasks.list():
+        return
+    for title, column, priority in [
+        ("Comprar 2 cartões microSD de 16 GB", Column.NEXT, Priority.HIGH),
+        ("Gravar Raspberry Pi OS Lite 64-bit nos Pis", Column.NEXT, Priority.NORMAL),
+        ("Estudar ponteiros em C (lista 3)", Column.DOING, Priority.NORMAL),
+        ("Documentar chamado da impressora no Notion", Column.DOING, Priority.URGENT),
+        ("Escolher mini PC usado para o storage", Column.SOMEDAY, Priority.NORMAL),
+        ("Configurar o drive pessoal (Nextcloud/Seafile)", Column.SOMEDAY, Priority.LOW),
+        ("Instalar o Charles Core no Pi Backend", Column.DONE, Priority.HIGH),
+    ]:
+        tasks.create(TaskDraft(title=title, column=column, priority=priority))

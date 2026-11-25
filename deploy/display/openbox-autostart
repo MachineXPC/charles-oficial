@@ -1,0 +1,6 @@
+# ~kiosk/.config/openbox/autostart — sessão gráfica mínima do painel
+xset s off
+xset s noblank
+xset -dpms
+unclutter -idle 3 -root &
+/opt/charles/display/kiosk.sh &

@@ -1,0 +1,190 @@
+"""Configuração do Core: arquivo TOML (não secreto) + segredos lidos de arquivos.
+
+Segredos vêm do diretório de credenciais do systemd ($CREDENTIALS_DIRECTORY, via
+LoadCredential=), que só o processo do serviço enxerga. Nunca de variáveis de ambiente."""
+
+from __future__ import annotations
+
+import os
+import re
+import tomllib
+from pathlib import Path
+from typing import Annotated
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+
+NAME_RE = r"^[a-z][a-z0-9-]{0,30}$"
+SECRET_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+
+
+class ConfigError(Exception):
+    pass
+
+
+class _Model(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class ServerConfig(_Model):
+    host: str = "127.0.0.1"
+    port: Annotated[int, Field(ge=1, le=65535)] = 8700
+    allowed_origins: Annotated[list[str], Field(min_length=1)] = ["https://charles.lan"]
+    secure_cookies: bool = True
+    web_dir: Path = Path("/opt/charles/web")
+    trusted_proxies: list[str] = ["127.0.0.1"]
+    enable_docs: bool = False
+
+    @field_validator("allowed_origins")
+    @classmethod
+    def _origins(cls, values: list[str]) -> list[str]:
+        for v in values:
+            if not re.fullmatch(r"https?://[A-Za-z0-9.\-\[\]:]+", v):
+                raise ValueError(f"origem inválida: {v!r} (ex.: https://charles.lan, sem barra final)")
+        return values
+
+
+class DatabaseConfig(_Model):
+    path: Path = Path("/var/lib/charles/charles.db")
+
+
+class AuthConfig(_Model):
+    session_ttl_hours: Annotated[int, Field(ge=1, le=168)] = 12
+    kiosk_session_ttl_days: Annotated[int, Field(ge=1, le=90)] = 30
+    idle_lock_minutes: Annotated[int, Field(ge=0, le=240)] = 10
+    login_max_failures: Annotated[int, Field(ge=3, le=20)] = 5
+    login_global_max_failures: Annotated[int, Field(ge=5, le=200)] = 30
+    login_window_minutes: Annotated[int, Field(ge=1, le=1440)] = 15
+    pin_max_failures: Annotated[int, Field(ge=3, le=10)] = 5
+
+
+class HomeConfig(_Model):
+    name: str = "Casa"
+    latitude: Annotated[float, Field(ge=-90, le=90)] = -23.55
+    longitude: Annotated[float, Field(ge=-180, le=180)] = -46.63
+
+
+class PrometheusConfig(_Model):
+    url: str
+    username: str | None = None
+    password_secret: str | None = None
+    ca_file: Path | None = None
+    timeout_seconds: Annotated[float, Field(gt=0, le=30)] = 4.0
+
+
+class GiteaConfig(_Model):
+    url: str
+    token_secret: str = "gitea-token"  # noqa: S105 - nome do arquivo de segredo, não o segredo
+    ca_file: Path | None = None
+    timeout_seconds: Annotated[float, Field(gt=0, le=30)] = 4.0
+
+
+class GeoIPConfig(_Model):
+    city_db: Path | None = Path("/var/lib/charles/geoip/dbip-city-lite.mmdb")
+    asn_db: Path | None = Path("/var/lib/charles/geoip/dbip-asn-lite.mmdb")
+
+
+class NodeConfig(_Model):
+    name: Annotated[str, Field(pattern=NAME_RE)]
+    label: Annotated[str, Field(min_length=1, max_length=40)]
+    role: Annotated[str, Field(pattern=r"^(backend|display|storage)$")]
+    agent_url: str | None = None
+    agent_key_secret: str | None = None
+
+    @model_validator(mode="after")
+    def _agent(self) -> NodeConfig:
+        if self.agent_url and not self.agent_key_secret:
+            raise ValueError(f"nó {self.name}: agent_url exige agent_key_secret")
+        return self
+
+
+class VolumeConfig(_Model):
+    name: Annotated[str, Field(min_length=1, max_length=40)]
+    node: Annotated[str, Field(pattern=NAME_RE)]
+    mountpoint: Annotated[str, Field(pattern=r"^/[A-Za-z0-9/_.\-]*$")]
+
+
+class TasksConfig(_Model):
+    wip_limit: Annotated[int, Field(ge=0, le=20)] = 3
+
+
+class ThresholdsConfig(_Model):
+    temp_warning: float = 70.0
+    temp_critical: float = 80.0
+    memory_warning: float = 85.0
+    memory_critical: float = 95.0
+    disk_warning: float = 85.0
+    disk_critical: float = 95.0
+    cpu_warning: float = 90.0
+
+
+class DemoConfig(_Model):
+    enabled: bool = False
+
+
+class Settings(_Model):
+    server: ServerConfig = ServerConfig()
+    database: DatabaseConfig = DatabaseConfig()
+    auth: AuthConfig = AuthConfig()
+    home: HomeConfig = HomeConfig()
+    prometheus: PrometheusConfig | None = None
+    gitea: GiteaConfig | None = None
+    geoip: GeoIPConfig = GeoIPConfig()
+    nodes: Annotated[list[NodeConfig], Field(min_length=1)]
+    volumes: list[VolumeConfig] = []
+    tasks: TasksConfig = TasksConfig()
+    thresholds: ThresholdsConfig = ThresholdsConfig()
+    demo: DemoConfig = DemoConfig()
+    assistant_node: str | None = "backend"
+    drive_configured: bool = False
+    secrets_dir: Path = Path("/etc/charles/credentials")
+
+    @model_validator(mode="after")
+    def _consistency(self) -> Settings:
+        names = [n.name for n in self.nodes]
+        if len(set(names)) != len(names):
+            raise ValueError("nomes de nós repetidos")
+        for v in self.volumes:
+            if v.node not in names:
+                raise ValueError(f"volume {v.name}: nó desconhecido {v.node!r}")
+        if self.assistant_node and self.assistant_node not in names:
+            raise ValueError(f"assistant_node {self.assistant_node!r} não é um nó configurado")
+        if not self.demo.enabled and self.prometheus is None:
+            raise ValueError("configure [prometheus] (ou ative [demo] enabled = true para testes)")
+        return self
+
+
+def load_settings(path: Path) -> Settings:
+    try:
+        raw = tomllib.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError as exc:
+        raise ConfigError(f"arquivo de configuração não encontrado: {path}") from exc
+    except tomllib.TOMLDecodeError as exc:
+        raise ConfigError(f"TOML inválido em {path}: {exc}") from exc
+    try:
+        return Settings.model_validate(raw)
+    except ValidationError as exc:
+        details = "; ".join(
+            f"{'.'.join(str(p) for p in err['loc'])}: {err['msg']}" for err in exc.errors(include_url=False)
+        )
+        raise ConfigError(f"configuração inválida ({path}): {details}") from exc
+
+
+class SecretStore:
+    """Lê segredos de arquivos. Nome validado contra path traversal (ex.: '../../etc/shadow')."""
+
+    def __init__(self, fallback_dir: Path) -> None:
+        credentials = os.environ.get("CREDENTIALS_DIRECTORY")
+        self._dirs = [Path(credentials)] if credentials else []
+        self._dirs.append(fallback_dir)
+
+    def read(self, name: str) -> str:
+        if not SECRET_NAME_RE.fullmatch(name):
+            raise ConfigError(f"nome de segredo inválido: {name!r}")
+        for directory in self._dirs:
+            path = directory / name
+            if path.is_file():
+                value = path.read_text(encoding="utf-8").strip()
+                if not value:
+                    raise ConfigError(f"segredo vazio: {name}")
+                return value
+        raise ConfigError(f"segredo '{name}' não encontrado em {', '.join(map(str, self._dirs))}")

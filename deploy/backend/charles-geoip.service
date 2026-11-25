@@ -1,0 +1,14 @@
+[Unit]
+Description=Charles V1 — atualiza bases de geolocalização (DB-IP Lite)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/charles/bin/update-geoip.sh
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/charles
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes

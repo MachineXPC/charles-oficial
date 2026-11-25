@@ -1,0 +1,149 @@
+"""Adaptadores de DEMONSTRAÇÃO: dados sintéticos para ver o HUD sem o hardware real.
+Nunca são usados com demo.enabled = false."""
+
+from __future__ import annotations
+
+import math
+import random
+import time
+from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
+
+from ..application.ports import VolumeSpec
+from ..domain.monitoring import Alert, AlertSeverity, AssistantStatus, NodeInfo, NodeMetrics
+from ..domain.network import AgentSnapshot, Ban, Connection, Direction, GeoLocation
+from ..domain.storage import BackupStatus, RepoActivity, Volume
+
+_BOOT = time.time() - 3 * 86400 - 5 * 3600
+
+_PROFILE = {
+    "backend": {"cpu": 28, "mem": 74, "temp": 58, "disk": 41, "mem_total": 0.91e9},
+    "display": {"cpu": 46, "mem": 69, "temp": 63, "disk": 52, "mem_total": 0.91e9},
+    "storage": {"cpu": 9, "mem": 38, "temp": 44, "disk": 23, "mem_total": 7.7e9},
+}
+
+
+def _wave(base: float, amplitude: float, period: float, phase: float = 0.0) -> float:
+    t = time.time()
+    return base + amplitude * math.sin(2 * math.pi * t / period + phase) + random.uniform(-1.5, 1.5)
+
+
+class DemoMetricsSource:
+    async def node_metrics(self, nodes: Sequence[NodeInfo]) -> dict[str, NodeMetrics]:
+        out = {}
+        for i, info in enumerate(nodes):
+            p = _PROFILE.get(info.name, _PROFILE["storage"])
+            out[info.name] = NodeMetrics(
+                online=True,
+                cpu_percent=max(1.0, _wave(p["cpu"], p["cpu"] * 0.4, 47, i)),
+                memory_percent=_wave(p["mem"], 3, 120, i),
+                memory_total_bytes=p["mem_total"],
+                temperature_celsius=_wave(p["temp"], 3, 90, i),
+                disk_percent=p["disk"],
+                uptime_seconds=time.time() - _BOOT + i * 3600,
+                load1=max(0.05, _wave(p["cpu"] / 30, 0.3, 60, i)),
+                net_rx_bytes_per_second=max(0.0, _wave(180_000 if info.name == "storage" else 40_000, 30_000, 20, i)),
+                net_tx_bytes_per_second=max(0.0, _wave(60_000, 20_000, 25, i)),
+                under_voltage_now=False if info.role != "storage" else None,
+                under_voltage_since_boot=(info.name == "display") if info.role != "storage" else None,
+                throttled_now=False if info.role != "storage" else None,
+                upgrades_pending=3 if info.name == "storage" else 0,
+                reboot_required=False,
+            )
+        return out
+
+    async def active_alerts(self) -> list[Alert]:
+        return [
+            Alert(
+                name="UpdatesPending",
+                severity=AlertSeverity.INFO,
+                summary="storage: 3 atualizações aguardando instalação",
+                node="storage",
+                active_since=datetime.now(UTC) - timedelta(hours=7),
+            )
+        ]
+
+    async def volumes(self, specs: Sequence[VolumeSpec]) -> list[Volume]:
+        sizes = {"/": (120e9, 0.77), "/srv/data": (480e9, 0.82), "/srv/backup": (240e9, 0.91)}
+        out = []
+        for s in specs:
+            size, free = sizes.get(s.mountpoint, (100e9, 0.5))
+            out.append(Volume(s.name, s.node, s.mountpoint, size, size * free))
+        return out
+
+    async def backup_status(self) -> BackupStatus:
+        return BackupStatus(last_success_at=datetime.now(UTC) - timedelta(hours=5, minutes=12), last_run_ok=True)
+
+
+# IPs públicos reais de serviços conhecidos, com localização aproximada — só para ilustrar.
+_DESTINATIONS = {
+    "160.79.104.10": GeoLocation(37.77, -122.42, "US", "Estados Unidos", "San Francisco", "Anthropic"),
+    "140.82.112.3": GeoLocation(37.78, -122.39, "US", "Estados Unidos", "San Francisco", "GitHub"),
+    "151.101.2.132": GeoLocation(40.71, -74.0, "US", "Estados Unidos", "Nova York", "Fastly (Debian)"),
+    "46.235.231.111": GeoLocation(51.51, -0.13, "GB", "Reino Unido", "Londres", "Mythic Beasts (Raspberry Pi)"),
+    "54.236.113.205": GeoLocation(39.04, -77.49, "US", "Estados Unidos", "Ashburn", "Amazon (Docker Hub)"),
+    "200.160.7.186": GeoLocation(-23.55, -46.63, "BR", "Brasil", "São Paulo", "NIC.br (NTP)"),
+    "1.1.1.1": GeoLocation(-23.5, -46.6, "BR", "Brasil", "São Paulo", "Cloudflare (DNS)"),
+    "185.199.108.133": GeoLocation(50.11, 8.68, "DE", "Alemanha", "Frankfurt", "Fastly (GitHub)"),
+}
+_THREATS = {
+    "45.155.205.233": GeoLocation(52.37, 4.9, "NL", "Holanda", "Amsterdã", "Scanner (exemplo)"),
+}
+
+
+_LAYOUT = {
+    "backend": ["160.79.104.10", "160.79.104.10", "140.82.112.3", "151.101.2.132", "200.160.7.186"],
+    "display": ["46.235.231.111", "200.160.7.186", "1.1.1.1"],
+    "storage": ["54.236.113.205", "54.236.113.205", "185.199.108.133", "151.101.2.132", "1.1.1.1"],
+}
+_LAN = {"backend": "192.168.1.10", "display": "192.168.1.11", "storage": "192.168.1.12"}
+
+
+class DemoAgentGateway:
+    def nodes(self) -> Sequence[str]:
+        return list(_LAYOUT)
+
+    async def snapshot(self, node: str) -> AgentSnapshot:
+        now = datetime.now(UTC)
+        conns = [
+            Connection(node, ip, 443, random.randint(40000, 60000), Direction.OUTBOUND)
+            for ip in _LAYOUT[node]
+            if random.random() > 0.15
+        ]
+        if node == "backend":
+            conns.append(Connection(node, _LAN["display"], 50433, 443, Direction.INBOUND))
+            conns.append(Connection(node, _LAN["storage"], 443, 51012, Direction.OUTBOUND))
+        if node == "storage":
+            conns.append(Connection(node, _LAN["backend"], 9100, 48211, Direction.OUTBOUND))
+        bans: list[Ban] = []
+        if node == "backend":
+            bans = [
+                Ban(node, "192.168.1.73", "sshd", now - timedelta(hours=2, minutes=8)),
+                Ban(node, "45.155.205.233", "sshd", now - timedelta(minutes=41)),
+            ]
+        assistant = None
+        if node == "backend":
+            assistant = AssistantStatus(running=True, since=now - timedelta(hours=3, minutes=20))
+        return AgentSnapshot(
+            node=node, collected_at=now, connections=tuple(conns), bans=tuple(bans), assistant=assistant
+        )
+
+
+class DemoGeoLocator:
+    def locate(self, ip: str) -> GeoLocation | None:
+        return _DESTINATIONS.get(ip) or _THREATS.get(ip)
+
+
+class DemoGitService:
+    async def recent_activity(self, limit: int) -> list[RepoActivity]:
+        now = datetime.now(UTC)
+        items = [
+            ("daniel/charles-v1", "Ajusta painel de rede do HUD", 0.6),
+            ("daniel/estudos-c", "Lista 3: ponteiros e alocação dinâmica", 20),
+            ("daniel/scripts-suporte", "Script de inventário de máquinas do AD", 46),
+            ("daniel/ads-unifaat", "Modelo ER do trabalho de banco de dados", 70),
+        ]
+        return [
+            RepoActivity(name, True, now - timedelta(hours=h), msg, now - timedelta(hours=h))
+            for name, msg, h in items[:limit]
+        ]

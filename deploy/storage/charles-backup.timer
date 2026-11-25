@@ -1,0 +1,11 @@
+[Unit]
+Description=Charles V1 — agenda do backup diário
+
+[Timer]
+# Depois do backup do banco no backend (03:00–03:10).
+OnCalendar=*-*-* 03:30:00
+RandomizedDelaySec=10m
+Persistent=true
+
+[Install]
+WantedBy=timers.target
