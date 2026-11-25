@@ -30,6 +30,8 @@ const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".
     } catch (err) {
       console.log(`FAIL ${name}: ${err.message.split("\n")[0]}`);
       problems.push(`step ${name}: ${err.message.split("\n")[0]}`);
+      // Uma janela modal aberta bloquearia todos os passos seguintes: fecha antes de continuar.
+      await page.evaluate(() => document.querySelectorAll("dialog[open]").forEach((d) => d.close())).catch(() => {});
     }
   };
 
@@ -129,6 +131,23 @@ const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".
     await page.click("#node-close");
   });
 
+  await step("serviços do backend: reiniciar com confirmação", async () => {
+    await page.click("#nodes .node__name:has-text('Pi Backend')");
+    await page.waitForSelector("#node-services .service", { timeout: 8000 });
+    const restart = page.locator("#node-services li.service:has-text('Terminal web') button");
+    await restart.click();
+    if ((await restart.textContent()) !== "Confirmar?") throw new Error("reinício sem pedir confirmação");
+    await restart.click();
+    // Aceita sucesso ou o intervalo mínimo de 1 min (se o teste rodou há pouco no mesmo servidor).
+    await page.waitForFunction(
+      () => /Reiniciando|há pouco/.test(document.querySelector("#node-services .form__msg").textContent),
+      null,
+      { timeout: 5000 },
+    );
+    await page.screenshot({ path: `${out}/10-servicos.png` });
+    await page.click("#node-close");
+  });
+
   await step("hover no globo mostra detalhes", async () => {
     const box = await page.locator("#globe").boundingBox();
     let found = false;
@@ -196,6 +215,27 @@ const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".
     await page.setViewportSize({ width: 1920, height: 1080 });
     await page.click("#btn-logout");
     await page.waitForSelector("#view-login:not([hidden])", { timeout: 5000 });
+  });
+
+  await step("nenhum 'null'/'undefined'/'NaN' escrito na tela", async () => {
+    await page.goto(base + "/");
+    await page.fill("#login-user", "daniel");
+    await page.fill("#login-pass", password);
+    await page.click("#login-form button[type=submit]");
+    await page.waitForSelector("#view-hud:not([hidden])", { timeout: 5000 });
+    await page.waitForTimeout(3000);
+    await page.click("#nodes .node__name:has-text('Pi Backend')");
+    await page.waitForSelector("#node-services .service", { timeout: 8000 });
+    const bad = await page.evaluate(() => {
+      const found = [];
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        const text = walker.currentNode.textContent;
+        if (/\b(null|undefined|NaN)\b/.test(text)) found.push(text.trim().slice(0, 60));
+      }
+      return found;
+    });
+    if (bad.length) throw new Error(`texto quebrado na tela: ${bad.join(" | ")}`);
   });
 
   await browser.close();

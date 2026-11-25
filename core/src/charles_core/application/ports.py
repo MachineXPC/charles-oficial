@@ -10,6 +10,7 @@ from typing import Protocol
 from ..domain.auth import ApiToken, Scope, Session, User
 from ..domain.monitoring import Alert, NodeHistory, NodeInfo, NodeMetrics
 from ..domain.network import AgentSnapshot, GeoLocation
+from ..domain.services import ServiceStatus
 from ..domain.storage import BackupStatus, RepoActivity, Volume
 from ..domain.tasks import Column, Task, TaskDraft
 
@@ -115,3 +116,8 @@ class AuditEntry:
 class AuditLog(Protocol):
     def record(self, event: str, at: datetime, ip: str | None = None, detail: str = "") -> None: ...
     def recent(self, limit: int) -> list[AuditEntry]: ...
+
+
+class ServiceManager(Protocol):
+    async def status(self, units: Sequence[str]) -> dict[str, ServiceStatus]: ...
+    async def restart(self, unit: str) -> None: ...

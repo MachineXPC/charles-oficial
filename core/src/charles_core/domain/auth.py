@@ -21,6 +21,7 @@ class Scope(StrEnum):
     NETWORK_READ = "network:read"
     TASKS_READ = "tasks:read"
     TASKS_WRITE = "tasks:write"
+    SERVICES_RESTART = "services:restart"
     TERMINAL = "terminal"
 
 

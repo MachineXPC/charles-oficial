@@ -1,0 +1,18 @@
+// Charles V1 — o usuário charles-core pode APENAS reiniciar estas units. Nada mais:
+// nem start/stop/enable, nem outras units. O Core continua sem ser root.
+// (A mesma lista existe no código: core/src/charles_core/domain/services.py; um teste garante que batem.)
+polkit.addRule(function (action, subject) {
+  if (action.id !== "org.freedesktop.systemd1.manage-units" || subject.user !== "charles-core") {
+    return polkit.Result.NOT_HANDLED;
+  }
+  var allowed = [
+    "charles-claude.service",
+    "charles-ttyd.service",
+    "charles-agent.service",
+    "charles-core.service"
+  ];
+  if (allowed.indexOf(action.lookup("unit")) >= 0 && action.lookup("verb") === "restart") {
+    return polkit.Result.YES;
+  }
+  return polkit.Result.NOT_HANDLED;
+});

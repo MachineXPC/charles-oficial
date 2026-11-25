@@ -21,6 +21,7 @@ from ..domain.monitoring import (
     history_step,
 )
 from ..domain.network import AgentSnapshot, Ban, Connection, Direction, GeoLocation
+from ..domain.services import CATALOG, ServiceState, ServiceStatus
 from ..domain.storage import BackupStatus, RepoActivity, Volume
 
 _BOOT = time.time() - 3 * 86400 - 5 * 3600
@@ -174,3 +175,28 @@ class DemoGitService:
             RepoActivity(name, True, now - timedelta(hours=h), msg, now - timedelta(hours=h))
             for name, msg, h in items[:limit]
         ]
+
+
+class DemoServiceManager:
+    """Serviços de mentira: o reinício passa por "activating" por 3 s, como no systemd real."""
+
+    def __init__(self) -> None:
+        now = datetime.now(UTC)
+        self._since = {s.unit: now - timedelta(hours=3, minutes=20 + i) for i, s in enumerate(CATALOG)}
+        self._busy_until: dict[str, datetime] = {}
+
+    async def status(self, units: Sequence[str]) -> dict[str, ServiceStatus]:
+        now = datetime.now(UTC)
+        out = {}
+        for service in CATALOG:
+            if service.unit not in units:
+                continue
+            busy = self._busy_until.get(service.unit)
+            state = ServiceState.ACTIVATING if busy and busy > now else ServiceState.ACTIVE
+            out[service.unit] = ServiceStatus(service, state, "running", self._since[service.unit], 0)
+        return out
+
+    async def restart(self, unit: str) -> None:
+        now = datetime.now(UTC)
+        self._busy_until[unit] = now + timedelta(seconds=3)
+        self._since[unit] = now + timedelta(seconds=3)

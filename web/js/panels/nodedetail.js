@@ -5,6 +5,7 @@ import { $, h } from "../dom.js";
 import { bytes, celsius, pct } from "../format.js";
 
 let current = null;
+let currentRole = null;
 let hours = 24;
 let thresholds = null;
 let lastData = null;
@@ -36,8 +37,9 @@ export function bindNodeDetail(onLoaded = () => {}) {
   new ResizeObserver(() => lastData && draw(lastData)).observe($("node-charts"));
 }
 
-export function openNode(name, label) {
+export function openNode(name, label, role) {
   current = name;
+  currentRole = role;
   $("node-dialog-title").textContent = `${label} · histórico`;
   $("node-dialog").showModal();
   load();
@@ -61,7 +63,82 @@ async function load() {
   } catch (err) {
     $("node-msg").textContent = err.message;
   }
+  await renderServices();
   afterLoad(current);
+}
+
+// ------------------------------------------------ serviços (só no backend)
+const STATE = {
+  active: { cls: "status-ok", text: "Ativo" },
+  activating: { cls: "status-warning", text: "Iniciando" },
+  reloading: { cls: "status-warning", text: "Recarregando" },
+  deactivating: { cls: "status-warning", text: "Parando" },
+  inactive: { cls: "status-critical", text: "Parado" },
+  failed: { cls: "status-critical", text: "Falhou" },
+  unknown: { cls: "status-unknown", text: "Desconhecido" },
+};
+
+async function renderServices() {
+  const box = $("node-services");
+  if (currentRole !== "backend") {
+    box.replaceChildren();
+    return;
+  }
+  let data;
+  try {
+    data = await api("/api/v1/services");
+  } catch (err) {
+    box.replaceChildren(h("p", { class: "muted", text: `Serviços: ${err.message}` }));
+    return;
+  }
+  const locked = document.getElementById("view-hud").classList.contains("is-locked");
+  const msg = h("p", { class: "form__msg", role: "status" });
+  const say = (text, ok) => {
+    msg.textContent = text;
+    msg.classList.toggle("form__msg--ok", ok);
+  };
+  const rows = data.services.map((svc) => {
+    const st = STATE[svc.state] ?? STATE.unknown;
+    const since = svc.since ? `desde ${new Date(svc.since).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}` : "";
+    const restarts = svc.restarts ? ` · ${svc.restarts} reinício(s) automático(s)` : "";
+    const button = h("button", { class: "btn btn--small", type: "button", text: "Reiniciar" });
+    button.disabled = !data.enabled || locked;
+    let armed = null;
+    button.addEventListener("click", async () => {
+      if (!armed) {
+        button.textContent = "Confirmar?";
+        armed = setTimeout(() => {
+          button.textContent = "Reiniciar";
+          armed = null;
+        }, 3000);
+        return;
+      }
+      clearTimeout(armed);
+      armed = null;
+      button.disabled = true;
+      try {
+        const res = await api(`/api/v1/services/${svc.key}/restart`, { method: "POST" });
+        say(res.message, true);
+        setTimeout(renderServices, 4000);
+      } catch (err) {
+        say(err.message, false);
+        button.disabled = false;
+        button.textContent = "Reiniciar";
+      }
+    });
+    return h(
+      "li",
+      { class: "service" },
+      h("span", { class: `tag ${st.cls}`, text: st.text }),
+      h("span", { class: "list__main" }, h("b", { text: svc.label }), ` — ${svc.description}`, h("br"), h("span", { class: "muted", text: since + restarts })),
+      button,
+    );
+  });
+  const notes = [];
+  if (!data.enabled) notes.push(h("p", { class: "muted", text: "Reinícios desativados na configuração ([actions] enabled = false)." }));
+  if (locked) notes.push(h("p", { class: "muted", text: "Desbloqueie o painel para reiniciar serviços." }));
+  // replaceChildren(null) escreveria "null" na tela: só elementos de verdade entram.
+  box.replaceChildren(h("h3", { class: "subtitle", text: "Serviços do Charles" }), h("ul", { class: "list services" }, ...rows), msg, ...notes);
 }
 
 function draw(data) {

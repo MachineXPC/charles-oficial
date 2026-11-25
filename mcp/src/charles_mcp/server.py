@@ -29,6 +29,8 @@ LEVEL_LABEL = {"ok": "OK", "warning": "ATENÇÃO", "critical": "CRÍTICO", "unkn
 
 READ_ONLY = ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world_hint=False)
 WRITE = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False)
+# Reiniciar interrompe o serviço por alguns segundos: não apaga nada, mas não é "só leitura".
+RESTART = ToolAnnotations(read_only_hint=False, destructive_hint=True, idempotent_hint=False, open_world_hint=False)
 
 INSTRUCTIONS = (
     "Ferramentas do Charles V1, o painel do homelab do Daniel (2 Raspberry Pi 3B + mini PC). "
@@ -309,10 +311,38 @@ def _task_tools(server: MCPServer, api: CharlesApi) -> None:
         return f"Tarefa #{task['id']} concluída: {task['title']}"
 
 
+STATE_LABEL = {"active": "ativo", "activating": "iniciando", "failed": "FALHOU", "inactive": "parado"}
+
+
+def _ops_tools(server: MCPServer, api: CharlesApi) -> None:
+    @server.tool(annotations=READ_ONLY)
+    async def charles_services() -> str:
+        """Estado dos serviços do Charles no Pi Backend (sessão do Claude, terminal, agente, Core)."""
+        data = await api.request("GET", "/api/v1/services")
+        lines = []
+        for svc in data["services"]:
+            state = STATE_LABEL.get(svc["state"], svc["state"])
+            since = f", desde {_ago(svc['since'])}" if svc["since"] else ""
+            note = "" if svc["claude_can_restart"] else " (só uma pessoa pode reiniciar, pelo painel)"
+            lines.append(f"- {svc['label']} [{svc['key']}]: {state}{since}{note}")
+        if not data["enabled"]:
+            lines.append("Reinícios estão desativados na configuração.")
+        return "\n".join(lines)
+
+    @server.tool(annotations=RESTART)
+    async def charles_restart_service(service: Literal["terminal", "agent", "core"]) -> str:
+        """Reinicia um serviço do Charles quando ele estiver travado ou falhando (no máximo 1x por minuto).
+        terminal = terminal web do painel; agent = coleta de conexões; core = API e painel (alguns segundos fora).
+        Confirme com o usuário antes de reiniciar o core."""
+        result = await api.request("POST", f"/api/v1/services/{service}/restart")
+        return str(result["message"])
+
+
 def build_server(api: CharlesApi) -> MCPServer:
     server: MCPServer = MCPServer(name="charles", title="Charles V1", version="1.0.0", instructions=INSTRUCTIONS)
     _status_tools(server, api)
     _task_tools(server, api)
+    _ops_tools(server, api)
     return server
 
 

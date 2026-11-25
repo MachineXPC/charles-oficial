@@ -10,6 +10,7 @@ from ..domain.monitoring import (
     Alert,
     AssistantStatus,
     Health,
+    HealthLevel,
     NodeHistory,
     NodeInfo,
     NodeMetrics,
@@ -22,8 +23,10 @@ from ..domain.monitoring import (
     worst,
 )
 from ..domain.network import AgentSnapshot
+from ..domain.services import ServiceState
 from .cache import AsyncTTLCache
 from .ports import AgentGateway, Clock, MetricsSource
+from .services import ServiceControl
 
 log = logging.getLogger(__name__)
 
@@ -71,7 +74,9 @@ class MonitoringService:
         clock: Clock,
         cache: AsyncTTLCache,
         ttl: float = 5.0,
+        services: ServiceControl | None = None,
     ) -> None:
+        self._services = services
         self._nodes = tuple(nodes)
         self._metrics = metrics
         self._snapshots = snapshots
@@ -83,6 +88,20 @@ class MonitoringService:
 
     async def overview(self) -> Overview:
         return await self._cache.get_or_load("overview", self._load, self._ttl)
+
+    async def _services_health(self) -> list[Health]:
+        """Terminal ou agente parados viram motivo no reator. (A sessão do Claude já é coberta pelo
+        status do assistente, e o Core obviamente está de pé se está respondendo.)"""
+        if self._services is None:
+            return []
+        out = []
+        for status in await self._services.statuses():
+            key = status.service.key
+            if key in ("claude", "core") or status.healthy or status.state is ServiceState.UNKNOWN:
+                continue
+            level = HealthLevel.CRITICAL if status.state is ServiceState.FAILED else HealthLevel.WARNING
+            out.append(Health(level, (f"{status.service.label}: {status.state.value}",)))
+        return out
 
     def node(self, name: str) -> NodeInfo:
         for info in self._nodes:
@@ -139,6 +158,7 @@ class MonitoringService:
         offline = frozenset(s.info.name for s in statuses if s.metrics.online is False)
         parts.append(alerts_health(alerts, offline))
         parts.append(assistant.health())
+        parts.extend(await self._services_health())
         overall = worst(parts)
 
         return Overview(

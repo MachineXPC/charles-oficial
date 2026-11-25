@@ -12,7 +12,7 @@ from charles_core.config import Settings
 from charles_core.infrastructure.security import Argon2Hasher
 from charles_mcp.server import CharlesApi, build_server
 
-ALL = ["status:read", "network:read", "tasks:read", "tasks:write"]
+ALL = ["status:read", "network:read", "tasks:read", "tasks:write", "services:restart"]
 
 
 @pytest.fixture
@@ -59,6 +59,8 @@ async def test_tool_catalog_has_no_dangerous_tools(container: bootstrap.Containe
         "charles_update_task",
         "charles_move_task",
         "charles_complete_task",
+        "charles_services",
+        "charles_restart_service",
     }
     assert tools["charles_status"].annotations.read_only_hint is True
     assert tools["charles_create_task"].annotations.destructive_hint is False
@@ -131,3 +133,20 @@ async def test_node_history_tool(container: bootstrap.Container) -> None:
     assert "Pi Display — últimas 24 h" in out and "Temperatura: mín" in out and "máx" in out
     with pytest.raises(ToolError):
         await server.call_tool("charles_node_history", {"node": "../etc", "hours": 24})
+
+
+async def test_service_tools(container: bootstrap.Container) -> None:
+    server = server_for(container, ALL)
+    listing = await text(server, "charles_services")
+    assert "Terminal web [terminal]: ativo" in listing and "só uma pessoa" in listing
+    assert "Reiniciando" in await text(server, "charles_restart_service", {"service": "terminal"})
+    with pytest.raises(ToolError):
+        await server.call_tool("charles_restart_service", {"service": "claude"})  # nem aparece como opção
+    with pytest.raises(ToolError, match="429"):
+        await server.call_tool("charles_restart_service", {"service": "terminal"})
+
+
+async def test_restart_needs_scope(container: bootstrap.Container) -> None:
+    server = server_for(container, ["status:read"], name="so-leitura")
+    with pytest.raises(ToolError, match="403"):
+        await server.call_tool("charles_restart_service", {"service": "agent"})

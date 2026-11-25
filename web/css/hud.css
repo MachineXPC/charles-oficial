@@ -408,3 +408,8 @@ textarea:focus { border-color: var(--chrome); outline: none; }
 .node__name.linklike { width: auto; font-weight: 600; }
 .node__name.linklike::after { content: " ›"; color: var(--muted); }
 @media (max-width: 760px) { .charts { grid-template-columns: minmax(0, 1fr); } }
+
+.services li.service { align-items: center; padding: 6px 0; border-bottom: 1px solid rgba(22, 50, 74, 0.6); }
+.services .tag { min-width: 92px; justify-content: flex-start; }
+#node-services { margin-top: 12px; }
+.form__msg--ok { color: var(--text); }

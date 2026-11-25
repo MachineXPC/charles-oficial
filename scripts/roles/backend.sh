@@ -6,7 +6,8 @@ CADDY_ROOT=/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt
 
 backend_setup() {
   step "Pacotes do backend"
-  apt_install python3-venv tmux ttyd sqlite3 git qrencode libnss3-tools gnupg debian-keyring debian-archive-keyring
+  apt_install python3-venv tmux ttyd sqlite3 git qrencode libnss3-tools gnupg debian-keyring debian-archive-keyring \
+    polkitd
   install_caddy_repo
   apt_install caddy
   ok "python, tmux, ttyd e caddy instalados"
@@ -100,10 +101,10 @@ configure_mcp() {
     sudo -u charles-core "$OPT/core/venv/bin/charles-admin" --config "$ETC/core.toml" \
       token-revoke claude-mcp >/dev/null 2>&1 || true
     token=$(sudo -u charles-core "$OPT/core/venv/bin/charles-admin" --config "$ETC/core.toml" \
-      token-create claude-mcp --scopes status:read,network:read,tasks:read,tasks:write --raw)
+      token-create claude-mcp --scopes status:read,network:read,tasks:read,tasks:write,services:restart --raw)
     (umask 077 && printf '%s\n' "$token" > "$dir/mcp.token")
     chown charles:charles "$dir/mcp.token"
-    ok "token 'claude-mcp' criado (sem acesso a terminal, usuários ou exclusão)"
+    ok "token 'claude-mcp' criado (sem acesso a terminal, usuários ou exclusão; reinicia só a lista fechada)"
   else
     ok "token do MCP já existe"
   fi
@@ -137,6 +138,9 @@ install_units() {
     put "$REPO_ROOT/deploy/backend/$unit" "/etc/systemd/system/$unit"
   done
   put "$REPO_ROOT/deploy/backend/caddy-override.conf" /etc/systemd/system/caddy.service.d/charles.conf
+  # Polkit: o Core pode SÓ reiniciar as units da lista fechada (sem virar root).
+  put "$REPO_ROOT/deploy/backend/polkit-50-charles.rules" /etc/polkit-1/rules.d/50-charles.rules 0644
+  systemctl restart polkit 2>/dev/null || true
   put "$REPO_ROOT/deploy/backend/Caddyfile" /etc/caddy/Caddyfile
   systemctl daemon-reload
   systemctl enable charles-core charles-claude charles-ttyd charles-db-backup.timer charles-geoip.timer caddy \

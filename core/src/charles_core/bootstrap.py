@@ -15,8 +15,9 @@ from .application.auth import AuthService, AuthSettings
 from .application.cache import AsyncTTLCache
 from .application.monitoring import AgentSnapshots, MonitoringService
 from .application.network import NetworkService
-from .application.ports import AgentGateway, GeoLocator, GitService, MetricsSource, VolumeSpec
+from .application.ports import AgentGateway, GeoLocator, GitService, MetricsSource, ServiceManager, VolumeSpec
 from .application.ratelimit import FailureLimiter
+from .application.services import ServiceControl
 from .application.storage import StorageService
 from .application.tasks import TaskService
 from .config import SecretStore, Settings
@@ -25,7 +26,13 @@ from .domain.network import HomeLocation
 from .domain.tasks import Column, Priority, TaskDraft
 from .infrastructure.agents import AgentEndpoint, HttpAgentGateway
 from .infrastructure.db import Database
-from .infrastructure.demo import DemoAgentGateway, DemoGeoLocator, DemoGitService, DemoMetricsSource
+from .infrastructure.demo import (
+    DemoAgentGateway,
+    DemoGeoLocator,
+    DemoGitService,
+    DemoMetricsSource,
+    DemoServiceManager,
+)
 from .infrastructure.geoip import build_geolocator
 from .infrastructure.gitea import GiteaClient
 from .infrastructure.prometheus import PrometheusClient, PrometheusMetricsSource
@@ -37,6 +44,7 @@ from .infrastructure.repositories import (
     SqliteUserRepository,
 )
 from .infrastructure.security import Argon2Hasher, SystemClock, Totp
+from .infrastructure.systemd import SystemdServiceManager
 
 log = logging.getLogger(__name__)
 
@@ -50,6 +58,7 @@ class Container:
     monitoring: MonitoringService
     network: NetworkService
     storage: StorageService
+    services: ServiceControl
     clients: list[httpx.AsyncClient] = field(default_factory=list)
 
     @property
@@ -139,6 +148,9 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
             clients.append(gitea_client)
             git = GiteaClient(gitea_client, g.url)
 
+    manager: ServiceManager = DemoServiceManager() if settings.demo.enabled else SystemdServiceManager()
+    services = ServiceControl(manager, SqliteAuditLog(db), clock, cache, enabled=settings.actions.enabled)
+
     nodes = [NodeInfo(n.name, n.label, n.role) for n in settings.nodes]
     snapshots = AgentSnapshots(agents, cache)
     t = settings.thresholds
@@ -155,6 +167,7 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
             Thresholds(**t.model_dump()),
             clock,
             cache,
+            services=services,
         ),
         network=NetworkService(
             snapshots,
@@ -171,6 +184,7 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
             clock,
             cache,
         ),
+        services=services,
         clients=clients,
     )
     if settings.demo.enabled:

@@ -132,6 +132,12 @@ class DemoConfig(_Model):
     enabled: bool = False
 
 
+class ActionsConfig(_Model):
+    """Reinício dos serviços do Charles pelo painel/Claude (lista fechada + regra do polkit)."""
+
+    enabled: bool = True
+
+
 class Settings(_Model):
     server: ServerConfig = ServerConfig()
     database: DatabaseConfig = DatabaseConfig()
@@ -145,6 +151,7 @@ class Settings(_Model):
     tasks: TasksConfig = TasksConfig()
     thresholds: ThresholdsConfig = ThresholdsConfig()
     demo: DemoConfig = DemoConfig()
+    actions: ActionsConfig = ActionsConfig()
     assistant_node: str | None = "backend"
     drive_configured: bool = False
     secrets_dir: Path = Path("/etc/charles/credentials")

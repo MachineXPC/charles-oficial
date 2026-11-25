@@ -61,7 +61,7 @@ function createCard(node) {
     class: "node__name linklike",
     type: "button",
     title: "Ver histórico deste nó",
-    on: { click: () => openNode(node.name, node.label) },
+    on: { click: () => openNode(node.name, node.label, node.role) },
   });
   const role = h("span", { class: "node__role" });
   const state = h("span");

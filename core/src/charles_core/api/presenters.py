@@ -8,6 +8,7 @@ from typing import Any
 from ..application.tasks import TaskBoard
 from ..domain.monitoring import Alert, AssistantStatus, Health, NodeHistory, NodeStatus, Overview
 from ..domain.network import Destination, GeoLocation, NetworkPicture, Threat
+from ..domain.services import ServiceStatus
 from ..domain.storage import StorageSummary
 from ..domain.tasks import Task, due_state
 
@@ -194,4 +195,25 @@ def history(h: NodeHistory, label: str) -> dict[str, Any]:
             name: [[int(t.timestamp()), round(v, digits.get(name, 1))] for t, v in points]
             for name, points in h.series.items()
         },
+    }
+
+
+def services(statuses: list[ServiceStatus], enabled: bool) -> dict[str, Any]:
+    return {
+        "enabled": enabled,
+        "services": [
+            {
+                "key": st.service.key,
+                "label": st.service.label,
+                "description": st.service.description,
+                "unit": st.service.unit,
+                "state": st.state.value,
+                "sub_state": st.sub_state,
+                "since": iso(st.since),
+                "restarts": st.restarts,
+                "healthy": st.healthy,
+                "claude_can_restart": st.service.allow_token,
+            }
+            for st in statuses
+        ],
     }

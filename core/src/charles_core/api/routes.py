@@ -164,6 +164,26 @@ async def storage(_: StatusRead, container: ContainerDep) -> dict[str, Any]:
     return presenters.storage(await container.storage.summary())
 
 
+# --------------------------------------------------------------- serviços
+ServicesRestart = Annotated[Principal, Depends(require(Scope.SERVICES_RESTART))]
+
+
+@status_router.get("/services")
+async def list_services(_: StatusRead, container: ContainerDep) -> dict[str, Any]:
+    return presenters.services(await container.services.statuses(), container.services.enabled)
+
+
+@status_router.post("/services/{key}/restart", status_code=status.HTTP_202_ACCEPTED)
+async def restart_service(
+    key: Annotated[str, Path(pattern=r"^[a-z]{1,20}$")],
+    principal: ServicesRestart,
+    request: Request,
+    container: ContainerDep,
+) -> dict[str, Any]:
+    service = await container.services.restart(key, principal, client_ip(request))
+    return {"status": "requested", "service": service.key, "message": f"Reiniciando: {service.label}."}
+
+
 # ---------------------------------------------------------------- tarefas
 tasks_router = APIRouter(prefix="/api/v1/tasks", tags=["tarefas"])
 
