@@ -143,6 +143,17 @@ async def overview(_: StatusRead, container: ContainerDep) -> dict[str, Any]:
     return presenters.overview(await container.monitoring.overview(), container.demo, thresholds)
 
 
+@status_router.get("/nodes/{name}/history")
+async def node_history(
+    name: Annotated[str, Path(pattern=r"^[a-z][a-z0-9-]{0,30}$")],
+    _: StatusRead,
+    container: ContainerDep,
+    hours: Annotated[int, Query(ge=1, le=168)] = 24,
+) -> dict[str, Any]:
+    info = container.monitoring.node(name)
+    return presenters.history(await container.monitoring.history(name, hours), info.label)
+
+
 @status_router.get("/network")
 async def network(_: NetworkRead, container: ContainerDep) -> dict[str, Any]:
     return presenters.network(await container.network.picture())

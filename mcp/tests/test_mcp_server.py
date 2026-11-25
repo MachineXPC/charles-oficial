@@ -51,6 +51,7 @@ async def test_tool_catalog_has_no_dangerous_tools(container: bootstrap.Containe
     tools = {t.name: t for t in await server.list_tools()}
     assert set(tools) == {
         "charles_status",
+        "charles_node_history",
         "charles_network",
         "charles_storage",
         "charles_list_tasks",
@@ -122,3 +123,11 @@ async def test_projects_and_due_dates_through_mcp(container: bootstrap.Container
         await server.call_tool("charles_update_task", {"task_id": task_id})
     with pytest.raises(ToolError, match="due_date"):
         await server.call_tool("charles_create_task", {"title": "x", "due_date": "amanhã"})
+
+
+async def test_node_history_tool(container: bootstrap.Container) -> None:
+    server = server_for(container, ALL)
+    out = await text(server, "charles_node_history", {"node": "display", "hours": 24})
+    assert "Pi Display — últimas 24 h" in out and "Temperatura: mín" in out and "máx" in out
+    with pytest.raises(ToolError):
+        await server.call_tool("charles_node_history", {"node": "../etc", "hours": 24})

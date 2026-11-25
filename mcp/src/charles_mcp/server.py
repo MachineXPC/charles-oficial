@@ -176,6 +176,14 @@ def _status_tools(server: MCPServer, api: CharlesApi) -> None:
         return format_overview(await api.request("GET", "/api/v1/overview"))
 
     @server.tool(annotations=READ_ONLY)
+    async def charles_node_history(
+        node: Literal["backend", "display", "storage"], hours: Literal[6, 24, 168] = 24
+    ) -> str:
+        """Histórico de um nó (CPU, RAM, temperatura e rede): mínimo, média, pico (com horário) e valor atual.
+        Use para responder 'desde quando está quente/lento?'. hours: 6, 24 ou 168 (7 dias)."""
+        return format_history(await api.request("GET", f"/api/v1/nodes/{node}/history?hours={int(hours)}"))
+
+    @server.tool(annotations=READ_ONLY)
     async def charles_network() -> str:
         """Para onde os nós estão se conectando (com país/organização) e IPs bloqueados pelo fail2ban."""
         data = await api.request("GET", "/api/v1/network")
@@ -212,6 +220,30 @@ def _status_tools(server: MCPServer, api: CharlesApi) -> None:
         if not data["drive_configured"]:
             lines.append("Drive pessoal ainda não configurado.")
         return "\n".join(lines)
+
+
+def format_history(data: dict[str, Any]) -> str:
+    labels = {
+        "cpu": ("CPU", _pct),
+        "memory": ("RAM", _pct),
+        "temperature": ("Temperatura", lambda v: f"{v:.0f}°C"),
+        "rx": ("Rede recebida", lambda v: f"{_fmt_bytes(v)}/s"),
+        "tx": ("Rede enviada", lambda v: f"{_fmt_bytes(v)}/s"),
+    }
+    lines = [f"{data['label']} — últimas {data['hours']} h (um ponto a cada {data['step_seconds'] // 60} min):"]
+    for key, (label, fmt) in labels.items():
+        points = data["series"].get(key) or []
+        if not points:
+            lines.append(f"  {label}: sem dados")
+            continue
+        values = [v for _, v in points]
+        peak_ts, peak = max(points, key=lambda p: p[1])
+        when = datetime.fromtimestamp(peak_ts, UTC).astimezone().strftime("%d/%m %H:%M")
+        lines.append(
+            f"  {label}: mín {fmt(min(values))}, média {fmt(sum(values) / len(values))}, "
+            f"máx {fmt(peak)} em {when}; agora {fmt(values[-1])}"
+        )
+    return "\n".join(lines)
 
 
 def _task_tools(server: MCPServer, api: CharlesApi) -> None:

@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import Protocol
 
 from ..domain.auth import ApiToken, Scope, Session, User
-from ..domain.monitoring import Alert, NodeInfo, NodeMetrics
+from ..domain.monitoring import Alert, NodeHistory, NodeInfo, NodeMetrics
 from ..domain.network import AgentSnapshot, GeoLocation
 from ..domain.storage import BackupStatus, RepoActivity, Volume
 from ..domain.tasks import Column, Task, TaskDraft
@@ -40,6 +40,7 @@ class MetricsSource(Protocol):
     async def active_alerts(self) -> list[Alert]: ...
     async def volumes(self, specs: Sequence[VolumeSpec]) -> list[Volume]: ...
     async def backup_status(self) -> BackupStatus: ...
+    async def node_history(self, node: str, hours: int) -> NodeHistory: ...
 
 
 class AgentGateway(Protocol):

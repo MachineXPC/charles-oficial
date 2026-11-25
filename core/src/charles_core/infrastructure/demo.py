@@ -10,7 +10,16 @@ from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
 from ..application.ports import VolumeSpec
-from ..domain.monitoring import Alert, AlertSeverity, AssistantStatus, NodeInfo, NodeMetrics
+from ..domain.monitoring import (
+    HISTORY_SERIES,
+    Alert,
+    AlertSeverity,
+    AssistantStatus,
+    NodeHistory,
+    NodeInfo,
+    NodeMetrics,
+    history_step,
+)
 from ..domain.network import AgentSnapshot, Ban, Connection, Direction, GeoLocation
 from ..domain.storage import BackupStatus, RepoActivity, Volume
 
@@ -73,6 +82,24 @@ class DemoMetricsSource:
 
     async def backup_status(self) -> BackupStatus:
         return BackupStatus(last_success_at=datetime.now(UTC) - timedelta(hours=5, minutes=12), last_run_ok=True)
+
+    async def node_history(self, node: str, hours: int) -> NodeHistory:
+        p = _PROFILE.get(node, _PROFILE["storage"])
+        step = history_step(hours)
+        end = datetime.now(UTC)
+        count = hours * 3600 // step
+        rng = random.Random(f"{node}-{hours}")  # mesma curva a cada consulta (não "pisca")
+        series: dict[str, list[tuple[datetime, float]]] = {k: [] for k in HISTORY_SERIES}
+        for i in range(count + 1):
+            t = end - timedelta(seconds=(count - i) * step)
+            day = math.sin(2 * math.pi * (t.hour + t.minute / 60 - 9) / 24)  # mais carga durante o dia
+            spike = 25 if rng.random() < 0.02 else 0
+            series["cpu"].append((t, max(1.0, p["cpu"] * (1 + 0.45 * day) + rng.uniform(-4, 4) + spike)))
+            series["memory"].append((t, min(99.0, p["mem"] + 4 * day + rng.uniform(-1.5, 1.5))))
+            series["temperature"].append((t, p["temp"] + 5 * day + rng.uniform(-1, 1) + spike / 6))
+            series["rx"].append((t, max(0.0, 60_000 * (1.3 + day) + rng.uniform(0, 40_000))))
+            series["tx"].append((t, max(0.0, 25_000 * (1.2 + day) + rng.uniform(0, 15_000))))
+        return NodeHistory(node, hours, step, {k: tuple(v) for k, v in series.items()})
 
 
 # IPs públicos reais de serviços conhecidos, com localização aproximada — só para ilustrar.

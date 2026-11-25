@@ -2,6 +2,7 @@
 import { ApiError, api } from "./api.js";
 import { $, show } from "./dom.js";
 import { clock } from "./format.js";
+import { bindNodeDetail, setDetailThresholds } from "./panels/nodedetail.js";
 import { renderAlerts, renderNodes, renderReactor } from "./panels/status.js";
 import { clearNetwork, initGlobe, renderNetwork, setGlobeRunning } from "./panels/network.js";
 import { renderStorage } from "./panels/storage.js";
@@ -191,6 +192,7 @@ poller.add(
   async () => {
     const data = await api("/api/v1/overview");
     state.thresholds = data.thresholds;
+    setDetailThresholds(data.thresholds);
     renderReactor(data);
     renderNodes(data);
     renderAlerts(data);
@@ -227,6 +229,7 @@ function init() {
     onLogout: logout,
   });
   bindTaskForm(() => poller.refresh("tasks"));
+  bindNodeDetail();
   $("btn-lock").addEventListener("click", lockNow);
   $("btn-logout").addEventListener("click", logout);
 

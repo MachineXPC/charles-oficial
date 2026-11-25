@@ -6,7 +6,7 @@ from datetime import date, datetime
 from typing import Any
 
 from ..application.tasks import TaskBoard
-from ..domain.monitoring import Alert, AssistantStatus, Health, NodeStatus, Overview
+from ..domain.monitoring import Alert, AssistantStatus, Health, NodeHistory, NodeStatus, Overview
 from ..domain.network import Destination, GeoLocation, NetworkPicture, Threat
 from ..domain.storage import StorageSummary
 from ..domain.tasks import Task, due_state
@@ -179,4 +179,19 @@ def board(b: TaskBoard) -> dict[str, Any]:
         "overdue": b.overdue,
         "projects": [{"name": p.name, "open": p.open_tasks, "overdue": p.overdue} for p in b.projects],
         "tasks": [task(t, b.today) for t in b.tasks],
+    }
+
+
+def history(h: NodeHistory, label: str) -> dict[str, Any]:
+    digits = {"cpu": 1, "memory": 1, "temperature": 1, "rx": 0, "tx": 0}
+    return {
+        "node": h.node,
+        "label": label,
+        "hours": h.hours,
+        "step_seconds": h.step_seconds,
+        # [segundos desde 1970, valor]: compacto para o Pi Display desenhar
+        "series": {
+            name: [[int(t.timestamp()), round(v, digits.get(name, 1))] for t, v in points]
+            for name, points in h.series.items()
+        },
     }

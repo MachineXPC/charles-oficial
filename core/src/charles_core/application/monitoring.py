@@ -4,11 +4,13 @@ import asyncio
 import logging
 from collections.abc import Sequence
 
-from ..domain.errors import UpstreamUnavailableError
+from ..domain.errors import NotFoundError, UpstreamUnavailableError, ValidationFailedError
 from ..domain.monitoring import (
+    HISTORY_WINDOWS_HOURS,
     Alert,
     AssistantStatus,
     Health,
+    NodeHistory,
     NodeInfo,
     NodeMetrics,
     NodeStatus,
@@ -81,6 +83,21 @@ class MonitoringService:
 
     async def overview(self) -> Overview:
         return await self._cache.get_or_load("overview", self._load, self._ttl)
+
+    def node(self, name: str) -> NodeInfo:
+        for info in self._nodes:
+            if info.name == name:
+                return info
+        raise NotFoundError(f"Nó '{name}' não existe.")
+
+    async def history(self, name: str, hours: int) -> NodeHistory:
+        """Histórico de um nó configurado (o nome é validado antes de chegar ao Prometheus)."""
+        if hours not in HISTORY_WINDOWS_HOURS:
+            raise ValidationFailedError("Janela inválida: use 6, 24 ou 168 horas.")
+        info = self.node(name)
+        return await self._cache.get_or_load(
+            f"history:{info.name}:{hours}", lambda: self._metrics.node_history(info.name, hours), 60.0
+        )
 
     async def _load(self) -> Overview:
         metrics_r, alerts_r, snaps = await asyncio.gather(

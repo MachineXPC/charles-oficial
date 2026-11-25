@@ -1,4 +1,5 @@
 import { $, h, svg } from "../dom.js";
+import { openNode } from "./nodedetail.js";
 import { LEVEL, SEVERITY, ago, bytes, celsius, duration, pct, rate, severityClass } from "../format.js";
 
 const HISTORY = 40;
@@ -56,7 +57,12 @@ function setMeter(m, fraction, text, sevClass, label) {
 }
 
 function createCard(node) {
-  const name = h("span", { class: "node__name" });
+  const name = h("button", {
+    class: "node__name linklike",
+    type: "button",
+    title: "Ver histórico deste nó",
+    on: { click: () => openNode(node.name, node.label) },
+  });
   const role = h("span", { class: "node__role" });
   const state = h("span");
   const meters = {

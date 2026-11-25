@@ -5,19 +5,21 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
+import re
 from collections.abc import Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
 
 from ..application.ports import VolumeSpec
 from ..domain.errors import UpstreamUnavailableError
-from ..domain.monitoring import Alert, AlertSeverity, NodeInfo, NodeMetrics
+from ..domain.monitoring import Alert, AlertSeverity, NodeHistory, NodeInfo, NodeMetrics, Point, history_step
 from ..domain.storage import BackupStatus, Volume
 
 log = logging.getLogger(__name__)
 
+_NODE_RE = re.compile(r"^[a-z][a-z0-9-]{0,30}$")
 _IGNORED_NICS = 'device!~"lo|docker.*|veth.*|br-.*|virbr.*"'
 _REAL_FS = 'fstype!~"tmpfs|overlay|squashfs|devtmpfs|ramfs"'
 
@@ -85,6 +87,27 @@ class PrometheusClient:
             if number is not None and isinstance(metric, dict):
                 samples.append(({str(k): str(v) for k, v in metric.items()}, number))
         return samples
+
+    async def query_range(self, promql: str, start: datetime, end: datetime, step: int) -> list[Point]:
+        """Uma série (a primeira) de uma consulta por intervalo, como [(momento, valor), ...]."""
+        data = await self._get(
+            "/api/v1/query_range",
+            {"query": promql, "start": f"{start.timestamp():.0f}", "end": f"{end.timestamp():.0f}", "step": str(step)},
+        )
+        if not isinstance(data, dict) or data.get("resultType") != "matrix":
+            raise UpstreamUnavailableError("prometheus", "formato inesperado")
+        result = data.get("result") or []
+        if not result or not isinstance(result[0], dict):
+            return []
+        points: list[Point] = []
+        for pair in result[0].get("values") or []:
+            if not isinstance(pair, list) or len(pair) != 2:
+                continue
+            value = _finite(pair[1])
+            stamp = _finite(pair[0])
+            if value is not None and stamp is not None:
+                points.append((datetime.fromtimestamp(stamp, UTC), value))
+        return points
 
     async def alerts(self) -> list[dict[str, Any]]:
         data = await self._get("/api/v1/alerts")
@@ -192,6 +215,37 @@ class PrometheusMetricsSource:
             )
             for s in specs
         ]
+
+    async def node_history(self, node: str, hours: int) -> NodeHistory:
+        # O nome do nó já foi validado contra a configuração (regex [a-z][a-z0-9-]*): seguro na consulta.
+        if not _NODE_RE.fullmatch(node):
+            raise ValueError("nome de nó inválido")
+        step = history_step(hours)
+        window = f"[{max(300, step)}s]"
+        sel = f'node="{node}"'
+        queries = {
+            "cpu": f'100 * (1 - avg(rate(node_cpu_seconds_total{{mode="idle",{sel}}}{window})))',
+            "memory": f"100 * (1 - max(node_memory_MemAvailable_bytes{{{sel}}})"
+            f" / max(node_memory_MemTotal_bytes{{{sel}}}))",
+            "temperature": f"max(node_thermal_zone_temp{{{sel}}}) or max(node_hwmon_temp_celsius{{{sel}}})",
+            "rx": f"sum(rate(node_network_receive_bytes_total{{{sel},{_IGNORED_NICS}}}{window}))",
+            "tx": f"sum(rate(node_network_transmit_bytes_total{{{sel},{_IGNORED_NICS}}}{window}))",
+        }
+        end = datetime.now(UTC)
+        start = end - timedelta(hours=hours)
+        names = list(queries)
+        results = await asyncio.gather(
+            *(self._client.query_range(queries[n], start, end, step) for n in names), return_exceptions=True
+        )
+        series: dict[str, tuple[Point, ...]] = {}
+        for name, result in zip(names, results, strict=True):
+            if isinstance(result, BaseException):
+                if isinstance(result, UpstreamUnavailableError) and name == "cpu":
+                    raise result
+                series[name] = ()
+            else:
+                series[name] = tuple(result)
+        return NodeHistory(node=node, hours=hours, step_seconds=step, series=series)
 
     async def backup_status(self) -> BackupStatus:
         last, ok = await asyncio.gather(

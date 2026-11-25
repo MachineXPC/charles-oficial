@@ -196,6 +196,38 @@
       </div>
     </main>
   </div>
+  <dialog id="node-dialog" class="dialog dialog--wide" aria-labelledby="node-dialog-title">
+    <header class="dialog__head">
+      <h2 id="node-dialog-title" class="panel__title">Histórico</h2>
+      <div id="node-range" class="chips" role="group" aria-label="Período">
+        <button class="chip" type="button" data-hours="6">6 h</button>
+        <button class="chip" type="button" data-hours="24">24 h</button>
+        <button class="chip" type="button" data-hours="168">7 dias</button>
+      </div>
+      <button id="node-close" class="btn btn--small btn--ghost" type="button">Fechar</button>
+    </header>
+    <p id="node-msg" class="muted" role="status"></p>
+    <div id="node-charts" class="charts">
+      <figure class="chart-card"><figcaption>CPU</figcaption><div id="chart-cpu" class="chart-host"></div></figure>
+      <figure class="chart-card"><figcaption>Memória (RAM)</figcaption><div id="chart-memory" class="chart-host"></div></figure>
+      <figure class="chart-card"><figcaption>Temperatura</figcaption><div id="chart-temperature" class="chart-host"></div></figure>
+      <figure class="chart-card">
+        <figcaption>Rede (bytes/s)
+          <span class="legend legend--inline"><span class="key key--rx" aria-hidden="true"></span>Recebido <span class="key key--tx" aria-hidden="true"></span>Enviado</span>
+        </figcaption>
+        <div id="chart-network" class="chart-host"></div>
+      </figure>
+    </div>
+    <details class="history-table">
+      <summary>Ver tabela (<span id="history-caption">médias por hora</span>)</summary>
+      <table class="table">
+        <thead><tr><th scope="col">Período</th><th scope="col" class="num">CPU</th><th scope="col" class="num">RAM</th><th scope="col" class="num">Temp. máx.</th><th scope="col" class="num">Recebido</th><th scope="col" class="num">Enviado</th></tr></thead>
+        <tbody id="history-rows"></tbody>
+      </table>
+    </details>
+    <div id="node-services"></div>
+  </dialog>
+
   <dialog id="task-dialog" class="dialog" aria-labelledby="task-dialog-title">
     <form id="task-edit" class="form" novalidate>
       <h2 id="task-dialog-title" class="panel__title">Editar tarefa</h2>

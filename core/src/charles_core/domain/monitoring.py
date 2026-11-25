@@ -197,3 +197,24 @@ class Overview:
     alerts: tuple[Alert, ...]
     assistant: AssistantStatus
     sources: tuple[SourceStatus, ...] = field(default_factory=tuple)
+
+
+HISTORY_WINDOWS_HOURS = (6, 24, 168)
+HISTORY_SERIES = ("cpu", "memory", "temperature", "rx", "tx")
+
+Point = tuple[datetime, float]
+
+
+@dataclass(frozen=True, slots=True)
+class NodeHistory:
+    """Séries de um nó numa janela de tempo (CPU %, RAM %, temperatura °C, rede bytes/s)."""
+
+    node: str
+    hours: int
+    step_seconds: int
+    series: dict[str, tuple[Point, ...]]
+
+
+def history_step(hours: int, points: int = 180) -> int:
+    """Passo entre pontos: ~180 pontos por gráfico, nunca menos de 1 min."""
+    return max(60, hours * 3600 // points)
