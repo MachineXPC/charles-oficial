@@ -199,6 +199,21 @@ class TestApiTokens:
             user_auth.authenticate_token(token, IP)
         user_auth.create_token("mcp", ["status:read"], None)  # nome liberado após revogar
 
+    def test_login_attack_does_not_block_mcp_token(self, user_auth: AuthService) -> None:
+        token, _ = user_auth.create_token("mcp", ["status:read"], None)
+        for i in range(30):  # muitos IPs errando a senha → trava global do login
+            with pytest.raises((AuthenticationFailedError, RateLimitedError)):
+                user_auth.login("daniel", "errada", f"10.0.0.{i}", "", kiosk=False)
+        with pytest.raises(RateLimitedError):
+            user_auth.login("daniel", PASSWORD, "10.0.1.1", "", kiosk=False)
+        assert user_auth.authenticate_token(token, "127.0.0.1").has(Scope.STATUS_READ)
+
+    def test_bad_tokens_do_not_lock_out_login(self, user_auth: AuthService) -> None:
+        for i in range(40):
+            with pytest.raises((AuthenticationFailedError, RateLimitedError)):
+                user_auth.authenticate_token("chk_falso", f"10.0.2.{i}")
+        assert user_auth.login("daniel", PASSWORD, "10.0.3.1", "", kiosk=False).session
+
     def test_expiring_token(self, user_auth: AuthService, clock: FakeClock) -> None:
         token, _ = user_auth.create_token("temp", ["status:read"], 1)
         clock.advance(days=2)

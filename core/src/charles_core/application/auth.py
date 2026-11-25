@@ -174,8 +174,12 @@ class AuthService:
         for k in [k for k, c in self._challenges.items() if c.expires_at <= now]:
             del self._challenges[k]
 
-    def _fail(self, ip: str, event: str, detail: str, message: str = GENERIC_LOGIN_ERROR) -> NoReturn:
-        self._limiter.failure(ip)
+    def _fail(
+        self, ip: str, event: str, detail: str, message: str = GENERIC_LOGIN_ERROR, *, login: bool = True
+    ) -> NoReturn:
+        # O limite global protege só o login: falhas de token não podem travar o login de todos,
+        # e um ataque ao login não pode derrubar o MCP do Claude.
+        self._limiter.failure(ip, include_global=login)
         self._audit.record(event, self._clock.now(), ip, detail)
         raise AuthenticationFailedError(message)
 
@@ -232,13 +236,13 @@ class AuthService:
         )
 
     def authenticate_token(self, token: str, ip: str) -> Principal:
-        self._limiter.check(ip)
+        self._limiter.check(ip, include_global=False)
         api_token = None
         if token.startswith(API_TOKEN_PREFIX):
             api_token = self._tokens.get_by_hash(hash_token(token))
         now = self._clock.now()
         if api_token is None or not api_token.is_active(now):
-            self._fail(ip, "token_rejected", "token inválido, expirado ou revogado", "Token inválido.")
+            self._fail(ip, "token_rejected", "token inválido, expirado ou revogado", "Token inválido.", login=False)
         if api_token.last_used_at is None or now - api_token.last_used_at >= self.settings.touch_interval:
             self._tokens.touch(api_token.id, now)
         return Principal(kind="token", subject=f"token:{api_token.name}", scopes=api_token.scopes)

@@ -83,6 +83,14 @@ class TestNodeHealth:
         ]
         assert alerts_health(alerts, frozenset({"display"})).reasons == ("storage: disco cheio",)
 
+    def test_alert_display_order_is_by_severity_not_alphabet(self) -> None:
+        severities = [AlertSeverity.INFO, AlertSeverity.CRITICAL, AlertSeverity.WARNING]
+        assert sorted(severities, key=lambda s: s.rank) == [
+            AlertSeverity.CRITICAL,
+            AlertSeverity.WARNING,
+            AlertSeverity.INFO,
+        ]
+
     def test_assistant_down_is_warning(self) -> None:
         assert AssistantStatus(running=False).health().level is HealthLevel.WARNING
 

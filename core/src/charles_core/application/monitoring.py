@@ -128,7 +128,7 @@ class MonitoringService:
             generated_at=self._clock.now(),
             health=overall,
             nodes=tuple(statuses),
-            alerts=tuple(sorted(alerts, key=lambda a: a.severity.value)),
+            alerts=tuple(sorted(alerts, key=lambda a: (a.severity.rank, a.name, a.node or ""))),
             assistant=assistant,
             sources=tuple(sources),
         )

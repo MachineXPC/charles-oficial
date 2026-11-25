@@ -146,3 +146,9 @@ export function bindTaskForm(changed) {
     });
   });
 }
+
+export function clearTasks() {
+  $("kanban").replaceChildren();
+  $("wip").textContent = "";
+  $("task-msg").textContent = "";
+}

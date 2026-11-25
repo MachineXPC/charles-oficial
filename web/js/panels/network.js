@@ -82,3 +82,10 @@ export function renderNetwork(data) {
   );
   $("threats").replaceChildren(...(threats.length ? threats : [h("li", { class: "empty", text: "Nenhum bloqueio recente." })]));
 }
+
+export function clearNetwork() {
+  globe?.setData({ home: null, destinations: [], threats: [] });
+  $("dest-rows").replaceChildren();
+  $("threats").replaceChildren();
+  $("network-meta").textContent = "";
+}

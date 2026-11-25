@@ -95,12 +95,21 @@ const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".
     await page.screenshot({ path: `${out}/03-globe-tooltip.png`, clip: { x: box.x - 20, y: box.y - 40, width: box.width + 360, height: box.height + 80 } });
   });
 
-  await step("bloquear", async () => {
+  await step("bloquear (modo vitrine)", async () => {
     await page.click("#btn-lock");
-    await page.waitForSelector("#view-lock:not([hidden])", { timeout: 5000 });
-    await page.waitForTimeout(1500);
-    const terminalGone = await page.evaluate(() => document.getElementById("terminal-slot").childElementCount === 0);
-    if (!terminalGone) throw new Error("terminal continuou montado com a tela bloqueada");
+    await page.waitForSelector("#view-hud.is-locked", { timeout: 5000 });
+    await page.waitForTimeout(6000);
+    const info = await page.evaluate(() => ({
+      terminal: document.getElementById("terminal-slot").childElementCount,
+      tasks: document.getElementById("kanban").childElementCount,
+      dests: document.getElementById("dest-rows").childElementCount,
+      nodes: document.querySelectorAll("#nodes .node").length,
+      reactor: document.getElementById("reactor-label").textContent,
+      lockCard: getComputedStyle(document.getElementById("lock-card")).display,
+    }));
+    console.log("     ", JSON.stringify(info));
+    if (info.terminal || info.tasks || info.dests) throw new Error("conteúdo sensível continuou na página bloqueada");
+    if (info.nodes !== 3 || info.lockCard === "none") throw new Error("modo vitrine não mostra o status");
     await page.screenshot({ path: `${out}/04-lock.png` });
   });
 
@@ -110,7 +119,8 @@ const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".
     await page.waitForFunction(() => document.getElementById("unlock-msg").textContent.includes("Restam"), null, { timeout: 5000 });
     await page.fill("#unlock-secret", password);
     await page.click("#unlock-form > button.btn--primary");
-    await page.waitForSelector("#view-hud:not([hidden])", { timeout: 5000 });
+    await page.waitForSelector("#view-hud:not(.is-locked)", { timeout: 5000 });
+    await page.waitForFunction(() => document.getElementById("kanban").childElementCount > 0, null, { timeout: 8000 });
   });
 
   await step("layout em tela de notebook (1366x768)", async () => {

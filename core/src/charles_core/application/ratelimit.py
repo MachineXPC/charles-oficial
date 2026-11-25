@@ -34,11 +34,11 @@ class FailureLimiter:
         while q and q[0] <= now - self._window:
             q.popleft()
 
-    def check(self, key: str) -> None:
+    def check(self, key: str, include_global: bool = True) -> None:
         with self._lock:
             now = self._now()
             self._prune(self._global, now)
-            if len(self._global) >= self._global_max:
+            if include_global and len(self._global) >= self._global_max:
                 retry = int(self._global[0] + self._window - now) + 1
                 raise RateLimitedError("Muitas tentativas na rede. Aguarde e tente de novo.", retry)
             q = self._per_key.get(key)
@@ -48,11 +48,12 @@ class FailureLimiter:
                     retry = int(q[0] + self._window - now) + 1
                     raise RateLimitedError("Muitas tentativas. Aguarde e tente de novo.", retry)
 
-    def failure(self, key: str) -> None:
+    def failure(self, key: str, include_global: bool = True) -> None:
         with self._lock:
             now = self._now()
             self._per_key.setdefault(key, deque()).append(now)
-            self._global.append(now)
+            if include_global:
+                self._global.append(now)
             if len(self._per_key) > 10_000:  # limite de memória contra abuso
                 self._per_key.clear()
 

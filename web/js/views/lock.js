@@ -1,6 +1,6 @@
 import { api } from "../api.js";
 import { $, h } from "../dom.js";
-import { LEVEL, dateLong, hhmm } from "../format.js";
+import { dateLong, hhmm } from "../format.js";
 
 function message(text) {
   $("unlock-msg").textContent = text ?? "";
@@ -56,20 +56,10 @@ export function prepareLock(me) {
   $("unlock-form").querySelector(":scope > .btn--primary").hidden = pin;
   message("");
   tickLockClock();
-  setTimeout(() => $("unlock-secret").focus(), 50);
 }
 
 export function tickLockClock() {
   const now = new Date();
   $("lock-clock").textContent = hhmm(now);
   $("lock-date").textContent = dateLong(now);
-}
-
-export function renderLockStatus(overview) {
-  const level = LEVEL[overview.health.level] ?? LEVEL.unknown;
-  const alerts = overview.alerts.length;
-  $("lock-status").replaceChildren(
-    h("span", { class: `tag ${level.cls}`, text: `Sistemas: ${level.label}` }),
-    h("span", { class: "tag tag--plain", text: alerts ? `${alerts} alerta(s)` : "sem alertas" }),
-  );
 }

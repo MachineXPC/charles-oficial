@@ -50,26 +50,6 @@
     </section>
   </main>
 
-  <!-- =========================================================== BLOQUEIO -->
-  <main id="view-lock" class="view view--center" hidden>
-    <section class="lock" aria-labelledby="lock-title">
-      <h1 id="lock-title" class="sr-only">Painel bloqueado</h1>
-      <p id="lock-clock" class="lock__clock">--:--</p>
-      <p id="lock-date" class="lock__date"></p>
-      <div id="lock-status" class="lock__status" role="status" aria-live="polite"></div>
-      <form id="unlock-form" class="lock__form" novalidate>
-        <label class="field">
-          <span id="unlock-label" class="field__label">PIN</span>
-          <input id="unlock-secret" type="password" inputmode="numeric" autocomplete="off" maxlength="256" required>
-        </label>
-        <div id="keypad" class="keypad" aria-label="Teclado numérico"></div>
-        <button class="btn btn--primary" type="submit">Desbloquear</button>
-      </form>
-      <p id="unlock-msg" class="form__msg" role="alert" aria-live="assertive"></p>
-      <button id="lock-logout" class="btn btn--ghost btn--small" type="button">Sair desta sessão</button>
-    </section>
-  </main>
-
   <!-- ============================================================== HUD -->
   <div id="view-hud" class="view view--hud" hidden>
     <header class="topbar">
@@ -79,6 +59,7 @@
       </div>
       <p id="topbar-status" class="topbar__status" role="status" aria-live="polite"></p>
       <div class="topbar__right">
+        <span id="locked-badge" class="tag status-warning" hidden>Bloqueado</span>
         <span id="conn-state" class="conn" hidden>Sem conexão com o Core</span>
         <time id="clock" class="clock">--:--:--</time>
         <button id="btn-lock" class="btn btn--small" type="button">Bloquear</button>
@@ -127,6 +108,21 @@
             </div>
           </header>
           <div id="terminal-slot" class="terminal"></div>
+          <div id="lock-card" class="lock-card">
+            <p id="lock-clock" class="lock-card__clock">--:--</p>
+            <p id="lock-date" class="lock-card__date"></p>
+            <p class="lock-card__hint">Painel bloqueado. O status continua visível; terminal, tarefas e rede pedem o PIN.</p>
+            <form id="unlock-form" class="lock-card__form" novalidate>
+              <label class="field">
+                <span id="unlock-label" class="field__label">PIN</span>
+                <input id="unlock-secret" type="password" inputmode="numeric" autocomplete="off" maxlength="256" required>
+              </label>
+              <div id="keypad" class="keypad" aria-label="Teclado numérico"></div>
+              <button class="btn btn--primary" type="submit">Desbloquear</button>
+            </form>
+            <p id="unlock-msg" class="form__msg" role="alert" aria-live="assertive"></p>
+            <button id="lock-logout" class="btn btn--ghost btn--small" type="button">Sair desta sessão</button>
+          </div>
         </section>
 
         <section class="panel panel--network" aria-labelledby="network-title">
@@ -134,6 +130,7 @@
             <h2 id="network-title" class="panel__title">Rede · para onde os nós estão falando</h2>
             <span id="network-meta" class="panel__meta"></span>
           </header>
+          <p class="veil">Bloqueado · desbloqueie com o PIN para ver</p>
           <div class="network">
             <div class="globe">
               <canvas id="globe" class="globe__canvas" role="img" aria-label="Globo com as conexões dos nós"></canvas>
@@ -164,6 +161,7 @@
             <h2 id="tasks-title" class="panel__title">Tarefas</h2>
             <span id="wip" class="panel__meta"></span>
           </header>
+          <p class="veil">Bloqueado · desbloqueie com o PIN para ver</p>
           <form id="task-form" class="task-form" novalidate>
             <input id="task-title" class="task-form__title" maxlength="200" placeholder="Nova tarefa…" aria-label="Título da nova tarefa" required>
             <select id="task-column" aria-label="Coluna">

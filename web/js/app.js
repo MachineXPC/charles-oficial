@@ -3,11 +3,11 @@ import { ApiError, api } from "./api.js";
 import { $, show } from "./dom.js";
 import { clock } from "./format.js";
 import { renderAlerts, renderNodes, renderReactor } from "./panels/status.js";
-import { initGlobe, renderNetwork, setGlobeRunning } from "./panels/network.js";
+import { clearNetwork, initGlobe, renderNetwork, setGlobeRunning } from "./panels/network.js";
 import { renderStorage } from "./panels/storage.js";
-import { bindTaskForm, renderTasks } from "./panels/tasks.js";
+import { bindTaskForm, clearTasks, renderTasks } from "./panels/tasks.js";
 import { configureTerminal, mountTerminal, renderAssistantMeta, unmountTerminal } from "./panels/terminal.js";
-import { bindLock, prepareLock, renderLockStatus, tickLockClock } from "./views/lock.js";
+import { bindLock, prepareLock, tickLockClock } from "./views/lock.js";
 import { bindLogin, focusLogin } from "./views/login.js";
 
 const state = { view: null, me: null, thresholds: null, idleTimer: null, lastPing: 0, configured: false };
@@ -92,20 +92,29 @@ function handleError(err) {
   }
 }
 
+// Telas: "login", "hud" (desbloqueado) e "locked" (modo vitrine: o HUD continua visível com
+// status/nós/alertas/backup; terminal, tarefas e rede ficam ocultos até o PIN).
 function setView(view) {
   if (state.view === view) return;
   state.view = view;
   $("boot").hidden = true;
-  for (const name of ["login", "lock", "hud"]) show($(`view-${name}`), name === view);
+  show($("view-login"), view === "login");
+  show($("view-hud"), view !== "login");
+  $("view-hud").classList.toggle("is-locked", view === "locked");
+  show($("locked-badge"), view === "locked");
   if (view === "hud") {
     mountTerminal();
     setGlobeRunning(!document.hidden);
     armIdle();
   } else {
+    // Bloqueado: o terminal sai da página (fecha o WebSocket) e o conteúdo sensível é apagado.
     unmountTerminal();
     setGlobeRunning(false);
     disarmIdle();
+    clearTasks();
+    clearNetwork();
   }
+  if (view === "locked" && state.me) prepareLock(state.me);
   if (view === "login") focusLogin();
   poller.restart();
 }
@@ -135,9 +144,7 @@ async function boot() {
 }
 
 function goLock() {
-  if (state.view === "lock") return;
-  if (state.me) prepareLock(state.me);
-  setView("lock");
+  setView("locked");
 }
 
 async function lockNow() {
@@ -184,25 +191,24 @@ poller.add(
   async () => {
     const data = await api("/api/v1/overview");
     state.thresholds = data.thresholds;
-    if (state.view === "lock") {
-      renderLockStatus(data);
-      return;
-    }
     renderReactor(data);
     renderNodes(data);
     renderAlerts(data);
     renderAssistantMeta(data.assistant);
   },
   5000,
-  ["hud", "lock"],
+  ["hud", "locked"],
 );
 poller.add("network", async () => renderNetwork(await api("/api/v1/network")), 15000, ["hud"]);
-poller.add("storage", async () => renderStorage(await api("/api/v1/storage"), state.thresholds), 30000, ["hud"]);
+poller.add("storage", async () => renderStorage(await api("/api/v1/storage"), state.thresholds), 30000, [
+  "hud",
+  "locked",
+]);
 poller.add("tasks", async () => renderTasks(await api("/api/v1/tasks")), 30000, ["hud"]);
 
 function tick() {
   $("clock").textContent = clock();
-  if (state.view === "lock") tickLockClock();
+  if (state.view === "locked") tickLockClock();
 }
 
 function init() {
@@ -210,7 +216,7 @@ function init() {
     state.me = await api("/api/v1/auth/me");
     configureOnce(state.me);
     state.view = null;
-    setView(state.me.locked ? "lock" : "hud");
+    setView(state.me.locked ? "locked" : "hud");
   });
   bindLock({
     onUnlocked: async () => {

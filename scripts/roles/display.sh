@@ -4,9 +4,11 @@
 
 display_setup() {
   step "Pacotes da interface gráfica mínima"
-  local browser=chromium-browser
+  local browser=chromium-browser unclutter=unclutter-xfixes
   apt-cache show chromium-browser >/dev/null 2>&1 || browser=chromium
-  apt_install xserver-xorg xinit openbox "$browser" unclutter x11-xserver-utils libnss3-tools fonts-dejavu-core curl
+  # Debian 13 trocou o "unclutter" antigo pelo "unclutter-xfixes" (mesmo comando).
+  apt-cache show unclutter-xfixes >/dev/null 2>&1 || unclutter=unclutter
+  apt_install xserver-xorg xinit openbox "$browser" "$unclutter" x11-xserver-utils libnss3-tools fonts-dejavu-core curl
   ok "X + openbox + $browser instalados"
 
   step "Usuário 'kiosk' (sem senha, sem sudo, sem SSH)"

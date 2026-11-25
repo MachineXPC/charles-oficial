@@ -133,6 +133,11 @@ class AlertSeverity(StrEnum):
     WARNING = "warning"
     CRITICAL = "critical"
 
+    @property
+    def rank(self) -> int:
+        """Ordem de exibição: crítico primeiro (o valor em texto não serve: 'info' < 'warning')."""
+        return {AlertSeverity.CRITICAL: 0, AlertSeverity.WARNING: 1, AlertSeverity.INFO: 2}[self]
+
     @classmethod
     def parse(cls, raw: str | None) -> AlertSeverity:
         try:
