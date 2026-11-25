@@ -14,11 +14,14 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
+import httpx
+
 from .bootstrap import build_auth, build_container
-from .config import ConfigError, Settings, load_settings
-from .domain.errors import DomainError
+from .config import ConfigError, SecretStore, Settings, load_settings
+from .domain.errors import DomainError, UpstreamUnavailableError
 from .infrastructure.db import Database
 from .infrastructure.repositories import SqliteAuditLog
+from .infrastructure.telegram import ChatSeen, TelegramNotifier
 
 DEFAULT_CONFIG = Path(os.environ.get("CHARLES_CONFIG", "/etc/charles/core.toml"))
 
@@ -172,12 +175,55 @@ def cmd_check(settings: Settings, _: argparse.Namespace) -> int:
         for failed in storage.failed_sources:
             failures += 1
             print(f"[FALHA] {failed} (armazenamento)")
+        if container.notifications is not None:
+            print(f"[ OK ] avisos no Telegram ativos (chat {settings.telegram.chat_id if settings.telegram else '?'})")
+            print("       teste com: charles-admin telegram-test")
         await container.aclose()
         return failures
 
     failures = asyncio.run(probe())
     print("\nTudo certo." if failures == 0 else f"\n{failures} problema(s) encontrado(s).")
     return 0 if failures == 0 else 1
+
+
+def cmd_telegram_chat_id(settings: Settings, _: argparse.Namespace) -> int:
+    """Mostra quem mandou mensagem ao bot: é assim que se descobre o chat_id."""
+    name = settings.telegram.token_secret if settings.telegram else "telegram-bot-token"
+    token = SecretStore(settings.secrets_dir).read(name)
+
+    async def run() -> list[ChatSeen]:
+        async with httpx.AsyncClient(timeout=10.0, trust_env=False) as client:
+            return await TelegramNotifier(client, token, None).recent_chats()
+
+    chats = asyncio.run(run())
+    if not chats:
+        print("Nenhuma mensagem recente. No celular, abra o seu bot no Telegram, mande /start e rode de novo.")
+        return 1
+    print("Conversas recentes com o bot (use o número em [telegram] chat_id):")
+    for chat in chats:
+        print(f"  chat_id = {chat.chat_id}   ({chat.name}; última mensagem: {chat.text!r})")
+    return 0
+
+
+def cmd_telegram_test(settings: Settings, _: argparse.Namespace) -> int:
+    if settings.telegram is None:
+        print("Configure [telegram] no core.toml primeiro (veja docs/DEPLOY.md).")
+        return 1
+    container = build_container(settings)
+    if container.notifications is None:
+        print("[telegram] está com enabled = false.")
+        return 1
+    notifications = container.notifications
+
+    async def run() -> None:
+        try:
+            await notifications.send_test()
+        finally:
+            await container.aclose()
+
+    asyncio.run(run())
+    print("Mensagem de teste enviada. Confira o celular.")
+    return 0
 
 
 def _db(settings: Settings) -> Database:
@@ -229,6 +275,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--group-readable", action="store_true", help="permite leitura pelo grupo (usuário que puxa o backup)"
     )
     add("check", cmd_check, "diagnóstico completo da instalação")
+    add("telegram-chat-id", cmd_telegram_chat_id, "descobre o chat_id (mande /start para o bot antes)")
+    add("telegram-test", cmd_telegram_test, "envia uma mensagem de teste pelo Telegram")
     return parser
 
 
@@ -239,7 +287,7 @@ def main(argv: list[str] | None = None) -> int:
         settings = load_settings(args.config)
         handler: Callable[[Settings, argparse.Namespace], int] = args.handler
         return handler(settings, args)
-    except (ConfigError, DomainError) as exc:
+    except (ConfigError, DomainError, UpstreamUnavailableError) as exc:
         print(f"ERRO: {exc}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:

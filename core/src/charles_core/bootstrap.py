@@ -16,6 +16,7 @@ from .application.cache import AsyncTTLCache
 from .application.internet import InternetMonitor
 from .application.monitoring import AgentSnapshots, MonitoringService
 from .application.network import NetworkService
+from .application.notifications import DailySummary, NotificationService, NotifySettings
 from .application.ports import (
     AgentGateway,
     ConnectivitySource,
@@ -30,8 +31,9 @@ from .application.services import ServiceControl
 from .application.storage import StorageService
 from .application.tasks import TaskService
 from .config import SecretStore, Settings
-from .domain.monitoring import NodeInfo, Thresholds
+from .domain.monitoring import AlertSeverity, NodeInfo, Thresholds
 from .domain.network import HomeLocation
+from .domain.notify import QuietHours, parse_clock
 from .domain.tasks import Column, Priority, TaskDraft
 from .infrastructure.agents import AgentEndpoint, HttpAgentGateway
 from .infrastructure.db import Database
@@ -48,6 +50,7 @@ from .infrastructure.gitea import GiteaClient
 from .infrastructure.prometheus import PrometheusClient, PrometheusConnectivitySource, PrometheusMetricsSource
 from .infrastructure.repositories import (
     SqliteAuditLog,
+    SqliteNotificationStore,
     SqliteSessionRepository,
     SqliteTaskRepository,
     SqliteTokenRepository,
@@ -55,6 +58,7 @@ from .infrastructure.repositories import (
 )
 from .infrastructure.security import Argon2Hasher, SystemClock, Totp
 from .infrastructure.systemd import SystemdServiceManager
+from .infrastructure.telegram import TelegramNotifier
 
 log = logging.getLogger(__name__)
 
@@ -70,6 +74,7 @@ class Container:
     storage: StorageService
     services: ServiceControl
     internet: InternetMonitor
+    notifications: NotificationService | None = None
     clients: list[httpx.AsyncClient] = field(default_factory=list)
 
     @property
@@ -203,9 +208,47 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
         internet=InternetMonitor(connectivity, clock, cache),
         clients=clients,
     )
+    container.notifications = build_notifications(settings, secrets, container, metrics, db, clients)
     if settings.demo.enabled:
         seed_demo_tasks(container.tasks)
     return container
+
+
+def build_notifications(
+    settings: Settings,
+    secrets: SecretStore,
+    container: Container,
+    metrics: MetricsSource,
+    db: Database,
+    clients: list[httpx.AsyncClient],
+) -> NotificationService | None:
+    tg = settings.telegram
+    if tg is None or not tg.enabled:
+        return None
+    client = _http_client(None, 10.0)
+    clients.append(client)
+    clock = SystemClock()
+    tz = ZoneInfo(settings.home.timezone)
+    summary = DailySummary(
+        container.monitoring, container.internet, container.storage, container.tasks, clock, tg.task_titles
+    )
+    return NotificationService(
+        notifier=TelegramNotifier(client, secrets.read(tg.token_secret), tg.chat_id),
+        store=SqliteNotificationStore(db),
+        metrics=metrics,
+        audit=SqliteAuditLog(db),
+        clock=clock,
+        settings=NotifySettings(
+            tz=tz,
+            quiet_hours=QuietHours.parse(tg.quiet_hours),
+            daily_summary_at=parse_clock(tg.daily_summary) if tg.daily_summary else None,
+            min_severity=AlertSeverity(tg.min_severity),
+            security_events=tg.security_events,
+            task_titles=tg.task_titles,
+            interval_seconds=float(tg.interval_seconds),
+        ),
+        summary=summary.facts,
+    )
 
 
 def seed_demo_tasks(tasks: TaskService) -> None:

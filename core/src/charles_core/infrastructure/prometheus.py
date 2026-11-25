@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
 import math
 import re
@@ -120,6 +121,12 @@ def _by_node(samples: list[Sample]) -> dict[str, float]:
     return {labels["node"]: value for labels, value in samples if "node" in labels}
 
 
+def _fingerprint(labels: dict[Any, Any]) -> str:
+    """Mesmos rótulos = mesmo alerta (ex.: DNSFailing do roteador ≠ DNSFailing da Cloudflare)."""
+    canonical = "\n".join(f"{k}={v}" for k, v in sorted((str(k), str(v)) for k, v in labels.items()))
+    return hashlib.sha256(canonical.encode()).hexdigest()[:24]
+
+
 def _parse_time(raw: Any) -> datetime | None:
     if not isinstance(raw, str):
         return None
@@ -194,6 +201,7 @@ class PrometheusMetricsSource:
                     summary=str(annotations.get("summary") or name)[:300],
                     node=str(labels["node"]) if "node" in labels else None,
                     active_since=_parse_time(item.get("activeAt")),
+                    key=_fingerprint(labels),
                 )
             )
         return alerts

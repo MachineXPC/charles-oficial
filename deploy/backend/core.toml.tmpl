@@ -88,3 +88,17 @@ mountpoint = "/srv/backup"
 name = "Cartão SD (backend)"
 node = "backend"
 mountpoint = "/"
+
+# Avisos no celular pelo Telegram (opcional). Passo a passo em docs/DEPLOY.md, seção "Avisos no Telegram":
+#   1. crie o bot com o @BotFather e grave o token:  sudo charles-secret telegram-bot-token
+#   2. mande /start para o bot e descubra o chat_id:
+#      sudo -u charles-core charles-admin --config /etc/charles/core.toml telegram-chat-id
+#   3. descomente abaixo, ponha o chat_id e reinicie:  sudo systemctl restart charles-core
+#   4. teste:  sudo -u charles-core charles-admin --config /etc/charles/core.toml telegram-test
+# [telegram]
+# chat_id = 123456789
+# quiet_hours = "23:00-07:00"   # de madrugada só o que é crítico toca ("" desliga)
+# daily_summary = "08:00"       # resumo da manhã; se não chegar, o backend caiu ("" desliga)
+# min_severity = "warning"      # ou "critical"
+# security_events = true        # logins, falhas repetidas, tokens, 2FA
+# task_titles = false           # títulos de tarefas no resumo (iriam para os servidores do Telegram)

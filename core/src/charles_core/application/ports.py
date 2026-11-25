@@ -11,6 +11,7 @@ from ..domain.auth import ApiToken, Scope, Session, User
 from ..domain.internet import InternetSeries, ProbeReading
 from ..domain.monitoring import Alert, NodeHistory, NodeInfo, NodeMetrics
 from ..domain.network import AgentSnapshot, GeoLocation
+from ..domain.notify import TrackedAlert
 from ..domain.services import ServiceStatus
 from ..domain.storage import BackupStatus, RepoActivity, Volume
 from ..domain.tasks import Column, Task, TaskDraft
@@ -112,11 +113,14 @@ class AuditEntry:
     event: str
     ip: str | None
     detail: str
+    id: int = 0
 
 
 class AuditLog(Protocol):
     def record(self, event: str, at: datetime, ip: str | None = None, detail: str = "") -> None: ...
     def recent(self, limit: int) -> list[AuditEntry]: ...
+    def after(self, entry_id: int, limit: int) -> list[AuditEntry]: ...
+    def last_id(self) -> int: ...
 
 
 class ServiceManager(Protocol):
@@ -129,3 +133,26 @@ class ConnectivitySource(Protocol):
 
     async def probe_readings(self) -> list[ProbeReading]: ...
     async def internet_series(self, hours: int) -> InternetSeries: ...
+
+
+class Notifier(Protocol):
+    """Canal de avisos (Telegram). Falha com UpstreamUnavailableError: a mensagem fica na fila."""
+
+    async def send(self, text: str) -> None: ...
+
+
+@dataclass(frozen=True, slots=True)
+class OutboxItem:
+    id: int
+    created_at: datetime
+    text: str
+
+
+class NotificationStore(Protocol):
+    def load_alerts(self) -> dict[str, TrackedAlert]: ...
+    def save_alerts(self, alerts: dict[str, TrackedAlert]) -> None: ...
+    def enqueue(self, text: str, at: datetime) -> None: ...
+    def outbox(self, limit: int) -> list[OutboxItem]: ...
+    def remove(self, item_id: int) -> None: ...
+    def get(self, key: str) -> str | None: ...
+    def put(self, key: str, value: str | None) -> None: ...

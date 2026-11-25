@@ -5,9 +5,11 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime
 
-from ..application.ports import AuditEntry
+from ..application.ports import AuditEntry, OutboxItem
 from ..domain.auth import ApiToken, Scope, Session, SessionKind, User
 from ..domain.errors import NotFoundError
+from ..domain.monitoring import AlertSeverity
+from ..domain.notify import TrackedAlert
 from ..domain.tasks import Column, Priority, Task, TaskDraft
 from .db import Database, from_db, from_db_required, to_db
 
@@ -340,6 +342,97 @@ class SqliteAuditLog:
     def recent(self, limit: int) -> list[AuditEntry]:
         with self._db.connect() as conn:
             rows = conn.execute("SELECT * FROM audit_log ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
-        return [
-            AuditEntry(at=from_db_required(r["at"]), event=r["event"], ip=r["ip"], detail=r["detail"]) for r in rows
-        ]
+        return [_audit(r) for r in rows]
+
+    def after(self, entry_id: int, limit: int) -> list[AuditEntry]:
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM audit_log WHERE id > ? ORDER BY id LIMIT ?", (entry_id, limit)
+            ).fetchall()
+        return [_audit(r) for r in rows]
+
+    def last_id(self) -> int:
+        with self._db.connect() as conn:
+            row = conn.execute("SELECT COALESCE(MAX(id), 0) AS m FROM audit_log").fetchone()
+        return int(row["m"])
+
+
+def _audit(r: sqlite3.Row) -> AuditEntry:
+    return AuditEntry(at=from_db_required(r["at"]), event=r["event"], ip=r["ip"], detail=r["detail"], id=r["id"])
+
+
+class SqliteNotificationStore:
+    OUTBOX_MAX = 100  # sem internet por dias: guarda os 100 avisos mais recentes
+
+    def __init__(self, db: Database) -> None:
+        self._db = db
+
+    def load_alerts(self) -> dict[str, TrackedAlert]:
+        with self._db.connect() as conn:
+            rows = conn.execute("SELECT * FROM notify_alerts").fetchall()
+        return {
+            r["key"]: TrackedAlert(
+                key=r["key"],
+                name=r["name"],
+                severity=AlertSeverity.parse(r["severity"]),
+                summary=r["summary"],
+                node=r["node"],
+                first_seen=from_db_required(r["first_seen"]),
+                missing_since=from_db(r["missing_since"]),
+                notified=bool(r["notified"]),
+            )
+            for r in rows
+        }
+
+    def save_alerts(self, alerts: dict[str, TrackedAlert]) -> None:
+        with self._db.transaction() as conn:
+            conn.execute("DELETE FROM notify_alerts")
+            conn.executemany(
+                "INSERT INTO notify_alerts (key, name, severity, summary, node, first_seen, missing_since, notified)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                [
+                    (
+                        a.key[:200],
+                        a.name[:100],
+                        a.severity.value,
+                        a.summary[:300],
+                        a.node[:40] if a.node else None,
+                        to_db(a.first_seen),
+                        to_db(a.missing_since) if a.missing_since else None,
+                        int(a.notified),
+                    )
+                    for a in alerts.values()
+                ],
+            )
+
+    def enqueue(self, text: str, at: datetime) -> None:
+        with self._db.transaction() as conn:
+            conn.execute("INSERT INTO notify_outbox (created_at, text) VALUES (?, ?)", (to_db(at), text[:4096]))
+            conn.execute(
+                "DELETE FROM notify_outbox WHERE id <= (SELECT MAX(id) FROM notify_outbox) - ?", (self.OUTBOX_MAX,)
+            )
+
+    def outbox(self, limit: int) -> list[OutboxItem]:
+        with self._db.connect() as conn:
+            rows = conn.execute("SELECT * FROM notify_outbox ORDER BY id LIMIT ?", (limit,)).fetchall()
+        return [OutboxItem(r["id"], from_db_required(r["created_at"]), r["text"]) for r in rows]
+
+    def remove(self, item_id: int) -> None:
+        with self._db.transaction() as conn:
+            conn.execute("DELETE FROM notify_outbox WHERE id = ?", (item_id,))
+
+    def get(self, key: str) -> str | None:
+        with self._db.connect() as conn:
+            row = conn.execute("SELECT value FROM notify_state WHERE key = ?", (key,)).fetchone()
+        return None if row is None else str(row["value"])
+
+    def put(self, key: str, value: str | None) -> None:
+        with self._db.transaction() as conn:
+            if value is None:
+                conn.execute("DELETE FROM notify_state WHERE key = ?", (key,))
+            else:
+                conn.execute(
+                    "INSERT INTO notify_state (key, value) VALUES (?, ?)"
+                    " ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                    (key, value[:200]),
+                )

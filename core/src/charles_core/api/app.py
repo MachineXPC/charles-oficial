@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -47,7 +49,16 @@ def create_app(container: Container) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        # Avisos no Telegram: tarefa de fundo no mesmo processo (o Core roda com 1 worker só,
+        # então não há avisos duplicados).
+        task = None
+        if container.notifications is not None:
+            task = asyncio.create_task(container.notifications.run_forever(), name="charles-avisos")
         yield
+        if task is not None:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
         await container.aclose()
 
     app = FastAPI(

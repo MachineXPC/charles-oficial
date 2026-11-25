@@ -153,6 +153,7 @@ class Alert:
     summary: str
     node: str | None = None
     active_since: datetime | None = None
+    key: str = ""  # identidade estável (todos os rótulos); vazio = nome + nó
 
 
 def alerts_health(alerts: Iterable[Alert], offline_nodes: frozenset[str] = frozenset()) -> Health:

@@ -5,7 +5,7 @@ set -Eeuo pipefail
 
 name=${1:-}
 if [[ ! $name =~ ^[a-z0-9][a-z0-9-]{0,63}$ ]]; then
-  echo "Uso: sudo charles-secret NOME   (ex.: agent-key-display, prometheus-password, gitea-token)" >&2
+  echo "Uso: sudo charles-secret NOME   (ex.: agent-key-display, prometheus-password, gitea-token, telegram-bot-token)" >&2
   exit 2
 fi
 if [[ $EUID -ne 0 ]]; then

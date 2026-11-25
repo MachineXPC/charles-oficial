@@ -9,10 +9,21 @@ import os
 import re
 import tomllib
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
+
+from .domain.errors import DomainError
+from .domain.notify import QuietHours, parse_clock
 
 NAME_RE = r"^[a-z][a-z0-9-]{0,30}$"
 SECRET_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
@@ -138,6 +149,34 @@ class ActionsConfig(_Model):
     enabled: bool = True
 
 
+class TelegramConfig(_Model):
+    """Avisos no celular. O token do bot fica num arquivo de segredo (charles-secret telegram-bot-token)."""
+
+    enabled: bool = True
+    token_secret: str = "telegram-bot-token"  # noqa: S105 - nome do arquivo de segredo, não o segredo
+    chat_id: int  # descubra com: charles-admin telegram-chat-id
+    quiet_hours: str | None = "23:00-07:00"  # só o que é crítico toca de madrugada ("" desliga)
+    daily_summary: str | None = "08:00"  # resumo da manhã ("" desliga)
+    min_severity: Literal["warning", "critical"] = "warning"
+    security_events: bool = True
+    task_titles: bool = False  # títulos das tarefas no resumo (vão para os servidores do Telegram)
+    interval_seconds: Annotated[int, Field(ge=10, le=300)] = 30
+
+    @field_validator("quiet_hours", "daily_summary")
+    @classmethod
+    def _times(cls, value: str | None, info: ValidationInfo) -> str | None:
+        if not value:
+            return None
+        try:
+            if info.field_name == "quiet_hours":
+                QuietHours.parse(value)
+            else:
+                parse_clock(value)
+        except DomainError as exc:
+            raise ValueError(str(exc)) from exc
+        return value
+
+
 class Settings(_Model):
     server: ServerConfig = ServerConfig()
     database: DatabaseConfig = DatabaseConfig()
@@ -152,6 +191,7 @@ class Settings(_Model):
     thresholds: ThresholdsConfig = ThresholdsConfig()
     demo: DemoConfig = DemoConfig()
     actions: ActionsConfig = ActionsConfig()
+    telegram: TelegramConfig | None = None
     assistant_node: str | None = "backend"
     drive_configured: bool = False
     secrets_dir: Path = Path("/etc/charles/credentials")
