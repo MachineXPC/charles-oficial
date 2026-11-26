@@ -135,3 +135,32 @@ def test_managed_block_is_idempotent(tmp_path: Path) -> None:
 def test_ip_in_cidr() -> None:
     assert bash("ip_in_cidr 192.168.1.50 192.168.1.0/24").returncode == 0
     assert bash("ip_in_cidr 10.8.0.2 192.168.1.0/24").returncode != 0
+
+
+def _gpu_mem(cfg: Path) -> subprocess.CompletedProcess[str]:
+    roles = ROOT / "scripts" / "roles"
+    return bash(
+        f"source {roles}/common.sh; source {roles}/backend.sh; is_raspberry_pi() {{ return 0; }}; "
+        f'RPI_CONFIG_TXT={cfg} backend_gpu_mem; printf "%s\\n" "${{CHARLES_REBOOT_REASONS[@]}}"'
+    )
+
+
+def test_backend_gpu_mem_is_idempotent_and_asks_for_reboot(tmp_path: Path) -> None:
+    cfg = tmp_path / "config.txt"
+    cfg.write_text("[pi4]\narm_boost=1\n\n[all]\ndtoverlay=vc4-kms-v3d\n")
+    first = _gpu_mem(cfg)
+    assert first.returncode == 0, first.stderr
+    assert "gpu_mem=16" in first.stdout  # pede reinício
+    text = cfg.read_text()
+    assert text.count("gpu_mem=16") == 1 and "[all]\ngpu_mem=16" in text  # vale para todos os modelos
+    second = _gpu_mem(cfg)
+    assert second.returncode == 0 and "gpu_mem=16 em" not in second.stdout  # nada mudou: sem reinício
+    assert cfg.read_text() == text
+
+
+def test_backend_gpu_mem_respects_a_manual_setting(tmp_path: Path) -> None:
+    cfg = tmp_path / "config.txt"
+    cfg.write_text("gpu_mem=64\n")
+    result = _gpu_mem(cfg)
+    assert result.returncode == 0 and "já define gpu_mem" in result.stderr + result.stdout
+    assert cfg.read_text() == "gpu_mem=64\n"

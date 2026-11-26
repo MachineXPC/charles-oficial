@@ -38,6 +38,8 @@ $CHARLES_STORAGE_IP $CHARLES_STORAGE_DOMAIN"
   if is_raspberry_pi; then
     setup_pi_extras
   fi
+  disable_unused_services
+  check_memory_cgroup
 }
 
 harden_ssh() {
@@ -190,4 +192,51 @@ setup_pi_extras() {
   # Bluetooth não é usado: desligar reduz a superfície de ataque.
   systemctl disable --now bluetooth.service hciuart.service >/dev/null 2>&1 || true
   ok "bluetooth desligado"
+}
+
+# Serviços de desktop que não servem para nada num servidor: menos RAM e menos portas abertas.
+# Idempotente: só mexe no que existe e ainda está ligado.
+disable_unused_services() {
+  step "Serviços sem uso num servidor"
+  local svc unit
+  for svc in avahi-daemon ModemManager triggerhappy cups cups-browsed; do
+    systemctl cat "$svc.service" >/dev/null 2>&1 || continue
+    if systemctl is-enabled --quiet "$svc.service" 2>/dev/null || systemctl is-active --quiet "$svc.service"; then
+      # Alguns sobem também por socket/path (avahi, cups, triggerhappy): desliga tudo.
+      for unit in "$svc.service" "$svc.socket" "$svc.path"; do
+        systemctl cat "$unit" >/dev/null 2>&1 && systemctl disable --now "$unit" >/dev/null 2>&1
+      done
+      CHARLES_DISABLED_SERVICES+=("$svc")
+    fi
+  done
+  if ((${#CHARLES_DISABLED_SERVICES[@]})); then
+    ok "desligados: ${CHARLES_DISABLED_SERVICES[*]}"
+  else
+    ok "nada a desligar (não instalados ou já desligados)"
+  fi
+}
+
+# Os tetos de memória (MemoryMax/MemoryHigh do systemd e mem_limit do Docker) dependem do
+# controle de memória do kernel (cgroup v2 "memory"). Sem ele, os limites são ignorados.
+check_memory_cgroup() {
+  local controllers=/sys/fs/cgroup/cgroup.controllers
+  [[ -r $controllers ]] || return 0
+  if ! grep -qw memory "$controllers"; then
+    warn "o kernel está sem o controle de memória (cgroup 'memory'): os tetos de memória NÃO valem"
+    CHARLES_REBOOT_REASONS+=("ative o cgroup de memória: acrescente 'cgroup_enable=memory' ao fim da linha de /boot/firmware/cmdline.txt")
+  fi
+}
+
+# Resumo comum a todos os nós (depois do resumo do papel).
+common_summary() {
+  step "Ajustes deste nó"
+  if ((${#CHARLES_DISABLED_SERVICES[@]})); then
+    echo "  Serviços desligados agora: ${CHARLES_DISABLED_SERVICES[*]}"
+  else
+    echo "  Serviços desligados agora: nenhum (já estavam desligados ou não existem)"
+  fi
+  if ((${#CHARLES_REBOOT_REASONS[@]})); then
+    echo "  ⚠ REINICIE este nó para aplicar (sudo reboot) — o bootstrap não reinicia sozinho:"
+    printf '     - %s\n' "${CHARLES_REBOOT_REASONS[@]}"
+  fi
 }

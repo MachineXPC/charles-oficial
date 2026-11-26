@@ -40,8 +40,14 @@ display_setup() {
   done
   ok "só o endereço do Charles abre; sem DevTools, downloads, anônimo ou extensões"
 
+  step "Chromium renovado toda madrugada"
+  put "$REPO_ROOT/deploy/display/charles-kiosk-restart.service" /etc/systemd/system/charles-kiosk-restart.service
+  put "$REPO_ROOT/deploy/display/charles-kiosk-restart.timer" /etc/systemd/system/charles-kiosk-restart.timer
+
   trust_backend_ca
   systemctl daemon-reload
+  systemctl enable --now charles-kiosk-restart.timer >/dev/null 2>&1
+  ok "o navegador do painel reabre todo dia por volta das 04:20 (o laço do kiosk o traz de volta)"
   systemctl set-default multi-user.target >/dev/null
 }
 

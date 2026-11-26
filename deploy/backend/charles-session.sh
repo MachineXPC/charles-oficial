@@ -5,6 +5,12 @@ set -u
 
 cd "${HOME}/workspace" 2>/dev/null || cd "${HOME}" || exit 1
 export PATH="${HOME}/.local/bin:${PATH}"
+# Teto do "heap" do JavaScript (Node/V8) em 384 MB: num Pi de 1 GB, deixa o processo coletar lixo
+# mais cedo em vez de crescer até o MemoryMax do systemd. PRECISA DE TESTE com o Claude Code real:
+# - se ficar baixo demais, o Claude fecha com "JavaScript heap out of memory" (aí suba para 448/512);
+# - a versão do instalador oficial (curl … install.sh) é um executável próprio, que pode não usar o
+#   Node/V8 — nesse caso esta variável é simplesmente ignorada. Vale para a versão instalada via npm.
+export NODE_OPTIONS="--max-old-space-size=384"
 trap 'echo' INT
 
 while true; do

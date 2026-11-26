@@ -63,3 +63,4 @@ step "Charles V1 — instalando o nó '$ROLE' em $(hostname) ($PRETTY_NAME)"
 common_setup "$ROLE"
 "${ROLE}_setup"
 "${ROLE}_summary"
+common_summary

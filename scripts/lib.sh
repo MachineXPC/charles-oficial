@@ -40,6 +40,10 @@ is_raspberry_pi() {
   grep -qa "Raspberry Pi" /proc/device-tree/model 2>/dev/null
 }
 
+# Coletados durante a instalação e mostrados no resumo final (common_summary).
+CHARLES_DISABLED_SERVICES=()
+CHARLES_REBOOT_REASONS=()
+
 # --------------------------------------------------------------- cluster.env
 CLUSTER_KEYS=(CHARLES_ADMIN_USER CHARLES_LAN_CIDR CHARLES_BACKEND_IP CHARLES_DISPLAY_IP CHARLES_STORAGE_IP
   CHARLES_ROUTER_IP
