@@ -1,8 +1,12 @@
 # Charles V1
 
-Assistente e central de comando do homelab, no estilo JARVIS: uma tela fixa que mostra a saúde dos
-servidores, para onde eles se conectam, suas tarefas e o backup, com uma sessão do **Claude Code**
-sempre aberta para conversar e agir.
+Assistente e central de comando, no estilo JARVIS: uma tela fixa que mostra a saúde dos
+servidores, para onde eles se conectam, suas tarefas, seus **projetos** e o backup, com uma sessão do
+**Claude Code** sempre aberta para conversar e agir.
+
+O Charles está evoluindo para ser o **ambiente central de trabalho** do Daniel — projetos de
+qualquer tipo, memória, agentes e execução supervisionada. O plano, por etapas e com o que já está
+pronto separado do que é futuro, está em **[docs/ROADMAP.md](docs/ROADMAP.md)**.
 
 ![HUD do Charles em modo demonstração](docs/img/hud.png)
 
@@ -25,8 +29,14 @@ sempre aberta para conversar e agir.
 - **Reator de status**: verde/âmbar/vermelho com os motivos em português.
 - **Globo de conexões**: para onde cada nó está falando (geolocalização offline) e quem foi
   bloqueado pelo fail2ban.
+- **Projetos (Workspace)**: qualquer assunto, sem estrutura fixa. Cada projeto tem descrição,
+  objetivos, contexto, tarefas e **subtarefas**, cronograma, indicadores de progresso, histórico de
+  atividade e **registros** tipados (documentação, decisões, pesquisas, referências, hipóteses,
+  experimentos, resultados, problemas, etapas, ideias). O Claude lê um **resumo** curto do projeto
+  antes de trabalhar ("continuar de onde parei") e registra o que importa — sem misturar projetos e
+  sem poder apagar nada.
 - **Kanban com projetos e prazos**: filtro por projeto, "vence hoje"/"atrasada", e no máximo 3
-  tarefas em "Fazendo" (limite de foco).
+  tarefas em "Fazendo" (limite de foco; subtarefas não contam).
 - **Reiniciar serviços pelo painel**: lista fechada de 4 serviços do Charles, com confirmação,
   intervalo mínimo e auditoria; o Core continua sem root (regra do polkit).
 - **Modo vitrine**: bloqueada, a tela continua mostrando status, internet e armazenamento; terminal,
@@ -79,7 +89,7 @@ mcp/         servidor MCP: as ferramentas do Claude
 web/         HUD (HTML/CSS/JS puro, sem build)
 deploy/      configurações: systemd, Caddy, Prometheus, Compose, kiosk, hardening
 scripts/     bootstrap dos nós, utilitários e ferramentas de desenvolvimento
-docs/        arquitetura, segurança, instalação e operação
+docs/        arquitetura, segurança, instalação, operação e plano de evolução (ROADMAP.md)
 ```
 
 ## Desenvolvimento
@@ -94,9 +104,10 @@ make hud-smoke  # testa o painel no Chromium (precisa do Playwright e do demo ro
 
 ## Estado do projeto
 
-Testado neste repositório: 249 testes automatizados (Python 3.11 e 3.13), incluindo testes de
-concorrência (2FA, limite de tarefas, reinícios) e do script de backup real com restic e sqlite3,
-10 cenários de teste das regras de alerta (`promtool test rules`: internet e backup), um roteiro de 16 passos no Chromium (`make hud-smoke`), validação de
+Testado neste repositório: 291 testes automatizados (Python 3.11 e 3.13), incluindo testes de
+concorrência (2FA, limite de tarefas, reinícios, criação simultânea de projetos) e do script de
+backup real com restic e sqlite3, migração de bancos antigos, isolamento entre projetos,
+10 cenários de teste das regras de alerta (`promtool test rules`: internet e backup), um roteiro de 19 passos no Chromium (`make hud-smoke`), validação de
 todas as configurações com as ferramentas oficiais (`caddy validate`, `promtool`, blackbox
 `--config.check`, `docker compose config`, `systemd-analyze`, ShellCheck) e testes de ponta a ponta
 com Prometheus, blackbox e Caddy reais em Docker, agente real e backup real.

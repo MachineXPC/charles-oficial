@@ -81,7 +81,7 @@ bootstrap.py      ← raiz de composição: o ÚNICO lugar que liga contratos a 
 Por que isso importa na prática:
 
 - **Testável sem hardware.** As regras (domínio) e os casos de uso são testados com dublês; não é
-  preciso Pi, Prometheus nem rede. São 249 testes (cerca de 1 min; os de backup usam restic de verdade).
+  preciso Pi, Prometheus nem rede. São 291 testes (cerca de 1 min; os de backup usam restic de verdade).
 - **Trocar uma peça não espalha mudança.** O "modo demo" é só outro conjunto de adaptadores
   ligado no `bootstrap.py` — nenhuma regra de negócio sabe que ele existe.
 - **Falha parcial não derruba o painel.** Se o Prometheus ou um agente cair, o caso de uso
@@ -107,6 +107,31 @@ Outros pontos do Core:
 - **Reinício de serviços** (`application/services.py`): lista fechada no código *e* numa regra do
   polkit — o Core pede `systemctl restart` sem nunca ser root.
 
+### 2.1.1 Workspace (projetos) — Etapa 2 do [plano de evolução](ROADMAP.md)
+
+Infraestrutura genérica para qualquer tipo de projeto (software, hardware, pesquisa, estudos...),
+dentro do próprio Core — sem processo novo nem dependência nova (o Pi Backend não tem RAM sobrando):
+
+| Peça | Onde | O que guarda |
+|---|---|---|
+| `projects` | migração 005 | nome (único, sem diferenciar maiúsculas/acentos), descrição, objetivos, contexto, situação, repositório |
+| `tasks.project_id` / `tasks.parent_id` | migração 005 | tarefa ligada ao projeto por chave real; subtarefas (1 nível) |
+| `project_entries` | migração 005 | registros tipados: anotação, decisão, pesquisa, referência, hipótese, experimento, resultado, problema, etapa, ideia |
+| `project_activity` | migração 005 | quem fez o quê (últimos 500 por projeto) |
+| `domain/projects.py` | domínio | regras: validação, tipos, situações com nome por tipo, links seguros, projeto arquivado congela |
+| `application/workspace.py` | aplicação | casos de uso, indicadores e o **resumo** ("continuar de onde parei") |
+
+Decisões:
+- **Um modelo de registro com tipo**, não uma tabela por assunto: documentação, decisões, pesquisas,
+  laboratório e problemas são o mesmo objeto com nomes diferentes. Os tipos ficam numa lista do
+  domínio (o banco não restringe o tipo): um tipo novo não exige migração.
+- **Resumo com tamanho fixo** em vez de "todo o histórico": é o que o Claude lê primeiro; economiza
+  tokens e nunca mistura projetos.
+- **Compatível com a versão anterior**: o rótulo de texto das tarefas (`tasks.project`) continua
+  espelhando o nome do projeto, então voltar ao Core antigo não perde rótulos. Digitar um projeto
+  novo numa tarefa continua funcionando (cria o projeto).
+- Contagem do limite de foco: só tarefas principais (subtarefas são o checklist de uma tarefa).
+
 ### 2.2 Agente (`agent/charles_agent.py`)
 
 Um arquivo, **só biblioteca padrão do Python**, rodando em cada nó como usuário sem privilégio.
@@ -120,11 +145,12 @@ Cada requisição exige assinatura **HMAC-SHA256** de `método + caminho + carim
 
 ### 2.3 Servidor MCP (`mcp/`)
 
-Processo que o Claude Code inicia (stdio). Expõe 12 ferramentas: status, histórico de um nó,
-internet, rede, armazenamento, listar/criar/editar/mover/concluir tarefa, listar e reiniciar
-serviços. Fala com o Core usando um token com escopos
-`status:read, network:read, tasks:read, tasks:write, services:restart` — **sem** terminal, sem
-administração e sem apagar tarefas. O Claude não pode reiniciar a própria sessão (só uma pessoa,
+Processo que o Claude Code inicia (stdio). Expõe 19 ferramentas: status, histórico de um nó,
+internet, rede, armazenamento, listar/criar/editar/mover/concluir tarefa (e subtarefa), listar e
+reiniciar serviços, e 7 do Workspace (listar projetos, resumo do projeto, criar/editar projeto,
+registrar, listar e editar registros). Fala com o Core usando um token com escopos
+`status:read, network:read, tasks:read, tasks:write, services:restart, projects:read, projects:write`
+— **sem** terminal, sem administração e sem apagar tarefas, registros ou projetos. O Claude não pode reiniciar a própria sessão (só uma pessoa,
 pelo painel).
 
 ### 2.4 HUD (`web/`)
@@ -264,6 +290,13 @@ Chromium) essa RAM faz falta; ali, serviços nativos com sandbox do systemd dão
 seja um Pi — o Compose compensa: as imagens oficiais fixam versão, e o stack (Caddy, Prometheus,
 blackbox) não divide a máquina com o Claude. Cada container tem teto de memória.
 
+**ADR-16 — Workspace dentro do Core, e o Claude Code como Supervisor (por enquanto).**
+Projetos, registros e atividade são tabelas do SQLite do Core, expostas por API e MCP. O
+"supervisor" que interpreta pedidos e planeja é o Claude Code que já roda no backend, usando essas
+ferramentas. *Descartados agora:* um orquestrador próprio ou o Hermes Agent no Pi (≥ 250 MB a mais,
+não cabe em 1 GB) e banco vetorial (sem RAM; a busca da Etapa 3 usa FTS5, que já vem no SQLite).
+O plano para orquestração fora do Pi está em [ROADMAP.md](ROADMAP.md).
+
 **ADR-15 — Sem Gitea: o git fica no GitHub.**
 O Gitea custava ~150 MB de RAM e mais um serviço para atualizar e fazer backup, para guardar algo
 que o GitHub do Daniel já guarda (com histórico fora de casa, o que é melhor para um backup).
@@ -331,7 +364,7 @@ outras units.
 | API (TestClient) | cookies, CSRF, cabeçalhos, bloqueio de tela, terminal, tokens, limites, reinício de serviços |
 | Integração | agente real ↔ cliente do Core (HMAC); MCP real ↔ API real; regra do polkit executada; ciclo de avisos dentro do app |
 | Regras de alerta | `promtool test rules`: operadora fora, roteador fora, só DNS, lenta + perda, perda sem falso "sem internet", blackbox parado |
-| Front-end | Playwright/Chromium (`make hud-smoke`, 16 passos): login, painel, tarefas/projetos/prazos, histórico, serviços, internet, globo, vitrine, 3 tamanhos de tela, nenhum "null/undefined/NaN" na tela, zero erros de console/CSP |
+| Front-end | Playwright/Chromium (`make hud-smoke`, 19 passos): login, painel, tarefas/projetos/prazos, Workspace (projeto, contexto, subtarefa, registros, cronograma, link perigoso recusado sem perder o que foi digitado), histórico, serviços, internet, globo, vitrine (Projetos some), 3 tamanhos de tela, nenhum "null/undefined/NaN" na tela, zero erros de console/CSP |
 | Deploy | ShellCheck, `systemd-analyze verify/security`, `caddy validate`, `make deploy-check` (`promtool`, blackbox `--config.check`, `docker compose config`) |
 | Ponta a ponta | Core em modo produção + Prometheus/Caddy/blackbox reais em Docker + agente real + backup real com restic |
 
