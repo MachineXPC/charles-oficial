@@ -29,10 +29,12 @@ from .application.ratelimit import FailureLimiter
 from .application.services import ServiceControl
 from .application.storage import StorageService
 from .application.tasks import TaskService
+from .application.workspace import WorkspaceService
 from .config import ConfigError, SecretStore, Settings
 from .domain.monitoring import AlertSeverity, NodeInfo, Thresholds
 from .domain.network import HomeLocation
 from .domain.notify import QuietHours, parse_clock
+from .domain.projects import EntryDraft, EntryKind, EntryStatus, ProjectPatch
 from .domain.tasks import Column, Priority, TaskDraft
 from .infrastructure.agents import AgentEndpoint, HttpAgentGateway
 from .infrastructure.db import Database
@@ -46,8 +48,11 @@ from .infrastructure.demo import (
 from .infrastructure.geoip import build_geolocator
 from .infrastructure.prometheus import PrometheusClient, PrometheusConnectivitySource, PrometheusMetricsSource
 from .infrastructure.repositories import (
+    SqliteActivityLog,
     SqliteAuditLog,
+    SqliteEntryRepository,
     SqliteNotificationStore,
+    SqliteProjectRepository,
     SqliteSessionRepository,
     SqliteTaskRepository,
     SqliteTokenRepository,
@@ -73,6 +78,7 @@ class Container:
     storage: StorageService
     services: ServiceControl
     internet: InternetMonitor
+    workspace: WorkspaceService
     notifications: NotificationService | None = None
     clients: list[httpx.AsyncClient] = field(default_factory=list)
 
@@ -189,10 +195,20 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
     nodes = [NodeInfo(n.name, n.label, n.role) for n in settings.nodes]
     snapshots = AgentSnapshots(agents, cache)
     t = settings.thresholds
+    projects = SqliteProjectRepository(db)
+    activity = SqliteActivityLog(db)
+    tasks = TaskService(
+        SqliteTaskRepository(db),
+        clock,
+        settings.tasks.wip_limit,
+        ZoneInfo(settings.home.timezone),
+        activity=activity,
+        projects=projects,
+    )
     container = Container(
         settings=settings,
         db=db,
-        tasks=TaskService(SqliteTaskRepository(db), clock, settings.tasks.wip_limit, ZoneInfo(settings.home.timezone)),
+        tasks=tasks,
         auth=build_auth(settings, db),
         monitoring=MonitoringService(
             nodes,
@@ -220,11 +236,13 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
         ),
         services=services,
         internet=InternetMonitor(connectivity, clock, cache),
+        workspace=WorkspaceService(projects, SqliteEntryRepository(db), activity, tasks, clock),
         clients=clients,
     )
     container.notifications = build_notifications(settings, secrets, container, metrics, db, clients)
     if settings.demo.enabled:
         seed_demo_tasks(container.tasks)
+        seed_demo_workspace(container.workspace)
     return container
 
 
@@ -289,3 +307,29 @@ def seed_demo_tasks(tasks: TaskService) -> None:
                 due_date=today + timedelta(days=due) if due is not None else None,
             )
         )
+
+
+def seed_demo_workspace(workspace: WorkspaceService) -> None:
+    """Exemplo do modo demo: um projeto com contexto e alguns registros (dados fictícios)."""
+    homelab = workspace.find("Homelab")
+    if homelab is None or homelab.context:
+        return
+    who = "demo"
+    workspace.update(
+        homelab.id,
+        ProjectPatch(
+            description="Cluster caseiro com 2 Raspberry Pi 3B e, no futuro, um mini PC x86.",
+            objectives="- Charles rodando estável nos 2 Pis\n- Backup fora do cartão SD\n- Escolher o mini PC",
+            context="Hardware: 2× Raspberry Pi 3B (1 GB). Nada pesado nos Pis: Prometheus e Docker só no storage.",
+        ),
+        who,
+    )
+    today = workspace.today()
+    for kind, title, status, day in [
+        (EntryKind.DECISION, "Prometheus fora do Pi Backend (cartão SD e RAM)", EntryStatus.DONE, None),
+        (EntryKind.ISSUE, "Cartão SD do Backend sem cópia externa", EntryStatus.OPEN, None),
+        (EntryKind.MILESTONE, "Charles instalado nos 2 Pis", EntryStatus.DONE, today - timedelta(days=3)),
+        (EntryKind.MILESTONE, "Nó de storage com backup", EntryStatus.OPEN, today + timedelta(days=20)),
+        (EntryKind.RESEARCH, "Comparar mini PCs usados (RAM, consumo, preço)", EntryStatus.ACTIVE, None),
+    ]:
+        workspace.add_entry(homelab.id, EntryDraft(kind, title, status=status, happens_on=day), who)

@@ -14,6 +14,7 @@ from .deps import (
     ContainerDep,
     PrincipalDep,
     SessionDep,
+    actor_name,
     client_ip,
     cookie_name,
     require,
@@ -209,7 +210,7 @@ def list_tasks(
 
 
 @tasks_router.post("", status_code=status.HTTP_201_CREATED)
-def create_task(body: TaskCreateRequest, _: TasksWrite, container: ContainerDep) -> dict[str, Any]:
+def create_task(body: TaskCreateRequest, principal: TasksWrite, container: ContainerDep) -> dict[str, Any]:
     task = container.tasks.create(
         TaskDraft(
             title=body.title,
@@ -218,13 +219,17 @@ def create_task(body: TaskCreateRequest, _: TasksWrite, container: ContainerDep)
             priority=body.priority,
             project=body.project,
             due_date=body.due_date,
-        )
+            parent_id=body.parent_id,
+        ),
+        actor_name(principal, container),
     )
     return presenters.task(task, container.tasks.today())
 
 
 @tasks_router.patch("/{task_id}")
-def update_task(task_id: TaskId, body: TaskUpdateRequest, _: TasksWrite, container: ContainerDep) -> dict[str, Any]:
+def update_task(
+    task_id: TaskId, body: TaskUpdateRequest, principal: TasksWrite, container: ContainerDep
+) -> dict[str, Any]:
     sent = body.model_fields_set  # distingue "não enviado" (não mexe) de null (apaga)
     patch = TaskPatch(
         title=body.title,
@@ -233,17 +238,20 @@ def update_task(task_id: TaskId, body: TaskUpdateRequest, _: TasksWrite, contain
         project=body.project if "project" in sent else UNSET,
         due_date=body.due_date if "due_date" in sent else UNSET,
     )
-    return presenters.task(container.tasks.update(task_id, patch), container.tasks.today())
+    return presenters.task(
+        container.tasks.update(task_id, patch, actor_name(principal, container)), container.tasks.today()
+    )
 
 
 @tasks_router.post("/{task_id}/move")
-def move_task(task_id: TaskId, body: TaskMoveRequest, _: TasksWrite, container: ContainerDep) -> dict[str, Any]:
-    return presenters.task(container.tasks.move(task_id, body.column), container.tasks.today())
+def move_task(task_id: TaskId, body: TaskMoveRequest, principal: TasksWrite, container: ContainerDep) -> dict[str, Any]:
+    task = container.tasks.move(task_id, body.column, actor_name(principal, container))
+    return presenters.task(task, container.tasks.today())
 
 
 @tasks_router.delete("/{task_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_task(task_id: TaskId, _: TasksWrite, container: ContainerDep) -> Response:
-    container.tasks.delete(task_id)
+def delete_task(task_id: TaskId, principal: TasksWrite, container: ContainerDep) -> Response:
+    container.tasks.delete(task_id, actor_name(principal, container))
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
