@@ -81,7 +81,7 @@ bootstrap.py      ← raiz de composição: o ÚNICO lugar que liga contratos a 
 Por que isso importa na prática:
 
 - **Testável sem hardware.** As regras (domínio) e os casos de uso são testados com dublês; não é
-  preciso Pi, Prometheus nem rede. São 193 testes rodando em segundos.
+  preciso Pi, Prometheus nem rede. São 249 testes (cerca de 1 min; os de backup usam restic de verdade).
 - **Trocar uma peça não espalha mudança.** O "modo demo" é só outro conjunto de adaptadores
   ligado no `bootstrap.py` — nenhuma regra de negócio sabe que ele existe.
 - **Falha parcial não derruba o painel.** Se o Prometheus ou um agente cair, o caso de uso
@@ -150,6 +150,23 @@ limitada a ~15 quadros/s, pausada quando a aba some ou a tela bloqueia.
   e da Cloudflare, a cada 30 s (menos de 1 MB por dia de tráfego).
 - **restic**: backup criptografado e deduplicado, no disco de backup (separado do de dados).
 
+### 2.6 Garantias de concorrência e integridade
+
+Revisão de 2026-11 (cada item tem teste que reproduz o problema e prova a correção):
+
+| Onde | Garantia | Como |
+|---|---|---|
+| 2FA (TOTP) | um desafio e um código abrem **uma** sessão, mesmo com pedidos simultâneos | desafios no SQLite (migração 004); conferir + avançar contador + consumir numa transação `BEGIN IMMEDIATE` |
+| Kanban | o limite de "Fazendo" nunca é ultrapassado | contagem e gravação na mesma transação; editar uma tarefa não mexe na coluna (só "mover" muda, e confere o limite) |
+| Agentes | resposta autêntica e desta requisição | HMAC da resposta ligado ao nonce, status, carimbo e SHA-256 do corpo (SECURITY.md) |
+| Backup | nada de "sucesso" falso | COMPLETO / PARCIAL / FALHOU, banco do Core obrigatório e conferido, retenção só após completo |
+| Reinício | auditoria e intervalo refletem o que aconteceu | aceito / agendado / falhou; pedidos simultâneos do mesmo serviço viram um |
+| Inicialização | o Core sobe sem o nó de storage | `[prometheus]` opcional; certificado/senha/chave ausentes viram "indisponível: motivo", não traceback |
+
+Por que SQLite com `BEGIN IMMEDIATE` e não locks em memória: o SQLite serializa essas transações
+entre threads **e** entre processos, então as garantias continuam valendo se um dia o Core rodar
+com mais de um processo — sem servidor extra (Redis etc.) num Pi de 1 GB.
+
 ## 3. Discos do nó de storage
 
 | Disco | Montado em | Guarda |
@@ -181,6 +198,28 @@ limitado (`NODE_OPTIONS`), GPU com 16 MB (`gpu_mem=16`, o backend não tem monit
 desktop desligados, Prometheus fora do backend, sem Docker no backend. **Risco conhecido:** se o
 Claude Code crescer muito, um Pi de 1 GB fica no limite; o painel mostra "memória alta" antes de
 virar problema. Os valores acima ainda precisam ser validados no Pi real.
+
+Medido no Core (modo demonstração, x86_64; ARM64 deve ser parecido, não medido): **~55 MB em
+repouso**, pico de **~105 MB** durante um login (o Argon2id usa 46 MiB por verificação), 6 threads,
+memória estável em 58 MB depois de 3.000 requisições do painel (sem vazamento). O agente: **~24 MB**,
+1 thread, estável depois de 1.000 requisições assinadas. Os tetos (`MemoryMax=220M` no Core) têm
+folga.
+
+**Somando os tetos do Backend** (Core 220 + Claude 600 + Caddy ~30 + agente/node_exporter ~40 +
+sistema ~120) dá ~1 GB: é o nó mais apertado. Os tetos são máximos, não uso típico; o `MemoryHigh=480M`
+do Claude faz o kernel apertar antes. **Não** adicione serviços ao Backend.
+
+### 4.0 Com só 2 Raspberry Pi 3B (o hardware de hoje)
+
+| Pi | Roda | Não rodar ali |
+|---|---|---|
+| Backend | Core, Caddy, Claude Code + ttyd, agente, node_exporter | Prometheus, Docker, Chromium |
+| Display | Chromium (kiosk), agente, node_exporter | Prometheus, Docker, backup |
+
+Sem um terceiro aparelho não há Prometheus, monitor de internet nem backup fora do cartão SD do
+Backend; o Core sobe mesmo assim e o painel mostra "não configurado" nessas fontes (DEPLOY.md →
+"Hoje: só 2 Raspberry Pi 3B"). Prometheus + Docker + restic precisam de um nó próprio (um 3º Pi, um
+Wyse 3040 ou o mini PC futuro): somados ao Chromium ou ao Claude, não cabem com folga em 1 GB.
 
 ### 4.1 Nó de storage com 1 GB (o caso mais apertado)
 
@@ -286,6 +325,8 @@ outras units.
 
 | Nível | O que cobre |
 |---|---|
+| Concorrência | 2FA (mesmo desafio/código em paralelo, dois "workers"), limite WIP (criações e movimentos simultâneos), reinício simultâneo |
+| Backup (script real) | restic e sqlite3 reais: completo + restauração, backend fora, sem chave, rsync falhando, banco ausente/antigo/corrompido, restic falhando, retenção preservada, recuperação |
 | Unitário (domínio/aplicação) | regras de saúde, limite de foco, prazos, escopos, TOTP (vetor do RFC 6238), sessões, PIN, diagnóstico de internet, contagem de quedas, quando avisar (silêncio, carência, fila sem internet) |
 | API (TestClient) | cookies, CSRF, cabeçalhos, bloqueio de tela, terminal, tokens, limites, reinício de serviços |
 | Integração | agente real ↔ cliente do Core (HMAC); MCP real ↔ API real; regra do polkit executada; ciclo de avisos dentro do app |

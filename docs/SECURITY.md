@@ -33,6 +33,8 @@ roteador. Para acesso de fora no futuro, use uma VPN (ex.: WireGuard/Tailscale),
   (ex.: métricas `:9100` só a partir do IP do storage; agente `:9101` só a partir do backend).
 - SSH só da LAN e com **limite de taxa** (`ufw limit`).
 - Portas internas presas a `127.0.0.1` (Core, Prometheus, blackbox) ou a socket UNIX (ttyd).
+- O agente atende no máximo 8 requisições ao mesmo tempo (acima disso, 503): uma enxurrada de
+  conexões não esgota a memória do Pi.
 - Caddy recusa qualquer IP fora das faixas privadas (segunda barreira se o roteador falhar).
 - No storage, Caddy/Prometheus usam a rede do host justamente para que o **ufw continue valendo**
   (portas publicadas pelo Docker normalmente ignoram o ufw).
@@ -41,7 +43,30 @@ roteador. Para acesso de fora no futuro, use uma VPN (ex.: WireGuard/Tailscale),
 - HTTPS em tudo que o navegador toca (Caddy, autoridade interna, renovação automática, HSTS).
 - Confiança no certificado raiz estabelecida **via SSH** e conferida pela impressão digital
   (`scripts/install-ca.sh`), nunca baixada por HTTP.
-- Agentes: requisições assinadas com HMAC-SHA256 + carimbo de tempo (±30 s) + nonce de uso único.
+- Agentes: requisições **e respostas** assinadas com HMAC-SHA256 (protocolo abaixo).
+
+#### Protocolo Core ↔ agente
+Mesma chave secreta de 256 bits nos dois lados (`agent-key`), que nunca trafega.
+
+**Requisição** (Core → agente), cabeçalhos:
+`X-Charles-Timestamp` (Unix, s), `X-Charles-Nonce` (128 bits aleatórios, hex) e
+`X-Charles-Signature = HMAC-SHA256(chave, "MÉTODO\nCAMINHO\nTIMESTAMP\nNONCE")`.
+O agente recusa (401) assinatura errada, relógio fora de ±30 s e nonce repetido (anti-replay).
+
+**Resposta** (agente → Core), só para requisições já autenticadas — o agente não assina nada para
+quem não tem a chave:
+`X-Charles-Response-Timestamp` e
+`X-Charles-Response-Signature = HMAC-SHA256(chave, "charles-resp-v1\nMÉTODO\nCAMINHO\nNONCE-DA-REQUISIÇÃO\nSTATUS\nTIMESTAMP\nSHA256-HEX-DO-CORPO")`.
+O Core lê o corpo (até 2 MB), recalcula e compara com `hmac.compare_digest`, e recusa:
+resposta sem assinatura, assinatura errada, corpo ou status alterados, resposta de **outra**
+requisição (nonce diferente) e resposta com carimbo fora de ±30 s. Só depois o JSON é lido e validado.
+Isso impede que alguém no meio da LAN troque conexões, bloqueios ou o status do Claude sem o Core
+perceber (há teste com um intermediário real alterando um byte da resposta do agente de verdade).
+Não há criptografia: o conteúdo (lista de conexões) continua legível na LAN — risco aceito (ADR-06).
+
+**Compatibilidade:** agente novo + Core antigo funciona (cabeçalhos extras são ignorados); agente
+antigo + Core novo é recusado com "resposta sem assinatura (agente desatualizado?)". Atualize os
+agentes primeiro e o Core por último (OPERATIONS.md → "Atualizar").
 
 ### Sistema operacional
 - SSH **só com chave**, sem root, `AllowUsers` explícito. O script **se recusa** a desligar a senha
@@ -80,7 +105,13 @@ roteador. Para acesso de fora no futuro, use uma VPN (ex.: WireGuard/Tailscale),
 
 ### Aplicação (Charles Core)
 - Senhas e PIN com **Argon2id** (perfil OWASP, leve o bastante para o Pi).
-- **2FA TOTP** opcional (recomendado), com proteção contra reuso do mesmo código.
+- **2FA TOTP** opcional (recomendado), com proteção contra reuso do mesmo código. O desafio do 2FA
+  fica no **banco** (não na memória do processo) e o consumo é **atômico**: ler o desafio, conferir
+  validade/IP/código, avançar o contador do usuário (só para frente) e apagar o desafio acontecem
+  numa única transação `BEGIN IMMEDIATE`. Duas requisições simultâneas com o mesmo desafio ou o
+  mesmo código abrem **uma** sessão (antes desta correção, 6 requisições paralelas abriam 6 sessões
+  com um único desafio — reproduzido em teste). Funciona mesmo com mais de um processo. Cada tentativa
+  errada conta uma vez (3 por desafio); desafio de outro IP é destruído; expira em 5 min.
 - Mesma resposta e mesmo tempo para "usuário inexistente" e "senha errada" (sem enumeração).
 - **Limite de tentativas** por IP e global; 5 erros de PIN encerram a sessão.
 - Sessões **no servidor**; o navegador só guarda um token aleatório de 256 bits, e o banco só guarda
@@ -90,7 +121,10 @@ roteador. Para acesso de fora no futuro, use uma VPN (ex.: WireGuard/Tailscale),
 - **CSRF**: toda requisição que altera algo precisa vir da origem do painel.
 - **Escopos**: tokens de API nunca recebem `terminal`; o token do MCP não administra nada.
   `services:restart` permite reiniciar os serviços da lista fechada, com intervalo mínimo de 1 min
-  por serviço e registro na auditoria; o Claude não pode reiniciar a própria sessão.
+  por serviço e registro na auditoria; o Claude não pode reiniciar a própria sessão. A auditoria
+  distingue **aceito** (`service_restart`, só depois de o systemd aceitar), **agendado**
+  (`service_restart_scheduled`, o próprio Core) e **recusado** (`service_restart_failed`, com o
+  motivo); uma recusa não segura o intervalo de 60 s nem aparece como "reiniciado".
 - Ações sensíveis (usuário, 2FA, PIN, tokens) **só existem na CLI local** — não há rota HTTP para elas.
 - Validação estrita de entrada; erros nunca ecoam o que foi enviado (nem senhas).
 - Limite de corpo (64 KB), cabeçalhos de segurança, documentação da API desligada em produção.
@@ -122,8 +156,10 @@ O Claude pode ler algo malicioso e ser induzido a agir. Por isso:
 ### Dados e backup
 - Banco com permissão `0600`; segredos em `/etc/charles/credentials` (`0640 root:charles-core`).
 - O agente recebe a chave via `LoadCredential` do systemd (nem o usuário do agente lê o arquivo).
-- Backup **restic criptografado** em disco separado, retenção 7/4/6, verificação a cada execução,
-  métrica de sucesso → alerta "backup atrasado/falhou".
+- Backup **restic criptografado** em disco separado, retenção 7/4/6, verificação a cada execução.
+  Resultado em três níveis (COMPLETO / PARCIAL / FALHOU) com alerta próprio para cada um; um backup sem
+  o banco do Core nunca conta como completo, uma cópia velha do banco nunca entra como atual, e a
+  retenção só roda depois de um backup completo (OPERATIONS.md → "Backup").
 - O storage puxa o banco do backend com uma chave SSH **restrita** (`rrsync` somente leitura, só do
   IP do storage, sem shell, sem túnel).
 
@@ -164,7 +200,8 @@ O Claude pode ler algo malicioso e ser induzido a agir. Por isso:
 
 1. **Acesso físico ao Pi** = tudo. Quem tira o cartão SD lê os dados (o SD não é criptografado —
    criptografar o SD de um Raspberry Pi exigiria digitar senha a cada boot). Mantenha os aparelhos em lugar seu.
-2. **A resposta dos agentes não é criptografada** (lista de conexões em texto na LAN).
+2. **A resposta dos agentes não é criptografada** (lista de conexões em texto na LAN). Ela é
+   *assinada* (não dá para alterar), mas dá para ler.
 3. **Backup no mesmo nó de storage**: protege de disco que morre e de erro humano, não de roubo, incêndio
    ou raio. Próximo passo recomendado: uma cópia externa (HD que fica fora de casa, ou restic para
    um armazenamento em nuvem) — regra 3-2-1.
@@ -176,6 +213,14 @@ O Claude pode ler algo malicioso e ser induzido a agir. Por isso:
    *como* o bot (não ler as suas, nem controlar o Charles). Se vazar, revogue no @BotFather.
 7. **Se o Pi Backend cair, os avisos caem junto** (é ele que envia). O resumo da manhã é o sinal
    de vida: se ele não chegar, algo está errado.
+8. **Primeira conexão SSH do backup confia na chave do backend** (`StrictHostKeyChecking=accept-new`).
+   Um intruso já na LAN *no exato momento* do primeiro backup poderia se passar pelo backend; depois
+   disso a chave fica fixada. Mitigação manual: confira `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`
+   no backend contra `/root/.ssh/known_hosts` no storage depois do primeiro backup.
+9. **Limitadores de tentativa ficam na memória do Core** (zeram se ele reiniciar). O Core roda em
+   um único processo de propósito (`uvicorn.run(app)` não permite vários workers); os desafios do 2FA
+   e o limite WIP já são atômicos no banco, então funcionariam com mais processos.
+10. **Só 2 Pis (sem storage)**: não há backup fora do cartão SD do backend (veja DEPLOY.md).
 
 ## 6. Se algo der errado (resposta a incidentes)
 

@@ -47,6 +47,11 @@ sempre aberta para conversar e agir.
 Tudo roda com padrões seguros para 1 GB de RAM; retenção de métricas e tetos de memória são
 configuráveis no `cluster.env`.
 
+**Hardware de hoje: só os 2 Raspberry Pi 3B** (Backend e Display). O Charles funciona sem o nó de
+storage — métricas, monitor de internet e backup externo aparecem como "não configurado" até ele
+existir. Veja [docs/DEPLOY.md](docs/DEPLOY.md), "Hoje: só 2 Raspberry Pi 3B". No **Windows**, use o
+WSL (mesma página, "Windows: use o WSL").
+
 Arquitetura completa, diagramas e o porquê de cada decisão: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Experimente agora (sem nenhum Pi)
@@ -89,8 +94,9 @@ make hud-smoke  # testa o painel no Chromium (precisa do Playwright e do demo ro
 
 ## Estado do projeto
 
-Testado neste repositório: 193 testes automatizados (Python), 6 cenários de teste das regras de
-alerta (`promtool test rules`), um roteiro de 16 passos no Chromium (`make hud-smoke`), validação de
+Testado neste repositório: 249 testes automatizados (Python 3.11 e 3.13), incluindo testes de
+concorrência (2FA, limite de tarefas, reinícios) e do script de backup real com restic e sqlite3,
+10 cenários de teste das regras de alerta (`promtool test rules`: internet e backup), um roteiro de 16 passos no Chromium (`make hud-smoke`), validação de
 todas as configurações com as ferramentas oficiais (`caddy validate`, `promtool`, blackbox
 `--config.check`, `docker compose config`, `systemd-analyze`, ShellCheck) e testes de ponta a ponta
 com Prometheus, blackbox e Caddy reais em Docker, agente real e backup real.

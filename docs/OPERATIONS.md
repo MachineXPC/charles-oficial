@@ -32,8 +32,15 @@ Pedidos que usam as ferramentas do Charles (MCP):
   **operadora** (reinicie o modem/ONT e, se continuar, ligue para ela); só DNS falhando → troque o
   DNS do roteador para `1.1.1.1` e `8.8.8.8`.
 - **Reiniciar um serviço do Charles:** clique em "Pi Backend ›" → lista no fim da janela →
-  **Reiniciar** e depois **Confirmar?**. Só 4 serviços (Claude, terminal, agente, Core), no máximo
-  1 vez por minuto cada. Reiniciar o Core derruba o painel por alguns segundos (ele volta sozinho).
+  **Reiniciar** e depois **Confirmar?**. Só 4 serviços (Claude, terminal, agente, Core).
+  - "Reiniciando: X (pedido aceito)" = o systemd aceitou; o mesmo serviço só pode ser reiniciado
+    de novo depois de 1 minuto.
+  - Reiniciar o **Core** é "agendado": ele responde primeiro e reinicia logo depois (o painel some
+    por alguns segundos e volta sozinho).
+  - Se o sistema **recusar** (polkit) ou o systemd não responder, aparece o motivo; nada fica
+    registrado como "reiniciado" e dá para tentar de novo depois de ~10 s.
+  - Na auditoria (`$ADMIN audit`): `service_restart` (aceito), `service_restart_scheduled` (Core,
+    agendado) e `service_restart_failed` (recusado/sem resposta, com o motivo).
 - **Tarefas:** projeto e prazo são opcionais; os chips filtram por projeto; ✎ edita. "Vence hoje"
   fica âmbar e "Atrasada", vermelha.
 - **Bloquear (modo vitrine):** a tela continua mostrando status, nós, alertas, internet e
@@ -95,6 +102,16 @@ bootstrap remove o container antigo (`up --remove-orphans`); os dados em `/srv/d
 ser apagados quando você tiver certeza de que tem tudo no GitHub. Os dados do Prometheus passam para `/srv/data/prometheus`
 (o histórico antigo, em `/var/lib/charles-storage/prometheus`, não é migrado).
 
+**Ordem de atualização (importante a partir desta versão):** os agentes agora **assinam as
+respostas** e o Core passa a **exigir** essa assinatura. Agente novo + Core antigo funciona (o Core
+antigo ignora a assinatura); agente antigo + Core novo **não** (o nó aparece "inacessível: resposta
+sem assinatura (agente desatualizado?)"). Por isso:
+1. atualize primeiro os nós que só têm agente: **display** (e o **storage**, se existir);
+2. por último o **backend** (o bootstrap dele atualiza o agente do backend e o Core juntos).
+O banco é migrado sozinho quando o Core sobe (migração `004_totp_challenges.sql`: só **cria** uma
+tabela; nenhum dado existente é alterado). Mesmo assim, faça uma cópia antes:
+`sudo -u charles-core charles-admin --config /etc/charles/core.toml backup-db /var/backups/charles --keep 7 --group-readable`.
+
 **Token do MCP:** se uma versão nova der ferramentas novas ao Claude que precisem de outro escopo,
 recrie o token: `$ADMIN token-revoke claude-mcp`, `sudo rm /home/charles/.config/charles/mcp.token`
 e rode o bootstrap do backend (ele cria um novo com os escopos atuais).
@@ -123,27 +140,79 @@ sudo fail2ban-client set sshd unbanip 192.168.1.50
 
 ## Backup
 
-- Roda todo dia às 03:30 no storage. O painel mostra **em dia / atrasado / falhou**.
-- Rodar agora: `sudo systemctl start charles-backup && journalctl -u charles-backup -n 30`
-- Listar cópias:
+Roda todo dia às 03:30 no storage (o backend copia o banco às 03:00). Cada execução termina em
+**um de três resultados**, e o painel mostra qual:
+
+| Resultado | O que significa | Painel | Alerta |
+|---|---|---|---|
+| **COMPLETO** | banco do Core (cópia de até 26 h, íntegra) + configurações entraram; restic verificado | "Backup em dia" | — |
+| **PARCIAL** | o snapshot foi gravado, mas faltou algo obrigatório (quase sempre o banco do Core) | "Backup parcial" | `BackupPartial` (atenção) |
+| **FALHOU** | o restic não gravou ou não verificou: nada novo foi guardado | "Último backup falhou" | `BackupFailed` (crítico) |
+
+Regras que impedem um "sucesso" falso:
+- o banco do Core é **obrigatório**: sem `BACKEND_HOST`, sem a chave SSH, com rsync falhando, sem
+  cópia no backend, com cópia de mais de 26 h ou com banco corrompido (`PRAGMA integrity_check`),
+  o resultado é PARCIAL — nunca COMPLETO;
+- num PARCIAL, a cópia **antiga** do banco que ficou no staging **não entra** no snapshot (não pode se
+  passar por atual) e a **retenção não roda**: os snapshots completos antigos ficam todos guardados;
+- nenhuma execução que falhe apaga snapshot algum;
+- "último sucesso" no painel é o último backup **COMPLETO** (parcial não atualiza).
+
+Comandos:
+- Rodar agora: `sudo systemctl start charles-backup; journalctl -u charles-backup -n 30`
+  (a última linha diz `BACKUP COMPLETO`, `BACKUP PARCIAL ... faltou: <motivo>` ou `BACKUP FALHOU: <motivo>`)
+- Listar cópias (a etiqueta `complete` ou `partial` diz qual é qual):
   ```bash
   sudo RESTIC_REPOSITORY=/srv/backup/restic RESTIC_PASSWORD_FILE=/etc/charles/credentials/restic-password restic snapshots
   ```
+- Ver as métricas que o painel lê: `cat /var/lib/prometheus/node-exporter/charles_backup.prom`
 
-### Restaurar
-Sempre restaure primeiro para uma pasta separada e confira antes de substituir algo.
+### Restaurar o banco do Core (passo a passo)
+Este é o procedimento que o teste automático `scripts/tests/test_backup.py` executa com restic e
+sqlite3 reais (restaura, confere a integridade e abre o banco com o Core). **Não foi feito num Pi
+de verdade.** Sempre restaure primeiro numa pasta separada.
 
-```bash
-export RESTIC_REPOSITORY=/srv/backup/restic RESTIC_PASSWORD_FILE=/etc/charles/credentials/restic-password
-sudo -E restic restore latest --target /tmp/restauracao
-ls /tmp/restauracao/srv/backup/staging     # charles-core/charles-*.db
-```
-- **Banco do Core** (no backend): `sudo systemctl stop charles-core`, copie o `.db` escolhido para
-  `/var/lib/charles/charles.db` (dono `charles-core`, permissão `600`), `sudo systemctl start charles-core`.
-- **Configurações**: `/etc/charles` e `/opt/charles/storage` também estão no backup.
+1. **No storage**, restaure o snapshot completo mais recente numa pasta temporária:
+   ```bash
+   sudo -i
+   export RESTIC_REPOSITORY=/srv/backup/restic RESTIC_PASSWORD_FILE=/etc/charles/credentials/restic-password
+   restic snapshots --tag charles,complete                 # escolha o ID (ou use "latest")
+   restic restore latest --tag charles,complete --target /tmp/restauracao
+   ls -l /tmp/restauracao/srv/backup/staging/charles-core/   # charles-AAAAMMDDTHHMMSSZ.db
+   sqlite3 -readonly /tmp/restauracao/srv/backup/staging/charles-core/charles-*.db 'PRAGMA integrity_check;'   # deve dizer: ok
+   ```
+2. **No seu PC**, leve o arquivo escolhido para o backend (os nós não têm a chave um do outro):
+   ```bash
+   scp -3 daniel@192.168.1.12:/tmp/restauracao/srv/backup/staging/charles-core/charles-NOME.db daniel@192.168.1.10:~/restaurar.db
+   ```
+   (se o `scp` reclamar de permissão, no storage rode antes `sudo chmod 644 /tmp/restauracao/.../charles-NOME.db`)
+3. **No backend**, pare o Core, guarde o banco atual e troque:
+   ```bash
+   sudo systemctl stop charles-core
+   sudo mkdir -p /var/backups/charles/antes-da-restauracao
+   sudo cp -a /var/lib/charles/charles.db* /var/backups/charles/antes-da-restauracao/   # inclui -wal e -shm
+   # IMPORTANTE: apague o diário WAL antigo; senão o SQLite pode aplicá-lo POR CIMA do banco restaurado.
+   sudo rm -f /var/lib/charles/charles.db-wal /var/lib/charles/charles.db-shm
+   sudo install -m 600 -o charles-core -g charles-core ~/restaurar.db /var/lib/charles/charles.db
+   sudo -u charles-core sqlite3 -readonly /var/lib/charles/charles.db 'PRAGMA integrity_check;'      # ok
+   sudo systemctl start charles-core
+   sudo -u charles-core charles-admin --config /etc/charles/core.toml check
+   ```
+4. Entre no painel. Sessões abertas depois da data do backup deixam de existir (faça login de novo).
+   Se algo der errado, o banco anterior está em `/var/backups/charles/antes-da-restauracao/`.
+5. No storage, apague a pasta temporária: `sudo rm -rf /tmp/restauracao`.
+
+As configurações (`/etc/charles` do storage e `/opt/charles/storage`) também estão no snapshot,
+em `/tmp/restauracao/etc/charles` e `/tmp/restauracao/opt/charles/storage`.
 
 ⚠️ Os discos de dados e de backup estão no mesmo nó de storage: o backup protege de disco que morre
 e de erro humano, não de roubo, incêndio ou raio. Considere uma cópia externa periódica (veja SECURITY.md, riscos).
+
+⚠️ **Sem nó de storage (só os 2 Pis)** não existe backup fora do backend: só as 7 cópias diárias do
+banco em `/var/backups/charles` no próprio cartão SD. Se o cartão morrer, elas morrem junto. Até ter
+o storage, copie de vez em quando para o seu PC:
+`scp daniel@192.168.1.10:/var/backups/charles/charles-*.db .` (precisa estar no grupo `charles-backup`:
+`sudo usermod -aG charles-backup daniel`, sair e entrar de novo).
 
 ## Resolver problemas
 

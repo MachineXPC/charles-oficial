@@ -4,7 +4,55 @@ Ordem: **nó de storage → Pi Backend → Pi Display**. Cada nó leva de 15 a 4
 Pi é lento para instalar pacotes). Avisos de risco aparecem como ⚠️.
 
 > Quer só ver o painel antes de ter o hardware? Rode o modo demo no seu PC:
-> `./scripts/dev/run-demo.sh` e abra http://127.0.0.1:8700.
+> `./scripts/dev/run-demo.sh` e abra http://127.0.0.1:8700. No **Windows**, veja antes
+> "Windows: use o WSL" logo abaixo.
+
+### Hoje: só 2 Raspberry Pi 3B (sem nó de storage)
+
+O hardware disponível agora são **2 Raspberry Pi 3B de 1 GB**; o nó de storage (mini PC, Wyse ou um
+terceiro Pi) vem depois. Com 1 GB, **cada Pi aguenta um papel pesado só**: o Backend já tem o Claude
+Code (até 600 MB) + o Core; o Display já tem o Chromium. **Não** coloque Prometheus/Docker em nenhum
+dos dois. Instale assim:
+
+1. pule as seções 4 e 6 (discos e storage);
+2. instale o **Backend** (seção 7) e o **Display** (seção 8), nessa ordem;
+3. no backend, edite `/etc/charles/core.toml` e **comente o bloco `[prometheus]`** (ponha `#` no
+   começo de cada linha dele) e o nó `storage` em `[[nodes]]` e `[[volumes]]`; depois
+   `sudo systemctl restart charles-core`. (Se você esquecer, o Core sobe do mesmo jeito e mostra
+   "certificado/senha do storage ainda não instalado" — mas fica mais claro comentando.)
+
+O que funciona assim: login com 2FA, painel, terminal do Claude, kanban, globo de conexões, bloqueios
+do fail2ban, reinício de serviços, avisos de segurança e resumo da manhã no Telegram (o resumo diz
+"sem dados" para internet e backup).
+
+O que **não** funciona até existir o storage (e o painel diz "sem dados"/"não configurado", nunca um
+número inventado): métricas e histórico de CPU/RAM/temperatura, alertas do Prometheus (incluindo os
+avisos de alerta no Telegram), monitor de internet e o **backup fora do backend** — só existem as 7
+cópias diárias do banco no próprio cartão SD (veja OPERATIONS.md → "Backup").
+
+Alternativa (se o backup importar mais que a tela fixa): usar o 2º Pi como **storage** (Prometheus +
+backup, sem Chromium) e abrir o painel pelo navegador do seu PC. Não use o mesmo Pi como Display **e**
+storage: Chromium + Docker + Prometheus não cabem com folga em 1 GB.
+
+### Windows: use o WSL
+
+Os scripts são Bash e rodam em Linux. No Windows, use o **WSL** (Ubuntu ou Debian):
+1. No PowerShell como administrador: `wsl --install -d Debian` (reinicie se pedir).
+2. **Dentro do WSL**, clone no disco do Linux (não em `/mnt/c/...`, que é lento e mexe nas permissões):
+   ```bash
+   sudo apt install -y git python3-venv rsync
+   cd ~ && git clone https://github.com/MachineXPC/charles-v1.git && cd charles-v1
+   ./scripts/dev/run-demo.sh
+   ```
+3. Se você já clonou pelo Git do **Windows** e aparece `set: pipefail: invalid option name`, os
+   arquivos estão com finais de linha CRLF. O repositório tem um `.gitattributes` que força LF;
+   para consertar uma cópia antiga, dentro dela:
+   ```bash
+   git add --renormalize . && git status      # não deve sobrar nada modificado
+   git rm -r --cached -q . && git reset --hard  # reescreve a cópia de trabalho com LF
+   ```
+   (`git reset --hard` descarta alterações locais não salvas: faça commit delas antes.)
+   Também ajuda configurar o Git do Windows: `git config --global core.autocrlf input`.
 
 ---
 
@@ -139,7 +187,7 @@ for ip in 192.168.1.12 192.168.1.10 192.168.1.11; do
   rsync -a --exclude .venv --exclude .dev ./ daniel@$ip:~/charles-v1/
 done
 ```
-(No Windows sem rsync: `scp -r charles-v1 daniel@IP:~/` — mas apague a pasta `.venv` antes.)
+(No Windows, rode isto **dentro do WSL** — veja "Windows: use o WSL" no começo.)
 
 O mesmo `cluster.env` vai para os três.
 
