@@ -62,6 +62,7 @@
         <span id="locked-badge" class="tag status-warning" hidden>Bloqueado</span>
         <span id="conn-state" class="conn" hidden>Sem conexão com o Core</span>
         <time id="clock" class="clock">--:--:--</time>
+        <button id="btn-projects" class="btn btn--small" type="button" aria-haspopup="dialog">Projetos</button>
         <button id="btn-lock" class="btn btn--small" type="button">Bloquear</button>
         <button id="btn-logout" class="btn btn--small btn--ghost" type="button">Sair</button>
       </div>
@@ -274,6 +275,27 @@
     <p class="muted">Como ler: se o <b>roteador</b> falha, o problema é dentro de casa. Se só os testes
       <b>lá fora</b> falham, é a operadora. Se o ping funciona e o <b>DNS</b> não, os sites não abrem
       pelo nome — trocar o DNS do roteador para 1.1.1.1 resolve.</p>
+  </dialog>
+
+  <dialog id="projects-dialog" class="dialog dialog--wide dialog--ws" aria-labelledby="projects-title">
+    <header class="dialog__head">
+      <h2 id="projects-title" class="panel__title">Projetos · Workspace</h2>
+      <label class="check ws__archived"><input id="ws-show-archived" type="checkbox"><span>Mostrar arquivados</span></label>
+      <button id="projects-close" class="btn btn--small btn--ghost dialog__close" type="button">Fechar</button>
+    </header>
+    <p id="ws-msg" class="form__msg" role="alert" aria-live="assertive"></p>
+    <div class="ws">
+      <aside class="ws__side" aria-label="Lista de projetos">
+        <form id="ws-new" class="ws__new" novalidate>
+          <input id="ws-new-name" maxlength="30" placeholder="Novo projeto…" aria-label="Nome do novo projeto" required>
+          <button class="btn btn--small btn--primary" type="submit">Criar</button>
+        </form>
+        <ul id="ws-list" class="ws__list"></ul>
+      </aside>
+      <section id="ws-detail" class="ws__detail" aria-live="polite">
+        <p class="muted">Escolha um projeto à esquerda ou crie um novo.</p>
+      </section>
+    </div>
   </dialog>
 
   <dialog id="task-dialog" class="dialog" aria-labelledby="task-dialog-title">
