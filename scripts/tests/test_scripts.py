@@ -38,6 +38,11 @@ def test_cluster_env_example_is_valid() -> None:
         ("CHARLES_BACKEND_IP=10.0.0.1", "não está dentro"),
         ("CHARLES_ROUTER_IP=8.8.8.8", "não está dentro"),  # roteador tem de estar na LAN
         ("CHARLES_ROUTER_IP=192.168.1.10", "IPs repetidos"),  # não pode ser o IP de um nó
+        ("CHARLES_GIT_DOMAIN=git.charles.home.arpa", "o Gitea saiu do projeto"),  # cluster.env antigo
+        ("CHARLES_MEM_PROMETHEUS=1g", "CHARLES_MEM_PROMETHEUS inválido"),
+        ("CHARLES_PROM_RETENTION_TIME=15 dias", "CHARLES_PROM_RETENTION_TIME inválido"),
+        ("CHARLES_PROM_RETENTION_SIZE=2G", "CHARLES_PROM_RETENTION_SIZE inválido"),
+        ("CHARLES_PROM_DATA=../../etc", "CHARLES_PROM_DATA inválido"),
         ("CHARLES_ADMIN_USER=root; rm -rf /", "CHARLES_ADMIN_USER inválido"),
         ("LD_PRELOAD=/tmp/x.so", "chave desconhecida"),
         ("isto não é uma linha válida", "linha inválida"),
@@ -57,6 +62,19 @@ def _render(template: Path, out: Path, extra: dict[str, str] | None = None) -> N
     result = bash(f"load_cluster_env {EXAMPLE}; {env_exports} render {template} {out} 0644 $(id -un):$(id -gn)")
     assert result.returncode == 0, result.stderr
     assert "{{" not in out.read_text()
+
+
+def test_storage_keys_are_optional_with_safe_defaults(tmp_path: Path) -> None:
+    # Um cluster.env sem as chaves do storage (como os antigos) continua válido e usa os padrões de 1 GB.
+    lines = [ln for ln in EXAMPLE.read_text().splitlines() if not ln.startswith(("CHARLES_PROM_", "CHARLES_MEM_"))]
+    cluster = tmp_path / "cluster.env"
+    cluster.write_text("\n".join(lines) + "\n")
+    out = bash(
+        f"load_cluster_env {cluster}; echo $CHARLES_PROM_DATA $CHARLES_PROM_RETENTION_TIME "
+        "$CHARLES_PROM_RETENTION_SIZE $CHARLES_MEM_PROMETHEUS $(gomemlimit $CHARLES_MEM_PROMETHEUS)"
+    )
+    assert out.returncode == 0, out.stderr
+    assert out.stdout.split() == ["/srv/data/prometheus", "15d", "2GB", "320m", "256MiB"]
 
 
 def test_core_toml_template_renders_to_valid_settings(tmp_path: Path) -> None:
@@ -117,3 +135,52 @@ def test_managed_block_is_idempotent(tmp_path: Path) -> None:
 def test_ip_in_cidr() -> None:
     assert bash("ip_in_cidr 192.168.1.50 192.168.1.0/24").returncode == 0
     assert bash("ip_in_cidr 10.8.0.2 192.168.1.0/24").returncode != 0
+
+
+def _gpu_mem(cfg: Path) -> subprocess.CompletedProcess[str]:
+    roles = ROOT / "scripts" / "roles"
+    return bash(
+        f"source {roles}/common.sh; source {roles}/backend.sh; is_raspberry_pi() {{ return 0; }}; "
+        f'RPI_CONFIG_TXT={cfg} backend_gpu_mem; printf "%s\\n" "${{CHARLES_REBOOT_REASONS[@]}}"'
+    )
+
+
+def test_backend_gpu_mem_is_idempotent_and_asks_for_reboot(tmp_path: Path) -> None:
+    cfg = tmp_path / "config.txt"
+    cfg.write_text("[pi4]\narm_boost=1\n\n[all]\ndtoverlay=vc4-kms-v3d\n")
+    first = _gpu_mem(cfg)
+    assert first.returncode == 0, first.stderr
+    assert "gpu_mem=16" in first.stdout  # pede reinício
+    text = cfg.read_text()
+    assert text.count("gpu_mem=16") == 1 and "[all]\ngpu_mem=16" in text  # vale para todos os modelos
+    second = _gpu_mem(cfg)
+    assert second.returncode == 0 and "gpu_mem=16 em" not in second.stdout  # nada mudou: sem reinício
+    assert cfg.read_text() == text
+
+
+def test_backend_gpu_mem_respects_a_manual_setting(tmp_path: Path) -> None:
+    cfg = tmp_path / "config.txt"
+    cfg.write_text("gpu_mem=64\n")
+    result = _gpu_mem(cfg)
+    assert result.returncode == 0 and "já define gpu_mem" in result.stderr + result.stdout
+    assert cfg.read_text() == "gpu_mem=64\n"
+
+
+@pytest.mark.parametrize(
+    ("data", "backup", "same"),
+    [
+        ("/dev/sda1", "/dev/sda2", True),  # duas partições do MESMO disco: o backup morre junto
+        ("/dev/sda1", "/dev/sdb1", False),
+        ("/dev/sda", "/dev/sdb1", False),  # disco inteiro sem partição
+    ],
+)
+def test_storage_detects_partitions_of_the_same_disk(data: str, backup: str, same: bool) -> None:
+    roles = ROOT / "scripts" / "roles"
+    fake = (
+        f"findmnt() {{ [[ $3 == /srv/data ]] && echo {data} || echo {backup}; }}; "
+        'lsblk() { case $3 in /dev/sd?[0-9]) echo "${3:5:3}";; *) echo "";; esac; }; '
+    )
+    out = bash(f"source {roles}/storage.sh; {fake} d=$(disk_of /srv/data); b=$(disk_of /srv/backup); echo $d $b")
+    assert out.returncode == 0, out.stderr
+    d, b = out.stdout.split()
+    assert (d == b) is same, out.stdout

@@ -23,7 +23,7 @@ from ..domain.monitoring import (
 )
 from ..domain.network import AgentSnapshot, Ban, Connection, Direction, GeoLocation
 from ..domain.services import CATALOG, ServiceState, ServiceStatus
-from ..domain.storage import BackupStatus, RepoActivity, Volume
+from ..domain.storage import BackupStatus, Volume
 
 _BOOT = time.time() - 3 * 86400 - 5 * 3600
 
@@ -223,21 +223,6 @@ class DemoAgentGateway:
 class DemoGeoLocator:
     def locate(self, ip: str) -> GeoLocation | None:
         return _DESTINATIONS.get(ip) or _THREATS.get(ip)
-
-
-class DemoGitService:
-    async def recent_activity(self, limit: int) -> list[RepoActivity]:
-        now = datetime.now(UTC)
-        items = [
-            ("daniel/charles-v1", "Ajusta painel de rede do HUD", 0.6),
-            ("daniel/estudos-c", "Lista 3: ponteiros e alocação dinâmica", 20),
-            ("daniel/scripts-suporte", "Script de inventário de máquinas do AD", 46),
-            ("daniel/ads-unifaat", "Modelo ER do trabalho de banco de dados", 70),
-        ]
-        return [
-            RepoActivity(name, True, now - timedelta(hours=h), msg, now - timedelta(hours=h))
-            for name, msg, h in items[:limit]
-        ]
 
 
 class DemoServiceManager:

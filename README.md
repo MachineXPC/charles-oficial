@@ -31,8 +31,8 @@ sempre aberta para conversar e agir.
   intervalo mínimo e auditoria; o Core continua sem root (regra do polkit).
 - **Modo vitrine**: bloqueada, a tela continua mostrando status, internet e armazenamento; terminal,
   tarefas e rede pedem o PIN.
-- **Git próprio (Gitea)** e **backup diário criptografado (restic)** no mini PC; drive pessoal
-  previsto para depois.
+- **Backup diário criptografado (restic)** no nó de storage, em disco separado dos dados; drive
+  pessoal previsto para depois. O git fica no GitHub.
 - **Segurança em camadas**: HTTPS, 2FA, PIN na tela, firewall, fail2ban, sandbox do systemd,
   containers sem root, CSP estrita… detalhes em [docs/SECURITY.md](docs/SECURITY.md).
 
@@ -40,9 +40,17 @@ sempre aberta para conversar e agir.
 
 | Nó | Hardware | Papel |
 |---|---|---|
-| Pi Backend | Raspberry Pi 3B | API + painel (Charles Core), Caddy, Claude Code, MCP |
-| Pi Display | Raspberry Pi 3B + monitor | painel em tela cheia (Chromium kiosk) |
-| Storage | mini PC + 3 SSDs | Prometheus, monitor de internet (blackbox), Gitea, backup |
+| Pi Backend | Raspberry Pi (1 GB basta) | API + painel (Charles Core), Caddy, Claude Code, MCP |
+| Pi Display | Raspberry Pi (1 GB basta) + monitor | painel em tela cheia (Chromium kiosk) |
+| Nó de storage | em aberto (Pi 3B, Wyse 3040 ou mini PC) + 2 discos separados (dados e backup) | Prometheus, monitor de internet (blackbox), backup |
+
+Tudo roda com padrões seguros para 1 GB de RAM; retenção de métricas e tetos de memória são
+configuráveis no `cluster.env`.
+
+**Hardware de hoje: só os 2 Raspberry Pi 3B** (Backend e Display). O Charles funciona sem o nó de
+storage — métricas, monitor de internet e backup externo aparecem como "não configurado" até ele
+existir. Veja [docs/DEPLOY.md](docs/DEPLOY.md), "Hoje: só 2 Raspberry Pi 3B". No **Windows**, use o
+WSL (mesma página, "Windows: use o WSL").
 
 Arquitetura completa, diagramas e o porquê de cada decisão: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -86,15 +94,16 @@ make hud-smoke  # testa o painel no Chromium (precisa do Playwright e do demo ro
 
 ## Estado do projeto
 
-Testado neste repositório: 182 testes automatizados (Python), 6 cenários de teste das regras de
-alerta (`promtool test rules`), um roteiro de 16 passos no Chromium (`make hud-smoke`), validação de
+Testado neste repositório: 249 testes automatizados (Python 3.11 e 3.13), incluindo testes de
+concorrência (2FA, limite de tarefas, reinícios) e do script de backup real com restic e sqlite3,
+10 cenários de teste das regras de alerta (`promtool test rules`: internet e backup), um roteiro de 16 passos no Chromium (`make hud-smoke`), validação de
 todas as configurações com as ferramentas oficiais (`caddy validate`, `promtool`, blackbox
 `--config.check`, `docker compose config`, `systemd-analyze`, ShellCheck) e testes de ponta a ponta
-com Prometheus, blackbox, Gitea e Caddy reais em Docker, agente real e backup real.
+com Prometheus, blackbox e Caddy reais em Docker, agente real e backup real.
 
 **Ainda não validado no hardware de verdade**: a execução completa dos scripts de bootstrap nos
-Pis e no mini PC, o kiosk na tela física e o desempenho do Claude Code no Pi 3B (1 GB de RAM é o
-ponto mais apertado do projeto — veja ARCHITECTURE.md, seção 4).
+Pis e no nó de storage, o kiosk na tela física, o desempenho do Claude Code num Pi de 1 GB e os
+limites de memória (1 GB de RAM é o ponto mais apertado do projeto — veja ARCHITECTURE.md, seção 4).
 
 ## Créditos
 

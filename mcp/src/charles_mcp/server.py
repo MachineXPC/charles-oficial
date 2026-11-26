@@ -213,7 +213,7 @@ def _status_tools(server: MCPServer, api: CharlesApi) -> None:
 
     @server.tool(annotations=READ_ONLY)
     async def charles_storage() -> str:
-        """Uso dos discos (drive, Gitea, backup), estado do último backup e atividade recente no Gitea."""
+        """Uso dos discos (sistema, dados, backup) e estado do último backup."""
         data = await api.request("GET", "/api/v1/storage")
         lines = []
         for v in data["volumes"]:
@@ -222,9 +222,8 @@ def _status_tools(server: MCPServer, api: CharlesApi) -> None:
                 f" de {_fmt_bytes(v['size_bytes'])}"
             )
         backup = data["backup"]
-        lines.append(f"Backup: {backup['state']} (último sucesso {_ago(backup['last_success_at'])})")
-        for r in data["repositories"]:
-            lines.append(f"Repo {r['full_name']}: '{r['last_commit_message']}' {_ago(r['last_commit_at'])}")
+        state = BACKUP_LABEL.get(backup["state"], backup["state"])
+        lines.append(f"Backup: {state} (último backup completo {_ago(backup['last_success_at'])})")
         if not data["drive_configured"]:
             lines.append("Drive pessoal ainda não configurado.")
         return "\n".join(lines)
@@ -347,6 +346,13 @@ def _task_tools(server: MCPServer, api: CharlesApi) -> None:
         return f"Tarefa #{task['id']} concluída: {task['title']}"
 
 
+BACKUP_LABEL = {
+    "ok": "ok",
+    "stale": "ATRASADO",
+    "failed": "FALHOU",
+    "partial": "PARCIAL (faltou o banco do Core ou outro item obrigatório)",
+    "unknown": "sem informação",
+}
 STATE_LABEL = {"active": "ativo", "activating": "iniciando", "failed": "FALHOU", "inactive": "parado"}
 
 

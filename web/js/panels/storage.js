@@ -5,6 +5,7 @@ const BACKUP = {
   ok: { cls: "status-ok", icon: "✓", text: "Backup em dia" },
   stale: { cls: "status-warning", icon: "!", text: "Backup atrasado" },
   failed: { cls: "status-critical", icon: "✕", text: "Último backup falhou" },
+  partial: { cls: "status-warning", icon: "!", text: "Backup parcial — faltou o banco do Core" },
   unknown: { cls: "status-unknown", icon: "?", text: "Sem informação de backup" },
 };
 
@@ -40,19 +41,5 @@ export function renderStorage(data, thresholds) {
     h("span", { class: "muted", text: data.backup.last_success_at ? `último sucesso ${ago(data.backup.last_success_at)}` : "" }),
   );
 
-  const repos = data.repositories.map((r) =>
-    h(
-      "li",
-      {},
-      h("span", { class: "list__main" }, h("b", { text: r.full_name }), r.last_commit_message ? ` — ${r.last_commit_message}` : ""),
-      h("span", { class: "list__time", text: ago(r.last_commit_at ?? r.updated_at) }),
-    ),
-  );
-  const gitFailed = data.failed_sources.includes("gitea");
-  $("repos").replaceChildren(
-    ...(repos.length
-      ? repos
-      : [h("li", { class: "empty", text: gitFailed ? "Gitea inacessível." : "Nenhum repositório ainda." })]),
-  );
-  $("drive").textContent = data.drive_configured ? "" : "Drive pessoal: ainda não configurado (planejado para quando o mini PC chegar).";
+  $("drive").textContent = data.drive_configured ? "" : "Drive pessoal: ainda não configurado.";
 }

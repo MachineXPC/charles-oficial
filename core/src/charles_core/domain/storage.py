@@ -20,28 +20,23 @@ class Volume:
         return max(0.0, min(100.0, 100.0 * (1 - self.available_bytes / self.size_bytes)))
 
 
-@dataclass(frozen=True, slots=True)
-class RepoActivity:
-    full_name: str
-    private: bool
-    updated_at: datetime | None
-    last_commit_message: str = ""
-    last_commit_at: datetime | None = None
-
-
 class BackupState(StrEnum):
     OK = "ok"
     STALE = "stale"
     FAILED = "failed"
+    PARTIAL = "partial"  # gravou, mas faltou algo obrigatório (ex.: o banco do Core)
     UNKNOWN = "unknown"
 
 
 @dataclass(frozen=True, slots=True)
 class BackupStatus:
-    last_success_at: datetime | None
-    last_run_ok: bool | None
+    last_success_at: datetime | None  # último backup COMPLETO
+    last_run_ok: bool | None  # a última execução foi completa?
+    last_run_partial: bool | None = None  # a última execução foi parcial? (métrica nova; None = antiga)
 
     def state(self, now: datetime, max_age: timedelta = timedelta(hours=36)) -> BackupState:
+        if self.last_run_partial:
+            return BackupState.PARTIAL
         if self.last_run_ok is False:
             return BackupState.FAILED
         if self.last_success_at is None:
@@ -55,7 +50,6 @@ class BackupStatus:
 class StorageSummary:
     generated_at: datetime
     volumes: tuple[Volume, ...]
-    repositories: tuple[RepoActivity, ...]
     backup: BackupStatus
     drive_configured: bool
     failed_sources: tuple[str, ...] = field(default_factory=tuple)

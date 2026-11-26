@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Valida as configs do mini PC com os binários OFICIAIS (via Docker), sem instalar nada:
+# Valida as configs do nó de storage com os binários OFICIAIS (via Docker), sem instalar nada:
 #   - prometheus.yml gerado a partir do cluster.env.example (promtool check config)
 #   - regras de alerta (promtool check rules) e os testes das regras (promtool test rules)
 #   - config do blackbox_exporter (--config.check)
@@ -31,12 +31,12 @@ echo "==> prometheus.yml ($PROM_IMG)"
 promtool check config --syntax-only /w/prometheus.yml
 echo "==> regras de alerta"
 promtool check rules /r/charles.rules.yml
-echo "==> testes das regras (cenários de queda de internet)"
-docker run --rm -v "$PWD/deploy/storage/rules:/r:ro" -w /r/tests --entrypoint promtool "$PROM_IMG" test rules internet_test.yml
+echo "==> testes das regras (internet e backup)"
+docker run --rm -v "$PWD/deploy/storage/rules:/r:ro" -w /r/tests --entrypoint promtool "$PROM_IMG" test rules internet_test.yml backup_test.yml
 echo "==> blackbox.yml ($BB_IMG)"
 docker run --rm -v "$PWD/deploy/storage/blackbox.yml:/c.yml:ro" "$BB_IMG" --config.file=/c.yml --config.check
 echo "==> compose.yaml"
 cp deploy/storage/compose.yaml "$work/compose.yaml"
-printf 'CHARLES_GIT_DOMAIN=git.exemplo\nCHARLES_STORAGE_DOMAIN=storage.exemplo\nCHARLES_STORAGE_IP=192.168.1.12\nCHARLES_BACKEND_IP=192.168.1.10\n' > "$work/.env"
+printf 'CHARLES_STORAGE_DOMAIN=storage.exemplo\nCHARLES_STORAGE_IP=192.168.1.12\nCHARLES_BACKEND_IP=192.168.1.10\n' > "$work/.env"
 docker compose --project-directory "$work" -f "$work/compose.yaml" config --quiet
-echo "OK: configs do mini PC válidas"
+echo "OK: configs do nó de storage válidas"

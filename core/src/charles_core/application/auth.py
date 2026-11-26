@@ -1,10 +1,9 @@
 from __future__ import annotations
 
 import secrets
-import threading
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import NoReturn
 
 from ..domain.auth import (
@@ -29,6 +28,8 @@ from .ports import (
     PasswordHasher,
     SessionRepository,
     TokenRepository,
+    TotpChallengeStore,
+    TotpOutcome,
     UserRepository,
 )
 from .ratelimit import FailureLimiter
@@ -61,15 +62,6 @@ class LoginOutcome:
     totp_challenge: str | None = None
 
 
-@dataclass(slots=True)
-class _Challenge:
-    user_id: int
-    kiosk: bool
-    ip: str
-    expires_at: datetime
-    attempts: int = 0
-
-
 @dataclass(frozen=True, slots=True)
 class TotpEnrollment:
     secret: str
@@ -87,6 +79,7 @@ class AuthService:
         audit: AuditLog,
         clock: Clock,
         limiter: FailureLimiter,
+        challenges: TotpChallengeStore,
         settings: AuthSettings | None = None,
         token_factory: Callable[[str], str] = new_token,
     ) -> None:
@@ -100,8 +93,9 @@ class AuthService:
         self._limiter = limiter
         self.settings = settings or AuthSettings()
         self._new_token = token_factory
-        self._challenges: dict[str, _Challenge] = {}
-        self._challenges_lock = threading.Lock()
+        # Desafios do 2FA ficam no banco (não num dict em memória): o consumo é atômico mesmo com
+        # duas requisições ao mesmo tempo, e funcionaria até com mais de um processo.
+        self._challenges = challenges
         # Hash "isca": usado quando o usuário não existe, para que a resposta leve o mesmo
         # tempo de quando existe — impede descobrir nomes de usuário medindo o tempo.
         self._dummy_hash = hasher.hash(secrets.token_urlsafe(24))
@@ -126,14 +120,10 @@ class AuthService:
 
         if user.totp_secret:
             challenge = self._new_token(CHALLENGE_PREFIX)
-            with self._challenges_lock:
-                self._purge_challenges()
-                self._challenges[hash_token(challenge)] = _Challenge(
-                    user_id=user.id,
-                    kiosk=kiosk,
-                    ip=ip,
-                    expires_at=self._clock.now() + self.settings.totp_challenge_ttl,
-                )
+            now = self._clock.now()
+            self._challenges.create(
+                hash_token(challenge), user.id, kiosk, ip, now + self.settings.totp_challenge_ttl, now
+            )
             return LoginOutcome(totp_challenge=challenge)
 
         self._limiter.reset(ip)
@@ -141,38 +131,33 @@ class AuthService:
 
     def complete_totp(self, challenge: str, code: str, ip: str, user_agent: str) -> IssuedSession:
         self._limiter.check(ip)
-        key = hash_token(challenge)
         now = self._clock.now()
-        with self._challenges_lock:
-            entry = self._challenges.get(key)
-            if entry is None or entry.expires_at <= now or entry.ip != ip:
-                self._challenges.pop(key, None)
-                entry = None
-        if entry is None:
+        clean = code.strip()
+        # Tudo de uma vez, numa transação: conferir o desafio (existe, não expirou, mesmo IP), validar
+        # o código, avançar o contador do usuário (só para frente) e consumir o desafio.
+        result = self._challenges.attempt(
+            hash_token(challenge),
+            ip,
+            now,
+            TOTP_MAX_ATTEMPTS,
+            lambda secret, last: self._otp.verify(secret, clean, now, last),
+        )
+        if result.outcome is TotpOutcome.INVALID:
             self._fail(ip, "totp_failed", "desafio inválido ou expirado", "Login expirado. Comece de novo.")
-
-        user = self._users.get(entry.user_id)
-        if user is None or not user.totp_secret:
+        user = result.user
+        if result.outcome is TotpOutcome.NO_TOTP or user is None:
             self._fail(ip, "totp_failed", "usuário sem TOTP")
-
-        counter = self._otp.verify(user.totp_secret, code.strip(), now, user.totp_last_counter)
-        if counter is None:
-            with self._challenges_lock:
-                entry.attempts += 1
-                if entry.attempts >= TOTP_MAX_ATTEMPTS:
-                    self._challenges.pop(key, None)
-            self._fail(ip, "totp_failed", f"código incorreto para {user.username}", "Código inválido.")
-
-        with self._challenges_lock:
-            self._challenges.pop(key, None)
-        self._users.set_totp_counter(user.id, counter)
+        if result.outcome is TotpOutcome.EXHAUSTED:
+            self._fail(
+                ip,
+                "totp_failed",
+                f"código incorreto para {user.username} (desafio encerrado)",
+                "Código inválido. Comece o login de novo.",
+            )
+        if result.outcome is TotpOutcome.WRONG_CODE:
+            self._fail(ip, "totp_failed", f"código incorreto ou já usado para {user.username}", "Código inválido.")
         self._limiter.reset(ip)
-        return self._open_session(user, ip, user_agent, entry.kiosk)
-
-    def _purge_challenges(self) -> None:
-        now = self._clock.now()
-        for k in [k for k, c in self._challenges.items() if c.expires_at <= now]:
-            del self._challenges[k]
+        return self._open_session(user, ip, user_agent, result.kiosk)
 
     def _fail(
         self, ip: str, event: str, detail: str, message: str = GENERIC_LOGIN_ERROR, *, login: bool = True

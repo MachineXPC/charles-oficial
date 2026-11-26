@@ -91,8 +91,10 @@ const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".
     await page.fill("#task-title", title);
     await page.selectOption("#task-column", "next");
     await page.fill("#task-project", "Homelab");
-    const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
-    await page.fill("#task-due", yesterday);
+    // 3 dias atrás: vencida em qualquer fuso. ("Ontem" em UTC ainda é "hoje" em São Paulo
+    // entre 21h e meia-noite, e o Core usa o fuso da casa.)
+    const pastDue = new Date(Date.now() - 3 * 86400000).toISOString().slice(0, 10);
+    await page.fill("#task-due", pastDue);
     await page.click("#task-form button[type=submit]");
     await page.waitForFunction((t) => document.getElementById("kanban").textContent.includes(t), title, { timeout: 5000 });
     const overdue = await page.evaluate(

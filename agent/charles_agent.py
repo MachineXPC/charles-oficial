@@ -10,6 +10,9 @@ Segurança:
 - Roda como usuário sem privilégios, com sandbox do systemd.
 - Cada requisição precisa de assinatura HMAC-SHA256 com carimbo de tempo e nonce
   (a chave nunca trafega; requisições capturadas não podem ser reenviadas).
+- Cada RESPOSTA a uma requisição autenticada também é assinada (mesma chave), presa ao nonce da
+  requisição, ao status e ao SHA-256 do corpo: quem estiver no meio do caminho não consegue trocar
+  os dados sem o Core perceber. Protocolo completo em docs/SECURITY.md.
 - Opcionalmente aceita só IPs listados (além do firewall).
 """
 
@@ -202,9 +205,19 @@ def find_assistant(proc_root: Path, uid: int) -> dict[str, Any]:
 
 
 # ------------------------------------------------------------------ HMAC
+RESPONSE_SIGNATURE_VERSION = "charles-resp-v1"
+
+
 def sign(key: bytes, method: str, path: str, timestamp: int, nonce: str) -> str:
     message = f"{method.upper()}\n{path}\n{timestamp}\n{nonce}".encode()
     return hmac.new(key, message, hashlib.sha256).hexdigest()
+
+
+def sign_response(key: bytes, method: str, path: str, nonce: str, status: int, timestamp: int, body: bytes) -> str:
+    """Assinatura da resposta: igual à de core/src/charles_core/infrastructure/agents.py."""
+    digest = hashlib.sha256(body).hexdigest()
+    message = f"{RESPONSE_SIGNATURE_VERSION}\n{method.upper()}\n{path}\n{nonce}\n{status}\n{timestamp}\n{digest}"
+    return hmac.new(key, message.encode(), hashlib.sha256).hexdigest()
 
 
 @dataclass
@@ -275,7 +288,14 @@ class Agent:
         }
 
 
-def make_handler(agent: Agent) -> type[BaseHTTPRequestHandler]:
+MAX_CONCURRENT_REQUESTS = 8
+
+
+def make_handler(agent: Agent, max_concurrent: int = MAX_CONCURRENT_REQUESTS) -> type[BaseHTTPRequestHandler]:
+    # O servidor cria uma thread por conexão. Num Pi de 1 GB, um teto evita que uma enxurrada de
+    # conexões (de quem passou pelo firewall) esgote a memória: acima dele, 503 na hora.
+    slots = threading.BoundedSemaphore(max_concurrent) if max_concurrent > 0 else None
+
     class Handler(BaseHTTPRequestHandler):
         server_version = "charles-agent"
         sys_version = ""
@@ -284,12 +304,21 @@ def make_handler(agent: Agent) -> type[BaseHTTPRequestHandler]:
         def log_message(self, format: str, *args: Any) -> None:
             return  # sucesso não é logado (poupa o cartão SD); falhas são logadas em _deny
 
-        def _send(self, status: int, body: bytes, content_type: str = "application/json") -> None:
+        def _send(
+            self, status: int, body: bytes, content_type: str = "application/json", nonce: str | None = None
+        ) -> None:
             self.send_response(status)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
+            if nonce is not None:
+                # Só assinamos respostas a requisições já autenticadas: o agente não vira um
+                # "assinador" para quem não tem a chave.
+                ts = int(time.time())
+                sig = sign_response(agent.config.key, "GET", SNAPSHOT_PATH, nonce, status, ts, body)
+                self.send_header("X-Charles-Response-Timestamp", str(ts))
+                self.send_header("X-Charles-Response-Signature", sig)
             self.end_headers()
             self.wfile.write(body)
 
@@ -298,6 +327,15 @@ def make_handler(agent: Agent) -> type[BaseHTTPRequestHandler]:
             self._send(status, json.dumps({"error": reason}).encode())
 
         def do_GET(self) -> None:
+            if slots is None or not slots.acquire(blocking=False):
+                self._send(503, b'{"error":"ocupado"}')
+                return
+            try:
+                self._handle_get()
+            finally:
+                slots.release()
+
+        def _handle_get(self) -> None:
             peer = self.client_address[0]
             if agent.config.allowed_peers and peer not in agent.config.allowed_peers:
                 self._deny(403, "origem não autorizada")
@@ -312,13 +350,14 @@ def make_handler(agent: Agent) -> type[BaseHTTPRequestHandler]:
             if reason is not None:
                 self._deny(401, reason)
                 return
+            nonce = self.headers.get("X-Charles-Nonce", "")
             try:
                 body = json.dumps(agent.snapshot(), separators=(",", ":")).encode()
             except Exception:  # pragma: no cover - nunca derrubar o agente
                 log.exception("falha ao coletar dados")
-                self._send(500, b'{"error":"falha interna"}')
+                self._send(500, b'{"error":"falha interna"}', nonce=nonce)
                 return
-            self._send(200, body)
+            self._send(200, body, nonce=nonce)
 
         def _not_allowed(self) -> None:
             self._send(405, b'{"error":"method not allowed"}')

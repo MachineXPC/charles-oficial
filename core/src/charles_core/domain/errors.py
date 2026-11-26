@@ -31,6 +31,12 @@ class SessionLockedError(DomainError):
     code = "session_locked"
 
 
+class ServiceUnavailableError(DomainError):
+    """Uma dependência do sistema (ex.: systemd) não respondeu: tente de novo em instantes."""
+
+    code = "service_unavailable"
+
+
 class RateLimitedError(DomainError):
     code = "rate_limited"
 
@@ -40,7 +46,7 @@ class RateLimitedError(DomainError):
 
 
 class UpstreamUnavailableError(Exception):
-    """Uma fonte externa (Prometheus, agente, Gitea) falhou. Não é erro de domínio:
+    """Uma fonte externa (Prometheus, agente, Telegram) falhou. Não é erro de domínio:
     o Core continua respondendo com dados parciais e marca a fonte como degradada."""
 
     def __init__(self, source: str, detail: str) -> None:

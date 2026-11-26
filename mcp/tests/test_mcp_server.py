@@ -26,7 +26,7 @@ def container(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> bootstrap.Cont
             "nodes": [
                 {"name": "backend", "label": "Pi Backend", "role": "backend"},
                 {"name": "display", "label": "Pi Display", "role": "display"},
-                {"name": "storage", "label": "Mini PC", "role": "storage"},
+                {"name": "storage", "label": "Storage", "role": "storage"},
             ],
             "volumes": [{"name": "Dados", "node": "storage", "mountpoint": "/srv/data"}],
         }
@@ -75,6 +75,7 @@ async def test_read_tools(container: bootstrap.Container) -> None:
     assert "Destinos mais usados" in network and "Anthropic" in network
     storage = await text(server, "charles_storage")
     assert "Backup: ok" in storage and "Drive pessoal ainda não configurado" in storage
+    assert "Repo" not in storage and "Gitea" not in storage
 
 
 async def test_task_tools_respect_focus_limit(container: bootstrap.Container) -> None:

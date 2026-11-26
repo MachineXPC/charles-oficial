@@ -1,0 +1,25 @@
+# Avisa (por pull request) quando sai versão nova das dependências. Verificação semanal.
+# Atenção: o Dependabot atualiza o pyproject.toml, não o requirements.lock (com hashes). Depois de
+# aceitar um PR de pip, rode "make lock" e confira se os testes passam antes do merge.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /core
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+  - package-ecosystem: pip
+    directory: /mcp
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  # Imagens do nó de storage (Caddy, Prometheus, blackbox). Elas estão no compose.yaml, não num
+  # Dockerfile: por isso o ecossistema é "docker-compose" ("docker" só lê Dockerfile).
+  - package-ecosystem: docker-compose
+    directory: /deploy/storage
+    schedule:
+      interval: weekly

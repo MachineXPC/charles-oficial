@@ -32,6 +32,9 @@ RestrictSUIDSGID=yes
 LockPersonality=yes
 SystemCallArchitectures=native
 CapabilityBoundingSet=
+# MemoryHigh: acima disso o kernel passa a "apertar" o Claude (recupera memória, deixa mais lento)
+# antes de chegar no MemoryMax, onde a sessão inteira seria morta. Valores a validar no Pi real.
+MemoryHigh=480M
 MemoryMax=600M
 
 [Install]

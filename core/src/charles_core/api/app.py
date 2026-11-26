@@ -20,6 +20,7 @@ from ..domain.errors import (
     NotFoundError,
     PermissionDeniedError,
     RateLimitedError,
+    ServiceUnavailableError,
     SessionLockedError,
     ValidationFailedError,
     WipLimitExceededError,
@@ -37,6 +38,7 @@ _STATUS: dict[type[DomainError], int] = {
     SessionLockedError: 423,
     ValidationFailedError: 422,
     RateLimitedError: 429,
+    ServiceUnavailableError: 503,
 }
 
 

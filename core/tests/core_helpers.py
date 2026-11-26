@@ -51,7 +51,7 @@ def make_settings(tmp_path: Path, **overrides: Any) -> Settings:
         "nodes": [
             {"name": "backend", "label": "Pi Backend", "role": "backend"},
             {"name": "display", "label": "Pi Display", "role": "display"},
-            {"name": "storage", "label": "Mini PC", "role": "storage"},
+            {"name": "storage", "label": "Storage", "role": "storage"},
         ],
         "volumes": [{"name": "Dados", "node": "storage", "mountpoint": "/srv/data"}],
     }

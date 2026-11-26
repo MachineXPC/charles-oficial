@@ -40,11 +40,30 @@ is_raspberry_pi() {
   grep -qa "Raspberry Pi" /proc/device-tree/model 2>/dev/null
 }
 
+# Coletados durante a instalação e mostrados no resumo final (common_summary).
+CHARLES_DISABLED_SERVICES=()
+CHARLES_REBOOT_REASONS=()
+
 # --------------------------------------------------------------- cluster.env
 CLUSTER_KEYS=(CHARLES_ADMIN_USER CHARLES_LAN_CIDR CHARLES_BACKEND_IP CHARLES_DISPLAY_IP CHARLES_STORAGE_IP
   CHARLES_ROUTER_IP
-  CHARLES_DOMAIN CHARLES_GIT_DOMAIN CHARLES_STORAGE_DOMAIN CHARLES_HOME_NAME CHARLES_HOME_LAT CHARLES_HOME_LON
+  CHARLES_DOMAIN CHARLES_STORAGE_DOMAIN CHARLES_HOME_NAME CHARLES_HOME_LAT CHARLES_HOME_LON
   CHARLES_TIMEZONE)
+
+# Opcionais (nó de storage): se faltarem no cluster.env, valem estes padrões, pensados para um
+# nó de 1 GB de RAM. Um cluster.env antigo, sem elas, continua funcionando.
+declare -gA CLUSTER_DEFAULTS=(
+  [CHARLES_PROM_DATA]=/srv/data/prometheus
+  [CHARLES_PROM_RETENTION_TIME]=15d
+  [CHARLES_PROM_RETENTION_SIZE]=2GB
+  [CHARLES_MEM_PROMETHEUS]=320m
+  [CHARLES_MEM_CADDY]=96m
+  [CHARLES_MEM_BLACKBOX]=64m
+)
+# Chaves que já existiram e saíram: erro com instrução, em vez de "chave desconhecida".
+declare -gA CLUSTER_REMOVED=(
+  [CHARLES_GIT_DOMAIN]="o Gitea saiu do projeto (o git é o GitHub): apague esta linha"
+)
 
 # Lê o cluster.env SEM executá-lo como código (nada de "source" num arquivo editado à mão).
 load_cluster_env() {
@@ -56,7 +75,10 @@ load_cluster_env() {
     key=${BASH_REMATCH[1]}
     value=${BASH_REMATCH[2]}
     value=${value%\"}; value=${value#\"}
-    case " ${CLUSTER_KEYS[*]} " in
+    if [[ -n ${CLUSTER_REMOVED[$key]:-} ]]; then
+      die "$key em $file não é mais usada: ${CLUSTER_REMOVED[$key]}"
+    fi
+    case " ${CLUSTER_KEYS[*]} ${!CLUSTER_DEFAULTS[*]} " in
       *" $key "*) ;;
       *) die "chave desconhecida em $file: $key" ;;
     esac
@@ -66,17 +88,31 @@ load_cluster_env() {
   for key in "${CLUSTER_KEYS[@]}"; do
     [[ -n ${!key:-} ]] || die "faltou $key em $file"
   done
+  for key in "${!CLUSTER_DEFAULTS[@]}"; do
+    [[ -n ${!key:-} ]] || printf -v "$key" '%s' "${CLUSTER_DEFAULTS[$key]}"
+    export "${key?}"
+  done
   validate_cluster
 }
 
 validate_cluster() {
   [[ $CHARLES_ADMIN_USER =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || die "CHARLES_ADMIN_USER inválido"
   local d
-  for d in CHARLES_DOMAIN CHARLES_GIT_DOMAIN CHARLES_STORAGE_DOMAIN; do
+  for d in CHARLES_DOMAIN CHARLES_STORAGE_DOMAIN; do
     [[ ${!d} =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]] || die "$d inválido: ${!d}"
   done
   [[ $CHARLES_HOME_NAME =~ ^[[:alnum:][:space:]._-]{1,40}$ ]] || die "CHARLES_HOME_NAME inválido"
   [[ $CHARLES_TIMEZONE =~ ^[A-Za-z_]+(/[A-Za-z_+-]+)*$ ]] || die "CHARLES_TIMEZONE inválido"
+  [[ $CHARLES_PROM_DATA =~ ^/[A-Za-z0-9/_.-]+$ && $CHARLES_PROM_DATA != *..* ]] ||
+    die "CHARLES_PROM_DATA inválido (caminho absoluto, ex.: /srv/data/prometheus)"
+  [[ $CHARLES_PROM_RETENTION_TIME =~ ^[1-9][0-9]{0,3}(h|d|w|y)$ ]] ||
+    die "CHARLES_PROM_RETENTION_TIME inválido (ex.: 15d, 4w)"
+  [[ $CHARLES_PROM_RETENTION_SIZE =~ ^[1-9][0-9]{0,4}(MB|GB|TB)$ ]] ||
+    die "CHARLES_PROM_RETENTION_SIZE inválido (ex.: 2GB, 512MB)"
+  local m
+  for m in CHARLES_MEM_PROMETHEUS CHARLES_MEM_CADDY CHARLES_MEM_BLACKBOX; do
+    [[ ${!m} =~ ^[1-9][0-9]{1,4}m$ ]] || die "$m inválido (em megabytes, ex.: 320m)"
+  done
   python3 - "$CHARLES_LAN_CIDR" "$CHARLES_BACKEND_IP" "$CHARLES_DISPLAY_IP" "$CHARLES_STORAGE_IP" \
     "$CHARLES_ROUTER_IP" "$CHARLES_HOME_LAT" "$CHARLES_HOME_LON" <<'PY' || die "IPs/coordenadas inválidos no cluster.env"
 import ipaddress, sys
@@ -90,6 +126,13 @@ if len(set(ips)) != len(ips):
 if not (-90 <= float(lat) <= 90 and -180 <= float(lon) <= 180):
     sys.exit("latitude/longitude fora da faixa")
 PY
+}
+
+# GOMEMLIMIT ≈ 80% do teto do container ("320m" → "256MiB"): o coletor de lixo do Go aperta
+# antes de o kernel matar o processo por falta de memória.
+gomemlimit() {
+  local mb=${1%m}
+  printf '%sMiB' $(( mb * 80 / 100 ))
 }
 
 # ---------------------------------------------------------------- arquivos

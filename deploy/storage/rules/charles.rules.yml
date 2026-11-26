@@ -93,12 +93,21 @@ groups:
 
   - name: charles-backup
     rules:
+      # "unless ... partial == 1": parcial tem alerta próprio (abaixo). Métricas de um script
+      # antigo, sem charles_backup_last_run_partial, continuam disparando o BackupFailed.
       - alert: BackupFailed
-        expr: charles_backup_last_run_success == 0
+        expr: charles_backup_last_run_success == 0 unless charles_backup_last_run_partial == 1
         labels:
           severity: critical
         annotations:
-          summary: "O último backup falhou — veja: journalctl -u charles-backup"
+          summary: "O último backup falhou (nada novo foi guardado) — veja: journalctl -u charles-backup"
+
+      - alert: BackupPartial
+        expr: charles_backup_last_run_partial == 1
+        labels:
+          severity: warning
+        annotations:
+          summary: "Backup PARCIAL: faltou o banco do Core ou outro item obrigatório — veja: journalctl -u charles-backup"
 
       - alert: BackupStale
         expr: time() - charles_backup_last_success_timestamp_seconds > 36 * 3600

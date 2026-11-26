@@ -1,15 +1,20 @@
 [Unit]
-Description=Charles V1 — backup diário (Gitea + banco do Core → restic)
-After=docker.service network-online.target
+Description=Charles V1 — backup diário (banco do Core + configs → restic)
+After=network-online.target
 Wants=network-online.target
-Requires=docker.service
 
 [Service]
 Type=oneshot
 ExecStart=/opt/charles/bin/charles-backup
-# Roda com prioridade baixa para não atrapalhar o Gitea.
-Nice=10
+# Prioridade baixa de CPU e disco: o restic não compete com o Prometheus (nem com a rede, que
+# num Raspberry Pi divide o mesmo barramento USB 2.0 com os discos).
+Nice=15
 IOSchedulingClass=idle
+# Teto de memória: num nó de 1 GB, o restic não pode empurrar o Prometheus para fora da RAM.
+# 300M é ponto de partida (o índice do restic cresce com o repositório); se o backup começar a
+# falhar por falta de memória, o painel mostra "backup falhou" — aí aumente aqui.
+MemoryMax=300M
+Environment=GOGC=50
 PrivateTmp=yes
 ProtectHome=read-only
 NoNewPrivileges=yes

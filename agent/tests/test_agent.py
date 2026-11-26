@@ -6,6 +6,7 @@ import time
 from collections.abc import Iterator
 from email.message import Message
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -183,3 +184,108 @@ async def test_peer_allowlist(running_agent: tuple[str, ag.Agent]) -> None:
     agent.config.allowed_peers = frozenset({"192.168.1.10"})
     async with httpx.AsyncClient(trust_env=False) as http:
         assert (await http.get(url + "/healthz")).status_code == 403
+
+
+# ------------------------------------------------------------------ respostas assinadas
+class TestResponseSignature:
+    """O Core só aceita a resposta se ela foi assinada pelo agente para AQUELA requisição."""
+
+    BODY = b'{"version":1,"node":"backend","collected_at":1700000000,"connections":[],"bans":[]}'
+
+    def _gateway(self, handler: Any, now: float) -> tuple[HttpAgentGateway, httpx.AsyncClient]:
+        http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        return HttpAgentGateway(http, [AgentEndpoint("backend", "http://agente", KEY)], clock=lambda: now), http
+
+    def _responder(
+        self,
+        *,
+        sign_status: int = 200,
+        send_status: int = 200,
+        body: bytes | None = None,
+        sent_body: bytes | None = None,
+        nonce_override: str | None = None,
+        ts_offset: int = 0,
+        signature: str | None = None,
+        unsigned: bool = False,
+    ) -> Any:
+        payload = body if body is not None else self.BODY
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            nonce = nonce_override or request.headers["X-Charles-Nonce"]
+            ts = int(request.headers["X-Charles-Timestamp"]) + ts_offset
+            sig = signature or ag.sign_response(KEY, "GET", ag.SNAPSHOT_PATH, nonce, sign_status, ts, payload)
+            headers = {} if unsigned else {"X-Charles-Response-Timestamp": str(ts), "X-Charles-Response-Signature": sig}
+            return httpx.Response(send_status, content=sent_body if sent_body is not None else payload, headers=headers)
+
+        return handler
+
+    async def _snapshot(self, handler: Any) -> Any:
+        now = time.time()
+        gateway, http = self._gateway(handler, now)
+        async with http:
+            return await gateway.snapshot("backend")
+
+    def test_agent_and_core_compute_the_same_signature(self) -> None:
+        from charles_core.infrastructure.agents import sign_response
+
+        args = (KEY, "GET", ag.SNAPSHOT_PATH, "ab" * 16, 200, 1_700_000_000, self.BODY)
+        assert ag.sign_response(*args) == sign_response(*args)
+
+    async def test_legitimate_response(self) -> None:
+        snap = await self._snapshot(self._responder())
+        assert snap.node == "backend"
+
+    @pytest.mark.parametrize(
+        ("kwargs", "reason"),
+        [
+            ({"sent_body": BODY.replace(b'"bans":[]', b'"bans":[{}]')}, "assinatura da resposta inválida"),
+            ({"signature": "0" * 64}, "assinatura da resposta inválida"),
+            ({"nonce_override": "cd" * 16}, "assinatura da resposta inválida"),  # resposta de OUTRA requisição
+            ({"ts_offset": -120}, "resposta antiga"),
+            ({"sign_status": 500}, "assinatura da resposta inválida"),  # status trocado de 500 para 200
+            ({"unsigned": True}, "sem assinatura"),  # agente antigo
+        ],
+    )
+    async def test_tampered_or_foreign_responses_are_rejected(self, kwargs: dict[str, Any], reason: str) -> None:
+        from charles_core.domain.errors import UpstreamUnavailableError
+
+        with pytest.raises(UpstreamUnavailableError, match=reason):
+            await self._snapshot(self._responder(**kwargs))
+
+    async def test_size_limit_still_applies(self) -> None:
+        from charles_core.domain.errors import UpstreamUnavailableError
+        from charles_core.infrastructure.agents import MAX_RESPONSE_BYTES
+
+        big = b" " * (MAX_RESPONSE_BYTES + 1)
+        with pytest.raises(UpstreamUnavailableError, match="grande demais"):
+            await self._snapshot(self._responder(body=big))
+
+
+async def test_man_in_the_middle_on_real_agent_is_detected(running_agent: tuple[str, ag.Agent]) -> None:
+    """Um intermediário repassa a resposta VERDADEIRA do agente real, trocando um IP no corpo."""
+    from charles_core.domain.errors import UpstreamUnavailableError
+
+    url, _ = running_agent
+
+    def mitm(request: httpx.Request) -> httpx.Response:
+        real = httpx.get(str(request.url), headers=dict(request.headers), trust_env=False)
+        forged = real.content.replace(b"45.155.205.233", b"8.8.4.4")
+        assert forged != real.content
+        return httpx.Response(real.status_code, content=forged, headers=dict(real.headers))
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(mitm)) as http:
+        with pytest.raises(UpstreamUnavailableError, match="adulterada"):
+            await HttpAgentGateway(http, [AgentEndpoint("backend", url, KEY)]).snapshot("backend")
+
+
+def test_concurrency_cap_answers_busy(tmp_path: Path) -> None:
+    agent = ag.Agent(ag.AgentConfig(node="backend", key=KEY, port=0, bans_file=None, proc_root=tmp_path))
+    server = ag.ThreadingHTTPServer(("127.0.0.1", 0), ag.make_handler(agent, max_concurrent=0))
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        url = f"http://127.0.0.1:{server.server_address[1]}"
+        assert httpx.get(url + "/healthz", trust_env=False).status_code == 503
+    finally:
+        server.shutdown()
+        server.server_close()

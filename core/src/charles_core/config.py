@@ -93,13 +93,6 @@ class PrometheusConfig(_Model):
     timeout_seconds: Annotated[float, Field(gt=0, le=30)] = 4.0
 
 
-class GiteaConfig(_Model):
-    url: str
-    token_secret: str = "gitea-token"  # noqa: S105 - nome do arquivo de segredo, não o segredo
-    ca_file: Path | None = None
-    timeout_seconds: Annotated[float, Field(gt=0, le=30)] = 4.0
-
-
 class GeoIPConfig(_Model):
     city_db: Path | None = Path("/var/lib/charles/geoip/dbip-city-lite.mmdb")
     asn_db: Path | None = Path("/var/lib/charles/geoip/dbip-asn-lite.mmdb")
@@ -183,7 +176,6 @@ class Settings(_Model):
     auth: AuthConfig = AuthConfig()
     home: HomeConfig = HomeConfig()
     prometheus: PrometheusConfig | None = None
-    gitea: GiteaConfig | None = None
     geoip: GeoIPConfig = GeoIPConfig()
     nodes: Annotated[list[NodeConfig], Field(min_length=1)]
     volumes: list[VolumeConfig] = []
@@ -206,8 +198,8 @@ class Settings(_Model):
                 raise ValueError(f"volume {v.name}: nó desconhecido {v.node!r}")
         if self.assistant_node and self.assistant_node not in names:
             raise ValueError(f"assistant_node {self.assistant_node!r} não é um nó configurado")
-        if not self.demo.enabled and self.prometheus is None:
-            raise ValueError("configure [prometheus] (ou ative [demo] enabled = true para testes)")
+        # [prometheus] é opcional: sem nó de storage (ex.: só os 2 Pis), o Core sobe e o painel
+        # mostra "sem dados" nas métricas, com o motivo.
         return self
 
 

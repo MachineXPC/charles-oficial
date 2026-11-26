@@ -131,6 +131,8 @@ configure_backup_account() {
 }
 
 install_units() {
+  backend_gpu_mem
+
   step "Serviços (systemd)"
   local unit
   for unit in charles-core.service charles-claude.service charles-ttyd.service charles-db-backup.service \
@@ -182,6 +184,34 @@ maybe_install_claude() {
       ok "MCP 'charles' registrado no Claude Code"
     fi
     systemctl restart charles-claude charles-ttyd
+  fi
+}
+
+# O backend não tem monitor: a GPU só precisa do mínimo (16 MB); o resto volta para a RAM.
+# Só no backend — o Display usa a GPU para desenhar o painel.
+backend_gpu_mem() {
+  is_raspberry_pi || return 0
+  step "Memória da GPU (backend sem monitor)"
+  local cfg=${RPI_CONFIG_TXT:-/boot/firmware/config.txt}
+  [[ -f $cfg ]] || cfg=/boot/config.txt
+  if [[ ! -f $cfg ]]; then
+    warn "config.txt do Raspberry Pi não encontrado; gpu_mem não ajustado"
+    return 0
+  fi
+  # Um gpu_mem escrito à mão fora do nosso bloco ganharia ou perderia conforme a ordem: não mexemos.
+  if awk '/^# >>> charles-v1/{skip=1} /^# <<< charles-v1/{skip=0; next} !skip' "$cfg" |
+    grep -Eq '^[[:space:]]*gpu_mem(_[0-9]+)?='; then
+    warn "$cfg já define gpu_mem fora do bloco do Charles; deixei como está"
+    return 0
+  fi
+  local before
+  before=$(sha256sum "$cfg")
+  managed_block "$cfg" $'[all]\ngpu_mem=16'
+  if [[ $(sha256sum "$cfg") != "$before" ]]; then
+    CHARLES_REBOOT_REASONS+=("gpu_mem=16 em $cfg (memória da GPU do backend)")
+    ok "gpu_mem=16 gravado; vale depois de reiniciar"
+  else
+    ok "gpu_mem=16 já configurado"
   fi
 }
 

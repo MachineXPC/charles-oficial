@@ -51,6 +51,7 @@ _BACKUP = {
     BackupState.OK: "em dia",
     BackupState.STALE: "ATRASADO (nenhum sucesso há mais de 36 h)",
     BackupState.FAILED: "o último FALHOU",
+    BackupState.PARTIAL: "PARCIAL (faltou o banco do Core ou outro item obrigatório)",
     BackupState.UNKNOWN: "sem informação",
 }
 
@@ -113,7 +114,7 @@ class NotificationService:
         self,
         notifier: Notifier,
         store: NotificationStore,
-        metrics: MetricsSource,
+        metrics: MetricsSource | None,
         audit: AuditLog,
         clock: Clock,
         settings: NotifySettings,
@@ -153,6 +154,8 @@ class NotificationService:
 
     # ------------------------------------------------------------ alertas
     async def _alert_lines(self, now: datetime, local: time) -> list[str]:
+        if self._metrics is None:  # sem nó de storage: não há Prometheus para vigiar
+            return []
         try:
             alerts = await self._metrics.active_alerts()
         except UpstreamUnavailableError:
@@ -172,15 +175,18 @@ class NotificationService:
             self._store.put("prom_down", None)
             lines.append("✅ Resolvido: o Prometheus voltou a responder.")
         quiet = self.settings.quiet_hours is not None and self.settings.quiet_hours.contains(local)
+        previous = self._store.load_alerts()
         changes = track_alerts(
-            self._store.load_alerts(),
+            previous,
             alerts,
             now,
             quiet=quiet,
             min_severity=self.settings.min_severity,
             resolve_grace=self.settings.resolve_grace,
         )
-        self._store.save_alerts(changes.state)
+        if changes.state != previous:
+            # Só grava quando algo mudou: sem isto seriam ~2.880 escritas por dia no cartão SD.
+            self._store.save_alerts(changes.state)
         lines += [fired_line(a) for a in sorted(changes.fired, key=lambda a: a.severity.rank)]  # crítico primeiro
         lines += [resolved_line(a, now) for a in changes.resolved]
         return lines
