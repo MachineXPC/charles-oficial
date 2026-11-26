@@ -67,7 +67,7 @@ EOF
 }
 
 check_disks() {
-  step "SSDs montados"
+  step "Discos de dados e backup montados"
   local mp missing=0
   for mp in /srv/data /srv/backup; do
     if mountpoint -q "$mp"; then
@@ -78,13 +78,23 @@ check_disks() {
     fi
   done
   if [[ $missing -eq 1 && $ALLOW_UNMOUNTED -ne 1 ]]; then
-    die "monte os SSDs antes (docs/DEPLOY.md, seção 'Discos do mini PC').
+    die "monte os discos antes (docs/DEPLOY.md, seção 'Discos do nó de storage').
        Formatar disco APAGA os dados — por isso o script não faz isso sozinho."
   fi
+  # Compara o DISCO físico, não só a partição: /dev/sda1 e /dev/sda2 são o mesmo disco.
   if mountpoint -q /srv/data && mountpoint -q /srv/backup &&
-    [[ $(findmnt -no SOURCE /srv/data) == "$(findmnt -no SOURCE /srv/backup)" ]]; then
-    die "/srv/data e /srv/backup estão no MESMO disco — backup no mesmo disco não protege contra falha do disco"
+    [[ $(disk_of /srv/data) == "$(disk_of /srv/backup)" ]]; then
+    die "/srv/data e /srv/backup estão no MESMO disco ($(disk_of /srv/data)) — backup no mesmo disco não protege contra falha do disco"
   fi
+}
+
+# Disco físico de um ponto de montagem (ex.: /srv/data em /dev/sda1 → sda).
+disk_of() {
+  local src parent
+  src=$(findmnt -no SOURCE "$1")
+  parent=$(lsblk -no PKNAME "$src" 2>/dev/null | head -n1)
+  parent=${parent:-$src}
+  echo "${parent#/dev/}"
 }
 
 install_docker() {

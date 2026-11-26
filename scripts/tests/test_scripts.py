@@ -164,3 +164,23 @@ def test_backend_gpu_mem_respects_a_manual_setting(tmp_path: Path) -> None:
     result = _gpu_mem(cfg)
     assert result.returncode == 0 and "já define gpu_mem" in result.stderr + result.stdout
     assert cfg.read_text() == "gpu_mem=64\n"
+
+
+@pytest.mark.parametrize(
+    ("data", "backup", "same"),
+    [
+        ("/dev/sda1", "/dev/sda2", True),  # duas partições do MESMO disco: o backup morre junto
+        ("/dev/sda1", "/dev/sdb1", False),
+        ("/dev/sda", "/dev/sdb1", False),  # disco inteiro sem partição
+    ],
+)
+def test_storage_detects_partitions_of_the_same_disk(data: str, backup: str, same: bool) -> None:
+    roles = ROOT / "scripts" / "roles"
+    fake = (
+        f"findmnt() {{ [[ $3 == /srv/data ]] && echo {data} || echo {backup}; }}; "
+        'lsblk() { case $3 in /dev/sd?[0-9]) echo "${3:5:3}";; *) echo "";; esac; }; '
+    )
+    out = bash(f"source {roles}/storage.sh; {fake} d=$(disk_of /srv/data); b=$(disk_of /srv/backup); echo $d $b")
+    assert out.returncode == 0, out.stderr
+    d, b = out.stdout.split()
+    assert (d == b) is same, out.stdout
