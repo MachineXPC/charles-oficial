@@ -98,11 +98,11 @@ def test_config_errors_are_readable(tmp_path: Path) -> None:
     assert "server.port" in str(err.value) and "nodes.0.name" in str(err.value)
 
 
-def test_config_requires_prometheus_outside_demo(tmp_path: Path) -> None:
+def test_prometheus_is_optional_without_storage_node(tmp_path: Path) -> None:
+    # Só os 2 Pis (sem nó de storage): a configuração vale e o Core sobe em modo degradado.
     path = tmp_path / "core.toml"
     path.write_text('[[nodes]]\nname = "backend"\nlabel = "x"\nrole = "backend"\n')
-    with pytest.raises(ConfigError, match="prometheus"):
-        load_settings(path)
+    assert load_settings(path).prometheus is None
 
 
 def test_old_gitea_section_is_rejected(tmp_path: Path) -> None:

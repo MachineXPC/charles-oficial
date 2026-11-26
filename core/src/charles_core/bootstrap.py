@@ -29,7 +29,7 @@ from .application.ratelimit import FailureLimiter
 from .application.services import ServiceControl
 from .application.storage import StorageService
 from .application.tasks import TaskService
-from .config import SecretStore, Settings
+from .config import ConfigError, SecretStore, Settings
 from .domain.monitoring import AlertSeverity, NodeInfo, Thresholds
 from .domain.network import HomeLocation
 from .domain.notify import QuietHours, parse_clock
@@ -51,11 +51,13 @@ from .infrastructure.repositories import (
     SqliteSessionRepository,
     SqliteTaskRepository,
     SqliteTokenRepository,
+    SqliteTotpChallengeStore,
     SqliteUserRepository,
 )
 from .infrastructure.security import Argon2Hasher, SystemClock, Totp
 from .infrastructure.systemd import SystemdServiceManager
 from .infrastructure.telegram import TelegramNotifier
+from .infrastructure.unavailable import UnavailablePrometheus
 
 log = logging.getLogger(__name__)
 
@@ -106,6 +108,7 @@ def build_auth(settings: Settings, db: Database) -> AuthService:
         audit=SqliteAuditLog(db),
         clock=clock,
         limiter=FailureLimiter(a.login_max_failures, a.login_global_max_failures, a.login_window_minutes * 60),
+        challenges=SqliteTotpChallengeStore(db),
         settings=AuthSettings(
             session_ttl=timedelta(hours=a.session_ttl_hours),
             kiosk_session_ttl=timedelta(days=a.kiosk_session_ttl_days),
@@ -113,6 +116,35 @@ def build_auth(settings: Settings, db: Database) -> AuthService:
             pin_max_failures=a.pin_max_failures,
         ),
     )
+
+
+def build_prometheus(
+    settings: Settings, secrets: SecretStore, clients: list[httpx.AsyncClient]
+) -> tuple[MetricsSource, ConnectivitySource]:
+    """Prometheus do nó de storage. Se ele ainda não existe (ou falta o certificado/senha dele),
+    o Core sobe mesmo assim e as métricas aparecem como indisponíveis, com o motivo."""
+    prom = settings.prometheus
+    if prom is None:
+        down = UnavailablePrometheus("não configurado (sem nó de storage): veja [prometheus] no core.toml")
+        return down, down
+    if prom.ca_file is not None and not prom.ca_file.is_file():
+        log.warning("certificado do storage ausente: %s", prom.ca_file)
+        down = UnavailablePrometheus(f"certificado do storage ainda não instalado ({prom.ca_file})")
+        return down, down
+    auth = None
+    if prom.username and prom.password_secret:
+        try:
+            auth = httpx.BasicAuth(prom.username, secrets.read(prom.password_secret))
+        except ConfigError as exc:
+            log.warning("senha do Prometheus ausente: %s", exc)
+            down = UnavailablePrometheus(
+                f"senha do Prometheus ainda não instalada (sudo charles-secret {prom.password_secret})"
+            )
+            return down, down
+    prom_client = _http_client(prom.ca_file, prom.timeout_seconds, auth=auth)
+    clients.append(prom_client)
+    prometheus = PrometheusClient(prom_client, prom.url)
+    return PrometheusMetricsSource(prometheus), PrometheusConnectivitySource(prometheus)
 
 
 def build_container(settings: Settings, secrets: SecretStore | None = None) -> Container:
@@ -133,26 +165,22 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
         metrics, agents, geo = DemoMetricsSource(), DemoAgentGateway(), DemoGeoLocator()
         connectivity = DemoConnectivitySource()
     else:
-        prom = settings.prometheus
-        if prom is None:  # garantido pela validação de Settings
-            raise RuntimeError("prometheus não configurado")
-        auth = None
-        if prom.username and prom.password_secret:
-            auth = httpx.BasicAuth(prom.username, secrets.read(prom.password_secret))
-        prom_client = _http_client(prom.ca_file, prom.timeout_seconds, auth=auth)
-        clients.append(prom_client)
-        prometheus = PrometheusClient(prom_client, prom.url)
-        metrics = PrometheusMetricsSource(prometheus)
-        connectivity = PrometheusConnectivitySource(prometheus)
+        metrics, connectivity = build_prometheus(settings, secrets, clients)
 
         agent_client = _http_client(None, 3.0)
         clients.append(agent_client)
-        endpoints = [
-            AgentEndpoint(n.name, n.agent_url, secrets.read(n.agent_key_secret).encode())
-            for n in settings.nodes
-            if n.agent_url and n.agent_key_secret
-        ]
-        agents = HttpAgentGateway(agent_client, endpoints)
+        endpoints: list[AgentEndpoint] = []
+        unavailable: dict[str, str] = {}
+        for n in settings.nodes:
+            if not (n.agent_url and n.agent_key_secret):
+                continue
+            try:
+                endpoints.append(AgentEndpoint(n.name, n.agent_url, secrets.read(n.agent_key_secret).encode()))
+            except ConfigError as exc:
+                # Normal antes de instalar o nó: o Core sobe e o painel mostra o motivo.
+                log.warning("agente de %s indisponível: %s", n.name, exc)
+                unavailable[n.name] = f"chave do agente ainda não instalada (sudo charles-secret {n.agent_key_secret})"
+        agents = HttpAgentGateway(agent_client, endpoints, unavailable=unavailable)
         geo = build_geolocator(settings.geoip.city_db, settings.geoip.asn_db)
 
     manager: ServiceManager = DemoServiceManager() if settings.demo.enabled else SystemdServiceManager()
@@ -221,7 +249,8 @@ def build_notifications(
     return NotificationService(
         notifier=TelegramNotifier(client, secrets.read(tg.token_secret), tg.chat_id),
         store=SqliteNotificationStore(db),
-        metrics=metrics,
+        # Sem Prometheus configurado não há alertas a vigiar (e nem aviso falso de "Prometheus fora").
+        metrics=metrics if settings.prometheus is not None else None,
         audit=SqliteAuditLog(db),
         clock=clock,
         settings=NotifySettings(

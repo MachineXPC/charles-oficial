@@ -198,8 +198,8 @@ class Settings(_Model):
                 raise ValueError(f"volume {v.name}: nó desconhecido {v.node!r}")
         if self.assistant_node and self.assistant_node not in names:
             raise ValueError(f"assistant_node {self.assistant_node!r} não é um nó configurado")
-        if not self.demo.enabled and self.prometheus is None:
-            raise ValueError("configure [prometheus] (ou ative [demo] enabled = true para testes)")
+        # [prometheus] é opcional: sem nó de storage (ex.: só os 2 Pis), o Core sobe e o painel
+        # mostra "sem dados" nas métricas, com o motivo.
         return self
 
 

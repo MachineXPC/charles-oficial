@@ -161,7 +161,11 @@ def cmd_check(settings: Settings, _: argparse.Namespace) -> int:
     async def probe() -> int:
         failures = 0
         overview = await container.monitoring.overview()
+        no_storage = settings.prometheus is None and not settings.demo.enabled
         for source in overview.sources:
+            if no_storage and source.name in ("prometheus", "alertas"):
+                print(f"[ -- ] {source.name}: não configurado (sem nó de storage) — métricas e alertas indisponíveis")
+                continue
             failures += not source.ok
             print(f"[{' OK ' if source.ok else 'FALHA'}] {source.name} {source.detail}")
         for node in overview.nodes:
@@ -173,6 +177,8 @@ def cmd_check(settings: Settings, _: argparse.Namespace) -> int:
             print(f"[FALHA] agente do nó {failed} inacessível")
         storage = await container.storage.summary()
         for failed in storage.failed_sources:
+            if no_storage and failed == "prometheus":
+                continue
             failures += 1
             print(f"[FALHA] {failed} (armazenamento)")
         if container.notifications is not None:

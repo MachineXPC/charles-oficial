@@ -344,3 +344,27 @@ def test_background_loop_runs_inside_the_app(tmp_path: Path, monkeypatch: pytest
     assert ticks, "o ciclo de avisos não rodou"
     # o primeiro ciclo marcou o ponto de partida da auditoria (não manda o histórico antigo)
     assert SqliteNotificationStore(container.db).get("audit_cursor") is not None
+
+
+async def test_unchanged_alerts_do_not_write_to_disk(db: Database) -> None:
+    """Num Pi com cartão SD, regravar o mesmo estado a cada 30 s desgasta o cartão à toa."""
+    clock = FakeClock(T0)
+    svc, _, metrics = make_service(db, clock)
+    writes: list[int] = []
+    original = svc._store.save_alerts
+
+    def spy(alerts: Any) -> None:
+        writes.append(len(alerts))
+        original(alerts)
+
+    svc._store.save_alerts = spy  # type: ignore[method-assign]
+    metrics.alerts = [alert("Temp")]
+    await svc.tick()
+    for _ in range(5):
+        clock.advance(seconds=30)
+        await svc.tick()
+    assert writes == [1]  # só a primeira (o alerta apareceu)
+    metrics.alerts = []
+    clock.advance(seconds=30)
+    await svc.tick()  # começou a carência: o estado muda
+    assert writes == [1, 1]
