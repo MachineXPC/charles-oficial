@@ -5,6 +5,7 @@ const BACKUP = {
   ok: { cls: "status-ok", icon: "✓", text: "Backup em dia" },
   stale: { cls: "status-warning", icon: "!", text: "Backup atrasado" },
   failed: { cls: "status-critical", icon: "✕", text: "Último backup falhou" },
+  partial: { cls: "status-warning", icon: "!", text: "Backup parcial — faltou o banco do Core" },
   unknown: { cls: "status-unknown", icon: "?", text: "Sem informação de backup" },
 };
 

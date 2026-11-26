@@ -1,0 +1,51 @@
+# Testes das regras de backup: completo, parcial, falha e métricas de um script antigo.
+rule_files: [../charles.rules.yml]
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'charles_backup_last_run_success{node="storage"}'
+        values: '1x10'
+      - series: 'charles_backup_last_run_partial{node="storage"}'
+        values: '0x10'
+    alert_rule_test:
+      - {eval_time: 5m, alertname: BackupFailed, exp_alerts: []}
+      - {eval_time: 5m, alertname: BackupPartial, exp_alerts: []}
+  # Parcial: só o alerta de parcial (não "falhou").
+  - interval: 1m
+    input_series:
+      - series: 'charles_backup_last_run_success{node="storage"}'
+        values: '0x10'
+      - series: 'charles_backup_last_run_partial{node="storage"}'
+        values: '1x10'
+    alert_rule_test:
+      - {eval_time: 5m, alertname: BackupFailed, exp_alerts: []}
+      - eval_time: 5m
+        alertname: BackupPartial
+        exp_alerts:
+          - exp_labels: {severity: warning, node: storage}
+            exp_annotations: {summary: "Backup PARCIAL: faltou o banco do Core ou outro item obrigatório — veja: journalctl -u charles-backup"}
+  # Falha de verdade.
+  - interval: 1m
+    input_series:
+      - series: 'charles_backup_last_run_success{node="storage"}'
+        values: '0x10'
+      - series: 'charles_backup_last_run_partial{node="storage"}'
+        values: '0x10'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: BackupFailed
+        exp_alerts:
+          - exp_labels: {severity: critical, node: storage}
+            exp_annotations: {summary: "O último backup falhou (nada novo foi guardado) — veja: journalctl -u charles-backup"}
+  # Script antigo (sem a métrica de parcial): a falha continua sendo detectada.
+  - interval: 1m
+    input_series:
+      - series: 'charles_backup_last_run_success{node="storage"}'
+        values: '0x10'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: BackupFailed
+        exp_alerts:
+          - exp_labels: {severity: critical, node: storage}
+            exp_annotations: {summary: "O último backup falhou (nada novo foi guardado) — veja: journalctl -u charles-backup"}

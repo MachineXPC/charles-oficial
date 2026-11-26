@@ -222,7 +222,8 @@ def _status_tools(server: MCPServer, api: CharlesApi) -> None:
                 f" de {_fmt_bytes(v['size_bytes'])}"
             )
         backup = data["backup"]
-        lines.append(f"Backup: {backup['state']} (último sucesso {_ago(backup['last_success_at'])})")
+        state = BACKUP_LABEL.get(backup["state"], backup["state"])
+        lines.append(f"Backup: {state} (último backup completo {_ago(backup['last_success_at'])})")
         if not data["drive_configured"]:
             lines.append("Drive pessoal ainda não configurado.")
         return "\n".join(lines)
@@ -345,6 +346,13 @@ def _task_tools(server: MCPServer, api: CharlesApi) -> None:
         return f"Tarefa #{task['id']} concluída: {task['title']}"
 
 
+BACKUP_LABEL = {
+    "ok": "ok",
+    "stale": "ATRASADO",
+    "failed": "FALHOU",
+    "partial": "PARCIAL (faltou o banco do Core ou outro item obrigatório)",
+    "unknown": "sem informação",
+}
 STATE_LABEL = {"active": "ativo", "activating": "iniciando", "failed": "FALHOU", "inactive": "parado"}
 
 

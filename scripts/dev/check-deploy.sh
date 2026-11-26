@@ -31,8 +31,8 @@ echo "==> prometheus.yml ($PROM_IMG)"
 promtool check config --syntax-only /w/prometheus.yml
 echo "==> regras de alerta"
 promtool check rules /r/charles.rules.yml
-echo "==> testes das regras (cenários de queda de internet)"
-docker run --rm -v "$PWD/deploy/storage/rules:/r:ro" -w /r/tests --entrypoint promtool "$PROM_IMG" test rules internet_test.yml
+echo "==> testes das regras (internet e backup)"
+docker run --rm -v "$PWD/deploy/storage/rules:/r:ro" -w /r/tests --entrypoint promtool "$PROM_IMG" test rules internet_test.yml backup_test.yml
 echo "==> blackbox.yml ($BB_IMG)"
 docker run --rm -v "$PWD/deploy/storage/blackbox.yml:/c.yml:ro" "$BB_IMG" --config.file=/c.yml --config.check
 echo "==> compose.yaml"

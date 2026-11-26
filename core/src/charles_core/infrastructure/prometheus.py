@@ -257,13 +257,15 @@ class PrometheusMetricsSource:
         return NodeHistory(node=node, hours=hours, step_seconds=step, series=series)
 
     async def backup_status(self) -> BackupStatus:
-        last, ok = await asyncio.gather(
+        last, ok, partial = await asyncio.gather(
             self._client.query("max(charles_backup_last_success_timestamp_seconds)"),
             self._client.query("max(charles_backup_last_run_success)"),
+            self._client.query("max(charles_backup_last_run_partial)"),
         )
         last_success = datetime.fromtimestamp(last[0][1], UTC) if last and last[0][1] > 0 else None
         last_ok = (ok[0][1] >= 1) if ok else None
-        return BackupStatus(last_success_at=last_success, last_run_ok=last_ok)
+        last_partial = (partial[0][1] >= 1) if partial else None  # None: script antigo, sem a métrica
+        return BackupStatus(last_success_at=last_success, last_run_ok=last_ok, last_run_partial=last_partial)
 
 
 # ---------------------------------------------------------------- monitor de internet
