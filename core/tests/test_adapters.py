@@ -12,7 +12,7 @@ from charles_core.domain.errors import UpstreamUnavailableError
 from charles_core.domain.monitoring import AlertSeverity, NodeInfo
 from charles_core.infrastructure.prometheus import NODE_QUERIES, PrometheusClient, PrometheusMetricsSource
 
-NODES = [NodeInfo("backend", "Pi Backend", "backend"), NodeInfo("storage", "Mini PC", "storage")]
+NODES = [NodeInfo("backend", "Pi Backend", "backend"), NodeInfo("storage", "Storage", "storage")]
 
 
 def vector(*items: tuple[dict[str, str], str]) -> dict[str, Any]:

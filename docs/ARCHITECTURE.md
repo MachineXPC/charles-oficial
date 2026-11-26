@@ -9,9 +9,11 @@ Três aparelhos, cada um com um papel só:
 
 | Nó | Hardware | Papel | Como roda |
 |---|---|---|---|
-| **Pi Backend** | Raspberry Pi 3B (1 GB) + microSD | Cérebro: API, painel, sessão do Claude | serviços nativos (systemd) |
-| **Pi Display** | Raspberry Pi 3B (1 GB) + microSD + monitor | Cara: mostra o painel em tela cheia | X mínimo + Chromium kiosk |
-| **Mini PC Storage** | qualquer x86 usado + 3 SSDs | Memória: métricas, git, backup (e o drive, depois) | Docker Compose |
+| **Pi Backend** | Raspberry Pi (1 GB basta) + microSD | Cérebro: API, painel, sessão do Claude | serviços nativos (systemd) |
+| **Pi Display** | Raspberry Pi (1 GB basta) + microSD + monitor | Cara: mostra o painel em tela cheia | X mínimo + Chromium kiosk |
+| **Nó de storage** | ainda em aberto: Raspberry Pi 3B (1 GB), Wyse 3040 (2 GB) ou mini PC x86 — com **2 discos separados** (dados e backup) | Memória: métricas, monitor de internet, backup (e o drive, depois) | Docker Compose |
+
+O git do Daniel fica no **GitHub**; o Charles não hospeda repositórios.
 
 ```mermaid
 flowchart LR
@@ -30,24 +32,23 @@ flowchart LR
             AB["agente"]
             DB[("SQLite")]
         end
-        subgraph storage["Mini PC Storage"]
+        subgraph storage["Nó de storage"]
             CAS["Caddy :443"]
             PROM["Prometheus"]
-            GIT["Gitea"]
-            RES[("restic<br/>SSD de backup")]
+            BB["blackbox<br/>(internet)"]
+            RES[("restic<br/>disco de backup")]
             AS["agente"]
         end
     end
     K -- HTTPS --> CAD
     PC -- HTTPS --> CAD
-    PC -- HTTPS --> CAS
     CAD --> CORE
     CAD -- "forward_auth" --> CORE
     CAD --> TTYD --> TMUX
     TMUX --> MCP -- "token de escopo mínimo" --> CORE
     CORE --> DB
     CORE -- "HTTPS + senha" --> CAS --> PROM
-    CAS --> GIT
+    PROM --> BB
     CORE -- "HMAC" --> AB
     CORE -- "HMAC" --> AD
     CORE -- "HMAC" --> AS
@@ -58,7 +59,7 @@ flowchart LR
 
 **Fluxo típico:** o Chromium do Display pede `https://charles.home.arpa`. O Caddy do Backend termina
 o HTTPS e repassa ao Core. O HUD consulta a API a cada poucos segundos; o Core junta dados do
-Prometheus (no mini PC), dos agentes de cada nó e do Gitea, e devolve tudo pronto para desenhar.
+Prometheus (no nó de storage) e dos agentes de cada nó, e devolve tudo pronto para desenhar.
 O terminal do HUD é um `iframe` para o ttyd, que está preso dentro do tmux onde o Claude Code roda.
 
 ## 2. Componentes
@@ -73,14 +74,14 @@ api/              ← HTTP: rotas, validação de entrada, cookies, cabeçalhos 
 application/      ← casos de uso: o que o sistema faz (login, visão geral, tarefas, internet, avisos...)
   ports.py        ← CONTRATOS (interfaces) que a infraestrutura precisa cumprir
 domain/           ← regras puras: saúde dos nós, limite de foco, escopos, validações
-infrastructure/   ← detalhes: SQLite, Prometheus, agentes, GeoIP, Gitea, Argon2, TOTP, systemd, Telegram
+infrastructure/   ← detalhes: SQLite, Prometheus, agentes, GeoIP, Argon2, TOTP, systemd, Telegram
 bootstrap.py      ← raiz de composição: o ÚNICO lugar que liga contratos a implementações
 ```
 
 Por que isso importa na prática:
 
 - **Testável sem hardware.** As regras (domínio) e os casos de uso são testados com dublês; não é
-  preciso Pi, Prometheus nem rede. São 182 testes rodando em segundos.
+  preciso Pi, Prometheus nem rede. São 193 testes rodando em segundos.
 - **Trocar uma peça não espalha mudança.** O "modo demo" é só outro conjunto de adaptadores
   ligado no `bootstrap.py` — nenhuma regra de negócio sabe que ele existe.
 - **Falha parcial não derruba o painel.** Se o Prometheus ou um agente cair, o caso de uso
@@ -131,7 +132,7 @@ pelo painel).
 HTML + CSS + JavaScript puro (módulos ES), **sem etapa de build e sem nada de terceiros**:
 nada para baixar da internet e compatível com uma CSP estrita. Painéis: reator de status, nós
 (barras + mini-gráfico de CPU; clique abre o histórico), alertas, internet, terminal, globo de
-conexões + tabela, kanban com projetos e prazos, armazenamento/backup/Gitea. Telas de login (com
+conexões + tabela, kanban com projetos e prazos, armazenamento/backup. Telas de login (com
 2FA) e de bloqueio (PIN). Bloqueado, o painel vira **vitrine**: status continua visível, o resto
 some da página (não só da vista). Gráficos em SVG próprio (`charts.js`), com dica, teclado e
 tabela equivalente.
@@ -145,23 +146,22 @@ limitada a ~15 quadros/s, pausada quando a aba some ou a tela bloqueia.
   automática, restrição à LAN, e no backend o `forward_auth` do terminal.
 - **Prometheus** + regras de alerta (19, com testes `promtool`) + **node_exporter** em cada nó,
   com coletores de atualizações pendentes (`apt`) e um coletor próprio de subtensão do Raspberry Pi.
-- **blackbox_exporter** no mini PC: ping no roteador, ping e HTTPS lá fora, DNS do roteador e da
-  Cloudflare, a cada 30 s (menos de 1 MB por dia de tráfego).
-- **Gitea** (rootless) com SQLite. Git só por HTTPS.
-- **restic**: backup criptografado e deduplicado, no SSD separado.
+- **blackbox_exporter** no nó de storage: ping no roteador, ping e HTTPS lá fora, DNS do roteador
+  e da Cloudflare, a cada 30 s (menos de 1 MB por dia de tráfego).
+- **restic**: backup criptografado e deduplicado, no disco de backup (separado do de dados).
 
-## 3. Discos do mini PC
+## 3. Discos do nó de storage
 
-| SSD | Montado em | Guarda |
+| Disco | Montado em | Guarda |
 |---|---|---|
-| 120 GB | `/` | sistema, Docker, dados do Prometheus |
-| 480 GB | `/srv/data` | Gitea (e o drive pessoal no futuro) |
-| 240 GB | `/srv/backup` | repositório restic (backup de tudo) |
+| sistema (microSD, eMMC ou SSD) | `/` | sistema e imagens do Docker |
+| dados | `/srv/data` | dados do Prometheus (`/srv/data/prometheus`) e o drive pessoal no futuro |
+| backup | `/srv/backup` | repositório restic (backup de tudo) |
 
-> **Mudança em relação ao conceito:** no planejamento, o SSD de 240 GB guardaria o Gitea *e* o
-> backup. Isso foi corrigido: backup no mesmo disco dos dados não protege contra a falha desse
-> disco. O script de instalação se recusa a seguir se `/srv/data` e `/srv/backup` estiverem no
-> mesmo dispositivo.
+Os dados do Prometheus ficam no disco de **dados**, e não em `/var/lib`: num Pi, `/var/lib` é o
+cartão SD, e o Prometheus escreve o tempo todo. O script de instalação se recusa a seguir se
+`/srv/data` e `/srv/backup` estiverem no mesmo **disco físico** (inclusive em duas partições do
+mesmo disco): backup no mesmo disco dos dados não protege contra a falha desse disco.
 
 ## 4. Orçamento de memória (Pi Backend, 1 GB)
 
@@ -175,16 +175,38 @@ Estimativas de uso residente, para mostrar que cabe — e onde está o aperto:
 | Caddy | ~30 MB |
 | agente + node_exporter + ttyd + tmux | ~40 MB |
 
-Mitigações: zram (swap comprimido na RAM), tetos de memória nos serviços (`MemoryMax`), Prometheus
-fora do Pi, sem Docker nos Pis. **Risco conhecido:** se o Claude Code crescer muito, o Pi 3B fica no
-limite; o painel mostrará "memória alta" antes de virar problema.
+Mitigações: zram (swap comprimido na RAM), tetos de memória nos serviços (`MemoryMax`; no Claude
+também `MemoryHigh=480M`, que faz o kernel apertar antes de matar a sessão), heap do JavaScript
+limitado (`NODE_OPTIONS`), GPU com 16 MB (`gpu_mem=16`, o backend não tem monitor), serviços de
+desktop desligados, Prometheus fora do backend, sem Docker no backend. **Risco conhecido:** se o
+Claude Code crescer muito, um Pi de 1 GB fica no limite; o painel mostra "memória alta" antes de
+virar problema. Os valores acima ainda precisam ser validados no Pi real.
+
+### 4.1 Nó de storage com 1 GB (o caso mais apertado)
+
+| Processo | Teto configurado | Uso típico esperado |
+|---|---|---|
+| Sistema base + Docker | — | ~200 MB |
+| Prometheus | 320 MB (`CHARLES_MEM_PROMETHEUS`) | 100–200 MB (poucas centenas de séries, 15 dias) |
+| Caddy | 96 MB | ~30 MB |
+| blackbox | 64 MB | ~15 MB |
+| agente + node_exporter | — | ~30 MB |
+| restic (backup) | 300 MB (`MemoryMax`) | só de madrugada, ~100–200 MB |
+
+A **soma dos tetos passa de 1 GB** — de propósito: teto é o máximo que cada um pode usar antes de
+ser contido, não o uso normal. Os tetos impedem que um processo descontrolado derrube os outros;
+o backup roda de madrugada, com prioridade baixa. Os números são estimativas e **pontos de
+partida**: valide com `sudo docker stats` no hardware escolhido. Num nó de 2 GB ou mais, aumente
+os tetos no `cluster.env`.
 
 ## 5. Registro de decisões (ADRs)
 
-**ADR-01 — Prometheus no mini PC, não no Pi Backend.**
-O Prometheus grava dados continuamente; num cartão SD isso encurta a vida útil e disputa RAM com
-o Claude. No mini PC ele usa SSD e memória de sobra. *Custo:* sem o mini PC, não há métricas
-(o painel continua funcionando, mostrando "sem dados").
+**ADR-01 — Prometheus no nó de storage, não no Pi Backend.**
+O Prometheus grava dados continuamente e guarda séries na memória. No backend, isso gastaria o
+cartão SD (que tem vida útil limitada de escrita) e disputaria a RAM do Pi com o Claude Code, o
+processo mais importante dali. No nó de storage ele escreve no disco de dados e tem a RAM só para
+o stack de métricas. *Custo:* sem o nó de storage, não há métricas — o painel continua
+funcionando e mostra "sem dados" (e o Core avisa que a fonte está indisponível).
 
 **ADR-02 — Sem Grafana.**
 O HUD próprio consulta o Prometheus direto. Economiza ~150 MB, mantém um visual único e cada
@@ -196,10 +218,18 @@ Leve, integrado ao MCP (o Claude gerencia suas tarefas) e com a regra de **limit
 no máximo 3 tarefas em "Fazendo" (configurável). Foi pensado para o problema de se espalhar em
 muitos projetos ao mesmo tempo.
 
-**ADR-04 — Pis sem Docker; mini PC com Docker.**
-O Docker custa 60–100 MB de RAM no Pi. Nos Pis, serviços nativos com sandbox do systemd dão o
-mesmo isolamento (nota de exposição 1.4 no Core, numa escala em que 10 é "sem proteção"). No mini
-PC, o Compose simplifica atualizar Gitea/Prometheus.
+**ADR-04 — Backend e Display sem Docker; storage com Docker.**
+O Docker custa 60–100 MB de RAM. No backend (onde roda o Claude) e no Display (onde roda o
+Chromium) essa RAM faz falta; ali, serviços nativos com sandbox do systemd dão o mesmo isolamento
+(nota de exposição 1.4 no Core, numa escala em que 10 é "sem proteção"). No storage — mesmo que
+seja um Pi — o Compose compensa: as imagens oficiais fixam versão, e o stack (Caddy, Prometheus,
+blackbox) não divide a máquina com o Claude. Cada container tem teto de memória.
+
+**ADR-15 — Sem Gitea: o git fica no GitHub.**
+O Gitea custava ~150 MB de RAM e mais um serviço para atualizar e fazer backup, para guardar algo
+que o GitHub do Daniel já guarda (com histórico fora de casa, o que é melhor para um backup).
+Removê-lo é o que viabiliza um nó de storage de 1 GB. *Custo:* o painel não mostra mais a
+atividade recente de repositórios.
 
 **ADR-05 — Uma autoridade certificadora interna por host (Caddy `tls internal`).**
 Renovação automática sem intervenção. A confiança é estabelecida uma vez: o certificado raiz é
@@ -240,8 +270,8 @@ criptografia de ponta a ponta) — por isso elas levam o mínimo: resumo do aler
 falhas de login e, por padrão, sem títulos de tarefas. *Descartados:* e-mail (exigiria conta SMTP
 e cai no spam), ntfy auto-hospedado (mais um serviço no Pi de 1 GB; fica como alternativa).
 
-**ADR-13 — Monitor de internet com blackbox_exporter no mini PC.**
-Ferramenta padrão do Prometheus, ~15 MB de RAM, no nó que já tem Docker e SSD. O diagnóstico
+**ADR-13 — Monitor de internet com blackbox_exporter no nó de storage.**
+Ferramenta padrão do Prometheus, ~15 MB de RAM, no nó que já tem Docker e o Prometheus. O diagnóstico
 (casa × operadora × DNS) fica no Core, testável sem rede. *Descartado:* teste de velocidade
 periódico — consome dados da franquia, depende de servidor de terceiros e mede mal a qualidade
 do dia a dia (latência e perda dizem mais).
@@ -262,7 +292,8 @@ outras units.
 | Regras de alerta | `promtool test rules`: operadora fora, roteador fora, só DNS, lenta + perda, perda sem falso "sem internet", blackbox parado |
 | Front-end | Playwright/Chromium (`make hud-smoke`, 16 passos): login, painel, tarefas/projetos/prazos, histórico, serviços, internet, globo, vitrine, 3 tamanhos de tela, nenhum "null/undefined/NaN" na tela, zero erros de console/CSP |
 | Deploy | ShellCheck, `systemd-analyze verify/security`, `caddy validate`, `make deploy-check` (`promtool`, blackbox `--config.check`, `docker compose config`) |
-| Ponta a ponta | Core em modo produção + Prometheus/Gitea/Caddy/blackbox reais em Docker + agente real + backup real com restic |
+| Ponta a ponta | Core em modo produção + Prometheus/Caddy/blackbox reais em Docker + agente real + backup real com restic |
 
-**Ainda não validado em hardware real** (depende dos Pis e do mini PC): os scripts de bootstrap
-completos, o kiosk na tela física e o desempenho do Claude Code no Pi 3B.
+**Ainda não validado em hardware real** (depende dos Pis e do nó de storage): os scripts de
+bootstrap completos, o kiosk na tela física, o desempenho do Claude Code num Pi de 1 GB e os
+limites de memória (tetos dos containers, `MemoryHigh`, `NODE_OPTIONS`, `gpu_mem`).

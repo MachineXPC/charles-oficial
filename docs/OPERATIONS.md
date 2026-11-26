@@ -66,7 +66,8 @@ journalctl -u charles-core -n 50 --no-pager    # logs do Core (JSON, um evento p
 $ADMIN audit --limit 30                        # logins, bloqueios, tokens
 sudo fail2ban-client status sshd               # IPs bloqueados
 ```
-No storage: `cd /opt/charles/storage && sudo docker compose ps` e `sudo docker compose logs --tail 50 gitea`.
+No storage: `cd /opt/charles/storage && sudo docker compose ps`, `sudo docker compose logs --tail 50 prometheus`
+e `sudo docker stats --no-stream` (uso de memória de cada container contra o teto).
 
 ## Atualizar
 
@@ -80,9 +81,19 @@ ssh daniel@192.168.1.10 'cd ~/charles-v1 && sudo ./scripts/bootstrap.sh backend'
 ```
 Arquivos de configuração que você editou nunca são sobrescritos: a versão nova vira `*.new`.
 
-**Imagens do storage** (Gitea/Prometheus/Caddy/blackbox): mude a versão em
+**Imagens do storage** (Prometheus/Caddy/blackbox): mude a versão em
 `deploy/storage/compose.yaml` depois de ler as notas da versão, rode `make deploy-check` no seu PC
 (valida com os binários oficiais), envie e rode o bootstrap do storage.
+
+**Vindo de uma versão com Gitea?** O Gitea saiu do projeto (o git fica no GitHub). Antes de
+atualizar o backend, **remova a seção `[gitea]` do `/etc/charles/core.toml`** (o bloco inteiro,
+com `url`, `token_secret` etc.): a configuração recusa chaves desconhecidas (`extra="forbid"`) e o
+Core **não sobe** enquanto ela existir — o erro no `journalctl -u charles-core` cita `gitea`. Apague
+também a linha `CHARLES_GIT_DOMAIN` do `deploy/cluster.env` (o bootstrap avisa se ela ainda estiver
+lá) e o segredo antigo: `sudo rm /etc/charles/credentials/gitea-token`. No storage, o próprio
+bootstrap remove o container antigo (`up --remove-orphans`); os dados em `/srv/data/gitea` podem
+ser apagados quando você tiver certeza de que tem tudo no GitHub. Os dados do Prometheus passam para `/srv/data/prometheus`
+(o histórico antigo, em `/var/lib/charles-storage/prometheus`, não é migrado).
 
 **Token do MCP:** se uma versão nova der ferramentas novas ao Claude que precisem de outro escopo,
 recrie o token: `$ADMIN token-revoke claude-mcp`, `sudo rm /home/charles/.config/charles/mcp.token`
@@ -125,15 +136,14 @@ Sempre restaure primeiro para uma pasta separada e confira antes de substituir a
 ```bash
 export RESTIC_REPOSITORY=/srv/backup/restic RESTIC_PASSWORD_FILE=/etc/charles/credentials/restic-password
 sudo -E restic restore latest --target /tmp/restauracao
-ls /tmp/restauracao/srv/backup/staging     # gitea/gitea-dump.tar.gz e charles-core/charles-*.db
+ls /tmp/restauracao/srv/backup/staging     # charles-core/charles-*.db
 ```
 - **Banco do Core** (no backend): `sudo systemctl stop charles-core`, copie o `.db` escolhido para
   `/var/lib/charles/charles.db` (dono `charles-core`, permissão `600`), `sudo systemctl start charles-core`.
-- **Gitea**: o `gitea-dump.tar.gz` contém banco, repositórios e configuração; siga a
-  documentação oficial "Backup and Restore" do Gitea para a versão em uso.
+- **Configurações**: `/etc/charles` e `/opt/charles/storage` também estão no backup.
 
-⚠️ Os três SSDs estão no mesmo mini PC: o backup protege de disco que morre e de erro humano, não
-de roubo, incêndio ou raio. Considere uma cópia externa periódica (veja SECURITY.md, riscos).
+⚠️ Os discos de dados e de backup estão no mesmo nó de storage: o backup protege de disco que morre
+e de erro humano, não de roubo, incêndio ou raio. Considere uma cópia externa periódica (veja SECURITY.md, riscos).
 
 ## Resolver problemas
 
@@ -151,8 +161,12 @@ de roubo, incêndio ou raio. Considere uma cópia externa periódica (veja SECUR
 | Display mostra erro de certificado | certificado do backend não instalado/mudou | rode o bootstrap do display com `--backend-ca` |
 | Esqueci a senha do painel | — | `$ADMIN user-password daniel` (pelo SSH) |
 | Pi lento, memória alta | Claude Code usando muita RAM | `sudo systemctl restart charles-claude` (a conversa continua com `--continue`) |
+| Claude fecha com "JavaScript heap out of memory" | teto do heap (`NODE_OPTIONS`) baixo demais | suba o `--max-old-space-size` em `/opt/charles/bin/charles-session` (ex.: 448) e reinicie `charles-claude` |
+| Painel do Display recarregou sozinho de madrugada | normal: o Chromium é renovado todo dia ~04:20 | nada; para mudar o horário: `sudo systemctl edit charles-kiosk-restart.timer` |
+| Container do storage reiniciando (`docker compose ps` mostra "Restarting") | passou do teto de memória | `sudo docker stats --no-stream`; aumente o `CHARLES_MEM_*` no `cluster.env` e rode o bootstrap do storage |
+| Backup "falhou" e o log fala em memória | `MemoryMax=300M` do backup baixo para o tamanho do repositório | aumente em `/etc/systemd/system/charles-backup.service` e `sudo systemctl daemon-reload` |
 | Disco do SD enchendo | logs / pacotes antigos | `sudo journalctl --vacuum-size=50M`, `sudo apt autoremove --purge` |
-| Internet: "Rede de casa fora" | roteador desligado/travado, cabo do mini PC solto | veja as luzes do roteador e o cabo; se a internet funciona no celular, o IP do roteador no `cluster.env` pode estar errado |
+| Internet: "Rede de casa fora" | roteador desligado/travado, cabo do nó de storage solto | veja as luzes do roteador e o cabo; se a internet funciona no celular, o IP do roteador no `cluster.env` pode estar errado |
 | Internet: "Sem internet" | operadora | reinicie o modem/ONT; anote os horários (linha do tempo) para reclamar |
 | "Reiniciado há pouco. Aguarde um minuto." | intervalo mínimo entre reinícios | espere 1 min |
 | Avisos do Telegram pararam | backend fora, sem internet, ou token revogado | `journalctl -u charles-core \| grep aviso`; `$ADMIN telegram-test` mostra o erro exato |
@@ -167,7 +181,7 @@ de roubo, incêndio ou raio. Considere uma cópia externa periódica (veja SECUR
 | `/opt/charles/` | código instalado (Core, MCP, HUD, agente, scripts) |
 | `/var/lib/charles/` | banco do Core e bases de geolocalização |
 | `/var/backups/charles/` | cópias diárias do banco (o storage puxa daqui) |
-| `/opt/charles/storage/` | (storage) compose, Caddyfile, Prometheus (+ regras), blackbox, segredos do Gitea |
+| `/opt/charles/storage/` | (storage) compose, Caddyfile, Prometheus (+ regras), blackbox, senha do Prometheus |
 | `/etc/polkit-1/rules.d/50-charles.rules` | (backend) o que o Core pode reiniciar |
-| `/srv/data/gitea/` | (storage) dados do Gitea |
+| `/srv/data/prometheus/` | (storage) dados do Prometheus (no disco de dados, não no cartão SD) |
 | `/srv/backup/restic/` | (storage) repositório de backup criptografado |

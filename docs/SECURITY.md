@@ -10,7 +10,6 @@ supõe que a anterior pode falhar.
 | Sessão do Claude Code (terminal) | Executa comandos como o usuário `charles` e usa sua conta da Anthropic |
 | Login da Anthropic no Pi | Dá acesso à sua assinatura |
 | Banco do Core | Hash da senha, segredo do 2FA, PIN, tarefas, auditoria |
-| Repositórios do Gitea | Seu código |
 | Backups | Cópia de tudo acima |
 | Segredos (chaves dos agentes, senha do Prometheus, tokens) | Abrem as outras portas |
 
@@ -33,7 +32,7 @@ roteador. Para acesso de fora no futuro, use uma VPN (ex.: WireGuard/Tailscale),
 - **ufw** em todos os nós: nega toda entrada por padrão. Só passa o necessário, e de quem precisa
   (ex.: métricas `:9100` só a partir do IP do storage; agente `:9101` só a partir do backend).
 - SSH só da LAN e com **limite de taxa** (`ufw limit`).
-- Portas internas presas a `127.0.0.1` (Core, Prometheus, Gitea) ou a socket UNIX (ttyd).
+- Portas internas presas a `127.0.0.1` (Core, Prometheus, blackbox) ou a socket UNIX (ttyd).
 - Caddy recusa qualquer IP fora das faixas privadas (segunda barreira se o roteador falhar).
 - No storage, Caddy/Prometheus usam a rede do host justamente para que o **ufw continue valendo**
   (portas publicadas pelo Docker normalmente ignoram o ufw).
@@ -52,7 +51,10 @@ roteador. Para acesso de fora no futuro, use uma VPN (ex.: WireGuard/Tailscale),
 - `sysctl` endurecido (sem redirects ICMP, `kptr_restrict`, BPF restrito, hardlinks/symlinks protegidos).
   O `ping` sem root (`net.ipv4.ping_group_range`) fica ligado — é o padrão do Debian 13 e é o que
   permite ao monitor de internet rodar como `nobody`, sem capacidade `NET_RAW`.
-- Bluetooth desligado nos Pis.
+- Bluetooth desligado nos Pis; serviços de desktop sem uso num servidor (avahi, ModemManager,
+  triggerhappy, cups) desligados em todos os nós — menos portas abertas e menos código rodando.
+- Tetos de memória (systemd e Docker) em todos os serviços: um processo descontrolado é contido em
+  vez de derrubar o nó. O bootstrap avisa se o kernel estiver sem o cgroup de memória.
 
 ### Serviços (isolamento)
 - **Um usuário por função:** `charles` (Claude), `charles-core` (API), `charles-agent` (leitura de
@@ -67,7 +69,7 @@ roteador. Para acesso de fora no futuro, use uma VPN (ex.: WireGuard/Tailscale),
   | charles-rpi-metrics | 3.8 |
   | charles-claude / charles-ttyd | 4.6 (precisa de JIT e *namespaces* para o próprio sandbox do Claude Code) |
 
-- Containers: sem root (Prometheus e blackbox `65534`, Gitea `1000`), sistema de arquivos
+- Containers: sem root (Prometheus e blackbox `65534`), sistema de arquivos
   **somente leitura**, `cap_drop: ALL`, `no-new-privileges`. A imagem do blackbox roda como root
   por padrão; aqui não.
 - **Reinício de serviços sem root:** uma regra do polkit (`/etc/polkit-1/rules.d/50-charles.rules`)
@@ -92,7 +94,7 @@ roteador. Para acesso de fora no futuro, use uma VPN (ex.: WireGuard/Tailscale),
 - Ações sensíveis (usuário, 2FA, PIN, tokens) **só existem na CLI local** — não há rota HTTP para elas.
 - Validação estrita de entrada; erros nunca ecoam o que foi enviado (nem senhas).
 - Limite de corpo (64 KB), cabeçalhos de segurança, documentação da API desligada em produção.
-- Todo dado externo (agentes, Prometheus, Gitea) é validado antes de usar: um nó comprometido não
+- Todo dado externo (agentes, Prometheus, Telegram) é validado antes de usar: um nó comprometido não
   derruba o Core.
 
 ### Interface (HUD)
@@ -140,6 +142,8 @@ O Claude pode ler algo malicioso e ser induzido a agir. Por isso:
 ### Cadeia de suprimentos
 - Dependências Python com **hash obrigatório** (`--require-hashes`).
 - Imagens Docker com versão fixa; repositórios do Caddy e do Docker com chave GPG.
+- **Dependabot** abre PRs semanais com versões novas (pip, GitHub Actions, imagens do storage).
+  Nada é atualizado sozinho: cada PR passa pelo CI e por você (e, no pip, por `make lock`).
 - O agente usa só a biblioteca padrão: zero dependências.
 
 ## 4. Inventário de segredos
@@ -152,17 +156,16 @@ O Claude pode ler algo malicioso e ser induzido a agir. Por isso:
 | Chave de cada agente | `/etc/charles/credentials/agent-key` (nó) + `agent-key-<nó>` (backend) | agente (via systemd) / Core | apague no nó, rode o bootstrap, `charles-secret` no backend |
 | Senha do Prometheus | storage `credentials/prometheus-password` + backend | Caddy (hash bcrypt) / Core | apague no storage, rode o bootstrap, `charles-secret` no backend |
 | Token do MCP | `/home/charles/.config/charles/mcp.token` (0600) | Claude | `charles-admin token-revoke claude-mcp`, apague o arquivo, rode o bootstrap |
-| Token do Gitea | backend `credentials/gitea-token` | Core | revogue no Gitea, gere outro |
 | Token do bot do Telegram | backend `credentials/telegram-bot-token` | Core | @BotFather → `/revoke`, depois `charles-secret telegram-bot-token` |
-| Senha do restic | storage `credentials/restic-password` | backup | **guarde uma cópia fora do mini PC** |
+| Senha do restic | storage `credentials/restic-password` | backup | **guarde uma cópia fora do nó de storage** |
 | Login da Anthropic | `/home/charles/.claude` | Claude Code | `claude` → `/logout` |
 
 ## 5. Riscos que ficam (honestamente)
 
 1. **Acesso físico ao Pi** = tudo. Quem tira o cartão SD lê os dados (o SD não é criptografado —
-   criptografar o SD do Pi 3B exigiria digitar senha a cada boot). Mantenha os aparelhos em lugar seu.
+   criptografar o SD de um Raspberry Pi exigiria digitar senha a cada boot). Mantenha os aparelhos em lugar seu.
 2. **A resposta dos agentes não é criptografada** (lista de conexões em texto na LAN).
-3. **Backup no mesmo mini PC**: protege de disco que morre e de erro humano, não de roubo, incêndio
+3. **Backup no mesmo nó de storage**: protege de disco que morre e de erro humano, não de roubo, incêndio
    ou raio. Próximo passo recomendado: uma cópia externa (HD que fica fora de casa, ou restic para
    um armazenamento em nuvem) — regra 3-2-1.
 4. **O Claude roda com o poder do usuário `charles`.** É o preço de ele ser útil; a mitigação é o
