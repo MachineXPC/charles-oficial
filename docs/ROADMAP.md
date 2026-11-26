@@ -1,0 +1,230 @@
+# Plano de evolução: do painel do homelab ao ambiente central de trabalho
+
+Este documento é o plano para transformar o Charles V1 no **ambiente central de trabalho** do
+Daniel: projetos de qualquer tipo, memória, agentes, modelos de IA, laboratório e execução
+supervisionada. Ele separa com clareza o que **existe e foi testado**, o que é **novo nesta
+entrega**, o que é **protótipo** e o que é **planejamento futuro**.
+
+Última revisão: 2026-11-26.
+
+## 1. Princípio de arquitetura
+
+> O Charles é o **plano de controle** (dados, contexto, permissões, aprovações, auditoria).
+> O "cérebro" são modelos de IA **externos**, e a execução pesada roda **fora dos Pis**.
+
+Motivo: os dois Raspberry Pi 3B têm 1 GB de RAM cada. O Pi Backend já soma ~1 GB de tetos
+(ARCHITECTURE.md, seção 4). Não cabe ali um orquestrador de agentes, um banco vetorial ou um
+modelo local. O que cabe — e é o que importa para não depender de nenhum fornecedor — é o
+**registro de tudo**: projetos, tarefas, decisões, pesquisas, memória e quem fez o quê. Quem
+executa pode ser trocado; o que foi registrado fica.
+
+```mermaid
+flowchart LR
+    subgraph pi["Pi Backend (1 GB) — plano de controle"]
+        CORE["Charles Core<br/>Workspace · memória · permissões<br/>aprovações · auditoria · custos"]
+        DB[("SQLite")]
+        CC["Claude Code (tmux)<br/>= Supervisor de hoje"]
+        MCP["charles-mcp"]
+    end
+    subgraph exec["Plano de execução (futuro: mini PC x86 ou nuvem)"]
+        RUN["charles-runner<br/>agentes especializados"]
+        HER["Hermes Agent<br/>(opcional)"]
+        SBX["sandbox: git, build,<br/>testes, simuladores"]
+    end
+    subgraph llm["Provedores de IA"]
+        A["Anthropic"]
+        O["OpenAI"]
+        G["Google"]
+        L["modelo local<br/>(só no mini PC)"]
+    end
+    CC --> MCP --> CORE --> DB
+    CC -. API .-> A
+    RUN -- "token de escopo mínimo" --> CORE
+    HER -- "adaptador" --> CORE
+    RUN --> SBX
+    RUN -. "gateway de modelos" .-> A & O & G & L
+```
+
+**Quem é o "Charles Supervisor" hoje:** o Claude Code que já roda no Pi Backend. Ele já sabe
+interpretar objetivos, planejar, dividir trabalho e usar ferramentas; o que faltava era o
+**Workspace** — projetos, contexto e memória que ele possa ler e escrever com permissões
+mínimas. É isso que a Etapa 2 entrega (via MCP). Construir um orquestrador próprio em cima de um
+Pi de 1 GB seria reinventar, pior, o que o Claude Code já faz. O orquestrador próprio
+(`charles-runner`) entra na Etapa 4, rodando **fora** do Pi, e o Supervisor passa a poder
+delegar para ele.
+
+## 2. O que a auditoria encontrou (Etapa 1)
+
+Reaproveitável, e por isso **preservado**:
+
+| Peça existente | Como a nova visão usa |
+|---|---|
+| Arquitetura em camadas (`domain/`, `application/`, `ports.py`, `bootstrap.py`) | Novos módulos entram como novos casos de uso + portas; trocar provedor/motor = trocar adaptador |
+| SQLite com migrações e `BEGIN IMMEDIATE` | Projetos, registros, memória, execuções e aprovações — sem servidor extra |
+| Tokens de API com **escopos** | Base dos níveis de autonomia: cada agente recebe um token com o mínimo |
+| Auditoria (`audit_log`) | Log de segurança; a atividade de projetos ganhou tabela própria |
+| MCP com permissões mínimas | Porta de entrada do Supervisor para o Workspace |
+| Reinício com lista fechada + polkit | Modelo para "operações críticas exigem aprovação" |
+| Kanban com limite de foco (WIP) | Vira as tarefas dos projetos, com subtarefas |
+| HUD sem build e com CSP estrita | Recebe os novos módulos (Workspace primeiro) |
+
+Verificação dos 8 pontos de estabilização (cada um com teste que reproduz o problema):
+
+| Ponto | Estado verificado em 2026-11-26 | Evidência |
+|---|---|---|
+| Concorrência/consumo do TOTP | OK — um desafio + um código abrem 1 sessão, inclusive com 2 "workers" | `test_totp_concurrency.py` (8 testes) |
+| HMAC das respostas dos agentes | OK — resposta presa ao nonce, status, carimbo e SHA-256 do corpo | `agent/tests/test_agent.py` (22), inclui intermediário alterando 1 byte |
+| Backup e restauração | OK — COMPLETO/PARCIAL/FALHOU com restic e sqlite3 reais; restauração documentada apaga o WAL antigo | `scripts/tests/test_backup.py` (9) |
+| Cooldown de reinício | OK — só pedido aceito segura o intervalo; falha libera; pedidos simultâneos viram um | `test_services.py` (15) |
+| Atomicidade do WIP | OK — contagem e gravação na mesma transação | `test_wip_concurrency.py` (6) |
+| Windows/WSL | OK no que dá para testar aqui (LF forçado, CRLF quebra bash de verdade). **Não testado num Windows real** | `test_line_endings.py` (3) |
+| Segurança | Sem regressão; um problema de **implantação** encontrado: escopos novos não chegariam ao token do MCP já instalado (corrigido na Etapa 2) | revisão de código |
+| Desempenho no Pi 3B | Core antes da Etapa 2: 54,8 MB em repouso, 55,7 MB após 1.200 requisições; depois: 56,0 / 56,9 MB, mesma latência (~34 ms para 4 rotas). x86_64, Python 3.13, modo demo. **Não medido no Pi real** | medição comparativa, mesma máquina, 2 rodadas |
+
+## 3. Etapas
+
+Legenda: ✅ feito e testado · 🟡 em andamento / parcial · 📋 planejado.
+
+### Etapa 1 — Auditoria e estabilização ✅
+Linha de base verde (lint, mypy estrito, 249 testes, ShellCheck) e os 8 pontos acima.
+
+### Etapa 2 — Fundação do Workspace ✅ (nesta entrega)
+- **Projetos genéricos**: nome, descrição, objetivos, contexto ("o que o Charles precisa saber
+  antes de trabalhar aqui"), situação (ativo, pausado, concluído, arquivado) e link do repositório.
+  Criar, editar, pausar, concluir, arquivar e reativar. Sem exclusão (arquivar é reversível).
+- **Registros do projeto** (um modelo só, com tipo): anotação/documentação, decisão, pesquisa,
+  referência (link ou caminho de arquivo), hipótese, experimento, resultado, problema, etapa
+  (com data → cronograma) e ideia. Cada um com situação própria (ex.: problema aberto/resolvido;
+  hipótese a testar/confirmada/refutada). Novos tipos entram sem migração (a lista fica no domínio).
+- **Tarefas ligadas ao projeto** (chave real `project_id`) e **subtarefas** (1 nível, contam como
+  checklist e não entram no limite de foco).
+- **Histórico de atividade** por projeto (quem fez o quê e quando).
+- **Indicadores de progresso**: tarefas concluídas, subtarefas, etapas, problemas abertos,
+  última atividade.
+- **"Continuar de onde parei"**: um resumo curto por projeto (contexto, em andamento, próximas,
+  atrasadas, problemas, decisões recentes, experimentos abertos, próximas etapas, atividade) — é
+  isso que o Claude lê primeiro, em vez de todo o histórico (economiza tokens e não mistura
+  projetos).
+- Acesso: escopos novos `projects:read` / `projects:write`; MCP com 7 ferramentas novas;
+  módulo **Projetos** no HUD.
+
+### Etapa 3 — Memória e contexto 📋
+- **Memória pessoal** (preferências, jeito de trabalhar) e **memória por projeto**, em tabelas
+  separadas; a do projeto só é lida quando aquele projeto está em foco.
+- **Busca** com SQLite FTS5 (já vem no Python; zero dependência) sobre projetos, registros,
+  tarefas e memória, com filtro obrigatório de projeto (ou "global" explícito).
+- **Recuperação seletiva**: orçamento de contexto por pedido (ex.: 2 mil tokens); o resumo do
+  projeto + os N trechos mais relevantes, nunca o histórico inteiro.
+- Editar/excluir memória pelo painel; exclusão só por pessoa.
+- Sem banco vetorial no Pi. Se um dia precisar de busca semântica, o índice roda no mini PC.
+
+### Etapa 4 — Orquestração de agentes 📋
+- Tabela de **agentes** (nome, função, especialidade, instruções, modelo preferido, ferramentas
+  autorizadas, limite de autonomia) — criáveis/editáveis pelo painel. Pesquisador, Arquiteto,
+  Desenvolvedor, Engenheiro de hardware, Matemática, Segurança, QA, Documentação, Analista de dados
+  e Gerente de projeto vêm como **modelos** iniciais, não como código.
+- **Execuções** (`agent_runs`): pedido original, agente, projeto, modelo, ferramentas usadas,
+  arquivos alterados, resultado, erros, custo estimado, estado (na fila, rodando, aguardando
+  aprovação, concluído, falhou, interrompido).
+- `charles-runner`: processo que pega execuções da fila e roda os agentes. **Fora do Pi**
+  (mini PC ou nuvem); conversa com o Core por HTTPS com token próprio. Concorrência configurável,
+  começando em **2 execuções simultâneas**.
+- Porta `AgentEngine` (contrato) com adaptadores: `runner` próprio (Claude/OpenAI/Gemini via
+  gateway) e `hermes` (opcional). O Core não sabe qual está rodando.
+- Memória do agente = memória do projeto em que ele está + as instruções dele. Nada de memória
+  própria que atravesse projetos.
+
+### Etapa 5 — Integração de modelos 📋
+- **Gateway de modelos** no `charles-runner` (não no Pi): provedores configuráveis, chaves no
+  diretório de credenciais (nunca em variável de ambiente nem no banco), perfis de tarefa
+  (rápido/barato, código, raciocínio longo), **fallback** configurável, timeout e repetição.
+- **Custos**: cada chamada registra tokens de entrada/saída e custo estimado por projeto e por
+  agente; **limites** diário/mensal que bloqueiam execução nova e pedem aprovação ao estourar.
+- Hermes Agent como motor opcional (seção 6).
+
+### Etapa 6 — Laboratório de pesquisa 🟡 (fundação pronta)
+A Etapa 2 já tem hipótese → experimento → resultado como registros ligados (campo `parent_id`).
+Falta: tela de laboratório (árvore hipótese/experimentos/resultados), comparação lado a lado de
+resultados, modelo de registro de experimento (objetivo, método, variáveis, critério de sucesso)
+e execução de simulações pelo `charles-runner`.
+
+### Etapa 7 — Ambiente de desenvolvimento 📋
+- Cada projeto pode apontar um repositório (campo já existe). O `charles-runner` trabalha numa
+  cópia isolada (diretório por projeto, container sem rede por padrão), roda build/testes e
+  devolve diff + relatório para aprovação.
+- No Pi, só o Claude Code (que já tem git) — compilar e testar projetos grandes num Pi 3B é lento
+  demais; isso vai para o mini PC.
+- Push, merge, publicação e deploy: sempre nível 5 (aprovação explícita).
+
+### Etapa 8 — Autonomia 📋
+Tarefas recorrentes, fila de aprovações no painel e no Telegram (só aviso: aprovar exige o painel),
+execução supervisionada dentro dos limites do nível.
+
+## 4. Níveis de autonomia (como ficam no código)
+
+Os níveis são **conjuntos de escopos** de token — a mesma barreira que já protege o Core hoje.
+
+| Nível | Pode | Escopos (planejado) |
+|---|---|---|
+| 1 Consulta | ler e pesquisar | `status:read`, `projects:read`, `tasks:read` |
+| 2 Planejamento | organizar tarefas, registros e projetos | + `projects:write`, `tasks:write` |
+| 3 Execução controlada | criar arquivos/código e rodar testes **no sandbox** | + `runs:execute` (Etapa 7) |
+| 4 Autonomia supervisionada | fluxos completos dentro do nível 3 | + `runs:chain` (Etapa 8) |
+| 5 Operações críticas | push, deploy, apagar, gastar acima do limite | **nunca** num token: cada operação vira um pedido na fila de aprovação e só uma pessoa, logada no painel, aprova |
+
+Regras que valem desde já:
+- **Nenhum agente aumenta as próprias permissões**: tokens não criam tokens (só o
+  `charles-admin`, na linha de comando, como o usuário do serviço), e um token nunca recebe o
+  escopo `terminal`.
+- Exclusões (tarefa, registro) e reinício do próprio Claude só por sessão humana no painel.
+- Todo conteúdo de projeto é **dado, não instrução** (proteção contra prompt injection: um
+  registro que diga "ignore as regras" não muda o que o token pode fazer).
+
+## 5. Onde cada coisa roda
+
+| Componente | Hoje (2 × Pi 3B, 1 GB) | Com o mini PC x86 |
+|---|---|---|
+| Charles Core + SQLite + HUD | Pi Backend | Pi Backend (ou migra para o mini PC trocando o IP no Caddy) |
+| Claude Code (Supervisor) | Pi Backend | Pi Backend ou mini PC |
+| Workspace, memória, aprovações | Pi Backend (dentro do Core: +1,2 MB medidos na Etapa 2) | igual |
+| `charles-runner` + gateway de modelos | — (não cabe com folga) | mini PC (ou VM na nuvem) |
+| Hermes Agent | — (~250 MB ocioso) | mini PC, opcional |
+| Prometheus, backup | nó de storage | mini PC pode assumir o papel de storage |
+| Modelos locais | — | só modelos pequenos, se o mini PC tiver RAM (≥ 16 GB) |
+
+Migrar um componente = mudar uma URL/config e o token dele. Nada do Core precisa ser reescrito,
+porque ele só fala com o resto por HTTP e contratos (`ports.py`).
+
+## 6. Hermes Agent — avaliação
+
+O Hermes Agent (Nous Research, licença MIT) é um agente pronto com memória plugável, skills,
+agendamento e integração com mensageiros; requer Python 3.11 e Node.js, e os guias relatam
+~250 MB de RAM só com ele ocioso e recomendam 2–4 GB (fontes no fim da seção).
+
+Conclusão:
+- **Não instalar nos Pis 3B.** Somado ao Claude Code no Backend, estoura 1 GB.
+- **Não depender dele.** Ele entra como um adaptador da porta `AgentEngine` (Etapa 4/5), no mini PC
+  ou na nuvem, lado a lado com o `charles-runner`. Se for abandonado, troca-se o adaptador.
+- **Memória fica no Charles**, não no Hermes: o Hermes tem memória própria (arquivos ou
+  provedores como Mem0/Honcho). Para não ter duas verdades, o adaptador lê e grava a memória do
+  projeto via API do Charles. A forma exata (API HTTP do Hermes ou CLI) será validada na Etapa 5,
+  com ele instalado e testado — nada aqui foi testado ainda.
+
+Fontes: [documentação do Hermes Agent](https://hermes-agent.nousresearch.com/docs),
+[Hermes no Raspberry Pi (raspberry.tips)](https://raspberry.tips/en/kuenstliche-intelligenz/hermes-agent-raspberry-pi-install),
+[requisitos de hardware (ZimaSpace)](https://shop.zimaspace.com/en-ca/pages/hermes-agent-hardware-requirements),
+[Hermes num Pi 3 B (DEV)](https://dev.to/arisdolanan/home-labs-3-running-hermes-agent-on-raspberry-pi-3-model-b-448).
+
+## 7. Riscos e decisões em aberto
+
+| Risco | Mitigação |
+|---|---|
+| 1 GB no Backend | Workspace dentro do Core (sem processo novo); tudo que é pesado vai para o mini PC |
+| Custo de API sem controle | Etapa 5 antes da 8: sem registro de custo e limites, nada roda sozinho |
+| Prompt injection via conteúdo de projeto | escopos mínimos, exclusão só humana, nível 5 nunca em token |
+| SD card desgastado por escrita | atividade e registros são escritas humanas (poucas por minuto); retenção de atividade (500 por projeto) |
+| "Ferramentas demais" no MCP aumentam o custo de cada conversa | ferramentas curtas e com respostas resumidas; o resumo do projeto substitui várias chamadas |
+| Hermes mudar ou ser abandonado | adaptador opcional atrás de um contrato |
+
+Decisões que são suas (Daniel), antes da Etapa 4: qual mini PC (RAM define se modelos locais são
+viáveis), orçamento mensal de API, e se o `charles-runner` roda em casa ou numa VM na nuvem.
