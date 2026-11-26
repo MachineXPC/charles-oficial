@@ -1,11 +1,9 @@
 #!/usr/bin/env bash
-# Mini PC: Prometheus (métricas), Gitea (git), Caddy (HTTPS) em Docker + backup com restic.
+# Nó de storage: Prometheus (métricas), blackbox (internet) e Caddy (HTTPS) em Docker + backup com restic.
+# Funciona em Raspberry Pi 3B (1 GB), Wyse 3040 (2 GB) ou mini PC x86: limites e retenção vêm do cluster.env.
 # shellcheck disable=SC2154  # variáveis CHARLES_* vêm de load_cluster_env
 
 STORAGE_DIR=$OPT/storage
-PROM_DATA=/var/lib/charles-storage/prometheus
-GITEA_DATA=/srv/data/gitea
-IMG_GITEA=gitea/gitea:1.24-rootless
 
 # Hash das configs montadas como arquivo nos containers (para saber se precisam reiniciar).
 storage_config_hash() {
@@ -31,22 +29,31 @@ storage_setup() {
   put "$REPO_ROOT/deploy/storage/rules/charles.rules.yml" "$STORAGE_DIR/prometheus/rules/charles.rules.yml"
   render "$REPO_ROOT/deploy/storage/prometheus.yml.tmpl" "$STORAGE_DIR/prometheus/prometheus.yml" 0644
   cat > "$STORAGE_DIR/.env" <<EOF
-CHARLES_GIT_DOMAIN=$CHARLES_GIT_DOMAIN
 CHARLES_STORAGE_DOMAIN=$CHARLES_STORAGE_DOMAIN
 CHARLES_STORAGE_IP=$CHARLES_STORAGE_IP
 CHARLES_BACKEND_IP=$CHARLES_BACKEND_IP
-CHARLES_PROMETHEUS_DATA=$PROM_DATA
-CHARLES_GITEA_DATA=$GITEA_DATA
+CHARLES_PROM_DATA=$CHARLES_PROM_DATA
+CHARLES_PROM_RETENTION_TIME=$CHARLES_PROM_RETENTION_TIME
+CHARLES_PROM_RETENTION_SIZE=$CHARLES_PROM_RETENTION_SIZE
+CHARLES_MEM_PROMETHEUS=$CHARLES_MEM_PROMETHEUS
+CHARLES_MEM_CADDY=$CHARLES_MEM_CADDY
+CHARLES_MEM_BLACKBOX=$CHARLES_MEM_BLACKBOX
+CHARLES_GOMEMLIMIT_PROMETHEUS=$(gomemlimit "$CHARLES_MEM_PROMETHEUS")
+CHARLES_GOMEMLIMIT_CADDY=$(gomemlimit "$CHARLES_MEM_CADDY")
+CHARLES_GOMEMLIMIT_BLACKBOX=$(gomemlimit "$CHARLES_MEM_BLACKBOX")
 EOF
-  install -d -m 0750 -o 65534 -g 65534 "$PROM_DATA"
-  install -d -m 0750 -o 1000 -g 1000 "$GITEA_DATA" "$GITEA_DATA/data" "$GITEA_DATA/config"
+  # Os dados do Prometheus ficam no disco de dados (checado em check_disks), nunca no SD/sistema.
+  if [[ $CHARLES_PROM_DATA != /srv/data/* ]]; then
+    warn "CHARLES_PROM_DATA=$CHARLES_PROM_DATA está fora de /srv/data: num Pi isso pode ser o cartão SD"
+  fi
+  install -d -m 0750 -o 65534 -g 65534 "$CHARLES_PROM_DATA"
   ok "configuração gerada"
 
   storage_secrets
 
   after=$(storage_config_hash)
 
-  step "Subindo Caddy, Prometheus, blackbox e Gitea"
+  step "Subindo Caddy, Prometheus e blackbox"
   docker compose --project-directory "$STORAGE_DIR" pull -q
   docker compose --project-directory "$STORAGE_DIR" up -d --remove-orphans
   # O Docker monta ARQUIVOS pelo inode: um arquivo reescrito (install/render) não aparece no
@@ -111,17 +118,6 @@ EOF
 storage_secrets() {
   step "Segredos do storage"
   install -d -m 0750 "$CREDS"
-  local s
-  if [[ ! -s $STORAGE_DIR/secrets/gitea_secret_key ]]; then
-    docker run --rm --entrypoint gitea "$IMG_GITEA" generate secret SECRET_KEY > "$STORAGE_DIR/secrets/gitea_secret_key"
-    docker run --rm --entrypoint gitea "$IMG_GITEA" generate secret INTERNAL_TOKEN > "$STORAGE_DIR/secrets/gitea_internal_token"
-    ok "chaves internas do Gitea geradas"
-  fi
-  for s in gitea_secret_key gitea_internal_token; do
-    chown 1000:1000 "$STORAGE_DIR/secrets/$s"
-    chmod 0400 "$STORAGE_DIR/secrets/$s"
-  done
-
   ensure_secret "$CREDS/prometheus-password" root:root 0600
   if [[ ! -s $STORAGE_DIR/secrets/prometheus-auth.caddy ]] ||
     [[ $CREDS/prometheus-password -nt $STORAGE_DIR/secrets/prometheus-auth.caddy ]]; then
@@ -167,7 +163,6 @@ setup_backup() {
   cat > "$ETC/backup.env" <<EOF
 BACKEND_HOST=$CHARLES_BACKEND_IP
 COMPOSE_DIR=$STORAGE_DIR
-GITEA_DATA=$GITEA_DATA
 EOF
   put "$REPO_ROOT/deploy/storage/charles-backup.sh" "$OPT/bin/charles-backup" 0755
   put "$REPO_ROOT/deploy/storage/charles-backup.service" /etc/systemd/system/charles-backup.service
@@ -185,23 +180,17 @@ storage_summary() {
   1. GUARDE FORA DESTE COMPUTADOR a senha do backup (sem ela o backup é ilegível):
        sudo cat $CREDS/restic-password
 
-  2. Crie seu usuário no Gitea e o token de leitura para o painel:
-       cd $STORAGE_DIR
-       sudo docker compose exec gitea gitea admin user create --admin --username ${CHARLES_ADMIN_USER} \\
-            --email ${CHARLES_ADMIN_USER}@${CHARLES_DOMAIN} --random-password --must-change-password
-       sudo docker compose exec gitea gitea admin user generate-access-token --username ${CHARLES_ADMIN_USER} \\
-            --token-name charles-core --scopes read:repository,read:user --raw
-     (no backend: sudo charles-secret gitea-token e descomente [gitea] no core.toml)
-
-  3. Ao instalar o backend, use a chave do backup (copie pelo seu PC):
+  2. Ao instalar o backend, use a chave do backup (copie pelo seu PC):
        scp -3 ${CHARLES_ADMIN_USER}@${CHARLES_STORAGE_IP}:$STORAGE_DIR/pki/backup-pubkey.pub ${CHARLES_ADMIN_USER}@${CHARLES_BACKEND_IP}:~/
        (no backend) sudo ./scripts/bootstrap.sh backend --backup-pubkey ~/backup-pubkey.pub
 
-  4. Segredos que o backend vai pedir:
+  3. Segredos que o backend vai pedir:
        sudo cat $CREDS/prometheus-password
        sudo cat $CREDS/agent-key
 
   Certificado do storage (SHA-256): $fp
-  Gitea: https://${CHARLES_GIT_DOMAIN}
+  Prometheus: retenção ${CHARLES_PROM_RETENTION_TIME} / ${CHARLES_PROM_RETENTION_SIZE}, dados em ${CHARLES_PROM_DATA}
+  Tetos de memória: Prometheus ${CHARLES_MEM_PROMETHEUS}, Caddy ${CHARLES_MEM_CADDY}, blackbox ${CHARLES_MEM_BLACKBOX}
+     (pontos de partida para 1 GB de RAM; confira com: sudo docker stats --no-stream)
 EOF
 }

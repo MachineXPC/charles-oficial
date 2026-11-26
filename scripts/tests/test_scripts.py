@@ -38,6 +38,11 @@ def test_cluster_env_example_is_valid() -> None:
         ("CHARLES_BACKEND_IP=10.0.0.1", "não está dentro"),
         ("CHARLES_ROUTER_IP=8.8.8.8", "não está dentro"),  # roteador tem de estar na LAN
         ("CHARLES_ROUTER_IP=192.168.1.10", "IPs repetidos"),  # não pode ser o IP de um nó
+        ("CHARLES_GIT_DOMAIN=git.charles.home.arpa", "o Gitea saiu do projeto"),  # cluster.env antigo
+        ("CHARLES_MEM_PROMETHEUS=1g", "CHARLES_MEM_PROMETHEUS inválido"),
+        ("CHARLES_PROM_RETENTION_TIME=15 dias", "CHARLES_PROM_RETENTION_TIME inválido"),
+        ("CHARLES_PROM_RETENTION_SIZE=2G", "CHARLES_PROM_RETENTION_SIZE inválido"),
+        ("CHARLES_PROM_DATA=../../etc", "CHARLES_PROM_DATA inválido"),
         ("CHARLES_ADMIN_USER=root; rm -rf /", "CHARLES_ADMIN_USER inválido"),
         ("LD_PRELOAD=/tmp/x.so", "chave desconhecida"),
         ("isto não é uma linha válida", "linha inválida"),
@@ -57,6 +62,19 @@ def _render(template: Path, out: Path, extra: dict[str, str] | None = None) -> N
     result = bash(f"load_cluster_env {EXAMPLE}; {env_exports} render {template} {out} 0644 $(id -un):$(id -gn)")
     assert result.returncode == 0, result.stderr
     assert "{{" not in out.read_text()
+
+
+def test_storage_keys_are_optional_with_safe_defaults(tmp_path: Path) -> None:
+    # Um cluster.env sem as chaves do storage (como os antigos) continua válido e usa os padrões de 1 GB.
+    lines = [ln for ln in EXAMPLE.read_text().splitlines() if not ln.startswith(("CHARLES_PROM_", "CHARLES_MEM_"))]
+    cluster = tmp_path / "cluster.env"
+    cluster.write_text("\n".join(lines) + "\n")
+    out = bash(
+        f"load_cluster_env {cluster}; echo $CHARLES_PROM_DATA $CHARLES_PROM_RETENTION_TIME "
+        "$CHARLES_PROM_RETENTION_SIZE $CHARLES_MEM_PROMETHEUS $(gomemlimit $CHARLES_MEM_PROMETHEUS)"
+    )
+    assert out.returncode == 0, out.stderr
+    assert out.stdout.split() == ["/srv/data/prometheus", "15d", "2GB", "320m", "256MiB"]
 
 
 def test_core_toml_template_renders_to_valid_settings(tmp_path: Path) -> None:

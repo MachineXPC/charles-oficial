@@ -35,12 +35,6 @@ username = "charles-core"
 password_secret = "prometheus-password"
 ca_file = "/etc/charles/pki/storage-root.crt"
 
-# Descomente depois de criar o token do Gitea (docs/DEPLOY.md, passo "Gitea").
-# [gitea]
-# url = "https://{{CHARLES_GIT_DOMAIN}}"
-# token_secret = "gitea-token"
-# ca_file = "/etc/charles/pki/storage-root.crt"
-
 [geoip]
 city_db = "/var/lib/charles/geoip/dbip-city-lite.mmdb"
 asn_db = "/var/lib/charles/geoip/dbip-asn-lite.mmdb"
@@ -75,7 +69,7 @@ node = "storage"
 mountpoint = "/"
 
 [[volumes]]
-name = "Dados (Gitea + Drive)"
+name = "Dados"
 node = "storage"
 mountpoint = "/srv/data"
 

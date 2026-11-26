@@ -1,4 +1,4 @@
-# Charles V1 — Caddy no mini PC: HTTPS para o Gitea e para o Prometheus (só o backend acessa).
+# Charles V1 — Caddy no nó de storage: HTTPS para o Prometheus (só o backend acessa).
 {
 	# Sem API de administração: para aplicar mudanças, "docker compose restart caddy".
 	admin off
@@ -18,16 +18,6 @@
 		Strict-Transport-Security "max-age=31536000"
 		-Server
 	}
-}
-
-{$CHARLES_GIT_DOMAIN} {
-	tls internal
-	import lan_only
-	import headers
-	request_body {
-		max_size 512MB
-	}
-	reverse_proxy 127.0.0.1:3000
 }
 
 {$CHARLES_STORAGE_DOMAIN}, {$CHARLES_STORAGE_IP} {
