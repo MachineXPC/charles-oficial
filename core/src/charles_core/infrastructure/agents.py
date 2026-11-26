@@ -1,6 +1,11 @@
 """Cliente dos agentes dos nós. Cada requisição é assinada com HMAC-SHA256 + carimbo de
 tempo + nonce: a chave nunca trafega na rede e uma requisição capturada não pode ser
-reenviada (replay)."""
+reenviada (replay).
+
+A resposta também é conferida: o agente a assina com a mesma chave, presa ao nonce desta
+requisição, ao método, ao caminho, ao status, a um carimbo de tempo e ao SHA-256 do corpo.
+Resposta sem assinatura, com assinatura errada, antiga ou de outra requisição é recusada.
+Protocolo completo em docs/SECURITY.md ("Protocolo Core ↔ agente")."""
 
 from __future__ import annotations
 
@@ -21,6 +26,8 @@ from ..domain.monitoring import AssistantStatus
 from ..domain.network import AgentSnapshot, Ban, Connection, Direction, normalize_ip
 
 MAX_RESPONSE_BYTES = 2 * 1024 * 1024
+MAX_RESPONSE_SKEW_SECONDS = 30
+RESPONSE_SIGNATURE_VERSION = "charles-resp-v1"
 MAX_CONNECTIONS = 2000
 MAX_BANS = 500
 SNAPSHOT_PATH = "/v1/snapshot"
@@ -29,6 +36,40 @@ SNAPSHOT_PATH = "/v1/snapshot"
 def sign(key: bytes, method: str, path: str, timestamp: int, nonce: str) -> str:
     message = f"{method.upper()}\n{path}\n{timestamp}\n{nonce}".encode()
     return hmac.new(key, message, hashlib.sha256).hexdigest()
+
+
+def sign_response(key: bytes, method: str, path: str, nonce: str, status: int, timestamp: int, body: bytes) -> str:
+    """Assinatura da resposta do agente: igual à de agent/charles_agent.py."""
+    digest = hashlib.sha256(body).hexdigest()
+    message = f"{RESPONSE_SIGNATURE_VERSION}\n{method.upper()}\n{path}\n{nonce}\n{status}\n{timestamp}\n{digest}"
+    return hmac.new(key, message.encode(), hashlib.sha256).hexdigest()
+
+
+def verify_response(
+    key: bytes,
+    method: str,
+    path: str,
+    nonce: str,
+    status: int,
+    headers: Any,
+    body: bytes,
+    now: float,
+) -> str | None:
+    """None se a resposta é autêntica; senão, o motivo (sem dados sensíveis)."""
+    raw_ts = headers.get("X-Charles-Response-Timestamp", "")
+    signature = headers.get("X-Charles-Response-Signature", "")
+    if not raw_ts or not signature:
+        return "resposta sem assinatura (agente desatualizado? atualize o agente do nó)"
+    try:
+        timestamp = int(raw_ts)
+    except ValueError:
+        return "carimbo de tempo da resposta inválido"
+    if abs(now - timestamp) > MAX_RESPONSE_SKEW_SECONDS:
+        return "resposta antiga ou relógio fora de sincronia"
+    expected = sign_response(key, method, path, nonce, status, timestamp, body)
+    if not hmac.compare_digest(expected, signature):
+        return "assinatura da resposta inválida (resposta adulterada ou chave diferente)"
+    return None
 
 
 def signed_headers(key: bytes, method: str, path: str, now: Callable[[], float] = time.time) -> dict[str, str]:
@@ -102,22 +143,36 @@ def parse_snapshot(node: str, body: Any) -> AgentSnapshot:
 
 
 class HttpAgentGateway:
-    def __init__(self, client: httpx.AsyncClient, endpoints: Sequence[AgentEndpoint]) -> None:
+    def __init__(
+        self,
+        client: httpx.AsyncClient,
+        endpoints: Sequence[AgentEndpoint],
+        clock: Callable[[], float] = time.time,
+        unavailable: dict[str, str] | None = None,
+    ) -> None:
         self._client = client
         self._endpoints = {e.node: e for e in endpoints}
+        self._now = clock
+        # Nós configurados cuja chave ainda não foi instalada: aparecem como inacessíveis, com o motivo.
+        self._unavailable = dict(unavailable or {})
 
     def nodes(self) -> Sequence[str]:
-        return list(self._endpoints)
+        return [*self._endpoints, *(n for n in self._unavailable if n not in self._endpoints)]
 
     async def snapshot(self, node: str) -> AgentSnapshot:
+        if node in self._unavailable:
+            raise UpstreamUnavailableError(f"agente:{node}", self._unavailable[node])
         endpoint = self._endpoints[node]
         source = f"agente:{node}"
         url = endpoint.base_url.rstrip("/") + SNAPSHOT_PATH
-        headers = signed_headers(endpoint.key, "GET", SNAPSHOT_PATH)
+        headers = signed_headers(endpoint.key, "GET", SNAPSHOT_PATH, now=self._now)
+        nonce = headers["X-Charles-Nonce"]
         try:
             async with self._client.stream("GET", url, headers=headers) as resp:
                 if resp.status_code != 200:
                     raise UpstreamUnavailableError(source, f"HTTP {resp.status_code}")
+                status = resp.status_code
+                resp_headers = resp.headers
                 chunks: list[bytes] = []
                 size = 0
                 async for chunk in resp.aiter_bytes():
@@ -127,8 +182,12 @@ class HttpAgentGateway:
                     chunks.append(chunk)
         except httpx.HTTPError as exc:
             raise UpstreamUnavailableError(source, f"sem conexão ({type(exc).__name__})") from exc
+        raw = b"".join(chunks)
+        problem = verify_response(endpoint.key, "GET", SNAPSHOT_PATH, nonce, status, resp_headers, raw, self._now())
+        if problem is not None:
+            raise UpstreamUnavailableError(source, problem)
         try:
-            body = json.loads(b"".join(chunks))
+            body = json.loads(raw)
         except ValueError as exc:
             raise UpstreamUnavailableError(source, "JSON inválido") from exc
         return parse_snapshot(node, body)
