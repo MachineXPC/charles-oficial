@@ -36,6 +36,8 @@ class ManagedService:
     allow_token: bool  # pode ser pedido pelo Claude (token de API) ou só por uma pessoa no painel?
 
 
+CORE_UNIT = "charles-core.service"  # o próprio Core: reinicia só DEPOIS de responder
+
 CATALOG: tuple[ManagedService, ...] = (
     ManagedService(
         "claude",

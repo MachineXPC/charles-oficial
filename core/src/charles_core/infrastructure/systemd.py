@@ -13,7 +13,6 @@ from ..domain.services import CATALOG, ManagedService, ServiceState, ServiceStat
 
 log = logging.getLogger(__name__)
 SYSTEMCTL = "/usr/bin/systemctl"
-SELF_UNIT = "charles-core.service"
 SYSTEMCTL_TIMEOUT = 10.0
 
 
@@ -42,10 +41,8 @@ def parse_show(output: str, catalog: Sequence[ManagedService] = CATALOG) -> dict
 
 
 class SystemdServiceManager:
-    def __init__(self, catalog: Sequence[ManagedService] = CATALOG, restart_delay: float = 0.8) -> None:
+    def __init__(self, catalog: Sequence[ManagedService] = CATALOG) -> None:
         self._units = {s.unit for s in catalog}
-        self._delay = restart_delay
-        self._pending: set[asyncio.Task[None]] = set()
 
     async def _run(self, *args: str) -> tuple[int, str]:
         process = await asyncio.create_subprocess_exec(
@@ -60,6 +57,9 @@ class SystemdServiceManager:
                 out, _ = await process.communicate()
         except TimeoutError as exc:
             process.kill()
+            # Espera o processo morto ser recolhido: sem isto fica um zumbi (e um recurso aberto)
+            # a cada systemctl travado.
+            await process.wait()
             raise UpstreamUnavailableError("systemd", "systemctl não respondeu") from exc
         return process.returncode or 0, out.decode(errors="replace")
 
@@ -73,24 +73,14 @@ class SystemdServiceManager:
         return parse_show(out)
 
     async def restart(self, unit: str) -> None:
+        """Pede o reinício e devolve só quando o systemd ACEITOU o pedido (job na fila).
+        Recusa do polkit → PermissionDeniedError; systemctl travado → UpstreamUnavailableError.
+        (O atraso do reinício do próprio Core é decidido em application/services.py.)"""
         if unit not in self._units:  # segunda barreira, além do catálogo e do polkit
             raise PermissionDeniedError("Serviço fora da lista do Charles.")
-        if unit == SELF_UNIT:
-            # O Core reiniciando a si mesmo: agenda para depois de a resposta HTTP sair.
-            task = asyncio.create_task(self._restart_later(unit))
-            self._pending.add(task)
-            task.add_done_callback(self._pending.discard)
-            return
-        # Demais serviços: na hora, para uma recusa do polkit aparecer como erro para quem pediu.
         code, out = await self._run("--no-block", "restart", unit)
         if code != 0:
             raise PermissionDeniedError(_refusal(out))
-
-    async def _restart_later(self, unit: str) -> None:
-        await asyncio.sleep(self._delay)
-        code, out = await self._run("--no-block", "restart", unit)
-        if code != 0:
-            log.error("reinício de %s recusado: %s", unit, _refusal(out))
 
 
 def _refusal(output: str) -> str:

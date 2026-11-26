@@ -31,6 +31,12 @@ class SessionLockedError(DomainError):
     code = "session_locked"
 
 
+class ServiceUnavailableError(DomainError):
+    """Uma dependência do sistema (ex.: systemd) não respondeu: tente de novo em instantes."""
+
+    code = "service_unavailable"
+
+
 class RateLimitedError(DomainError):
     code = "rate_limited"
 

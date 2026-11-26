@@ -189,8 +189,9 @@ async def restart_service(
     request: Request,
     container: ContainerDep,
 ) -> dict[str, Any]:
-    service = await container.services.restart(key, principal, client_ip(request))
-    return {"status": "requested", "service": service.key, "message": f"Reiniciando: {service.label}."}
+    result = await container.services.restart(key, principal, client_ip(request))
+    # "accepted": o systemd aceitou; "scheduled": o próprio Core, que reinicia logo após responder.
+    return {"status": result.outcome.value, "service": result.service.key, "message": result.message}
 
 
 # ---------------------------------------------------------------- tarefas
