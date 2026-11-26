@@ -13,7 +13,7 @@ from ..domain.monitoring import Alert, NodeHistory, NodeInfo, NodeMetrics
 from ..domain.network import AgentSnapshot, GeoLocation
 from ..domain.notify import TrackedAlert
 from ..domain.services import ServiceStatus
-from ..domain.storage import BackupStatus, RepoActivity, Volume
+from ..domain.storage import BackupStatus, Volume
 from ..domain.tasks import Column, Task, TaskDraft
 
 
@@ -53,10 +53,6 @@ class AgentGateway(Protocol):
 
 class GeoLocator(Protocol):
     def locate(self, ip: str) -> GeoLocation | None: ...
-
-
-class GitService(Protocol):
-    async def recent_activity(self, limit: int) -> list[RepoActivity]: ...
 
 
 class PasswordHasher(Protocol):

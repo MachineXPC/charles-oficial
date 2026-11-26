@@ -138,16 +138,6 @@ def storage(s: StorageSummary) -> dict[str, Any]:
             }
             for v in s.volumes
         ],
-        "repositories": [
-            {
-                "full_name": r.full_name,
-                "private": r.private,
-                "updated_at": iso(r.updated_at),
-                "last_commit_message": r.last_commit_message,
-                "last_commit_at": iso(r.last_commit_at),
-            }
-            for r in s.repositories
-        ],
         "backup": {
             "state": s.backup.state(s.generated_at).value,
             "last_success_at": iso(s.backup.last_success_at),

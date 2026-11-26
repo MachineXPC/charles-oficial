@@ -20,15 +20,6 @@ class Volume:
         return max(0.0, min(100.0, 100.0 * (1 - self.available_bytes / self.size_bytes)))
 
 
-@dataclass(frozen=True, slots=True)
-class RepoActivity:
-    full_name: str
-    private: bool
-    updated_at: datetime | None
-    last_commit_message: str = ""
-    last_commit_at: datetime | None = None
-
-
 class BackupState(StrEnum):
     OK = "ok"
     STALE = "stale"
@@ -55,7 +46,6 @@ class BackupStatus:
 class StorageSummary:
     generated_at: datetime
     volumes: tuple[Volume, ...]
-    repositories: tuple[RepoActivity, ...]
     backup: BackupStatus
     drive_configured: bool
     failed_sources: tuple[str, ...] = field(default_factory=tuple)

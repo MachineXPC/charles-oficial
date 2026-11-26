@@ -21,7 +21,6 @@ from .application.ports import (
     AgentGateway,
     ConnectivitySource,
     GeoLocator,
-    GitService,
     MetricsSource,
     ServiceManager,
     VolumeSpec,
@@ -41,12 +40,10 @@ from .infrastructure.demo import (
     DemoAgentGateway,
     DemoConnectivitySource,
     DemoGeoLocator,
-    DemoGitService,
     DemoMetricsSource,
     DemoServiceManager,
 )
 from .infrastructure.geoip import build_geolocator
-from .infrastructure.gitea import GiteaClient
 from .infrastructure.prometheus import PrometheusClient, PrometheusConnectivitySource, PrometheusMetricsSource
 from .infrastructure.repositories import (
     SqliteAuditLog,
@@ -130,11 +127,10 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
     connectivity: ConnectivitySource
     agents: AgentGateway
     geo: GeoLocator
-    git: GitService | None
 
     if settings.demo.enabled:
         log.warning("MODO DEMO ATIVO: dados sintéticos, nada é lido dos nós reais")
-        metrics, agents, geo, git = DemoMetricsSource(), DemoAgentGateway(), DemoGeoLocator(), DemoGitService()
+        metrics, agents, geo = DemoMetricsSource(), DemoAgentGateway(), DemoGeoLocator()
         connectivity = DemoConnectivitySource()
     else:
         prom = settings.prometheus
@@ -158,15 +154,6 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
         ]
         agents = HttpAgentGateway(agent_client, endpoints)
         geo = build_geolocator(settings.geoip.city_db, settings.geoip.asn_db)
-
-        git = None
-        if settings.gitea is not None:
-            g = settings.gitea
-            gitea_client = _http_client(
-                g.ca_file, g.timeout_seconds, headers={"Authorization": f"token {secrets.read(g.token_secret)}"}
-            )
-            clients.append(gitea_client)
-            git = GiteaClient(gitea_client, g.url)
 
     manager: ServiceManager = DemoServiceManager() if settings.demo.enabled else SystemdServiceManager()
     services = ServiceControl(manager, SqliteAuditLog(db), clock, cache, enabled=settings.actions.enabled)
@@ -198,7 +185,6 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
         ),
         storage=StorageService(
             metrics,
-            git,
             [VolumeSpec(v.name, v.node, v.mountpoint) for v in settings.volumes],
             settings.drive_configured,
             clock,

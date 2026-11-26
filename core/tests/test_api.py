@@ -67,6 +67,7 @@ def test_dashboard_endpoints(client: Any) -> None:
     assert network["destinations"] and network["home"]["lat"] == -23.55
     storage = client.get("/api/v1/storage").json()
     assert storage["volumes"][0]["used_percent"] is not None
+    assert "repositories" not in storage and "gitea" not in storage["failed_sources"]  # Gitea saiu do projeto
 
 
 def test_state_change_needs_origin_even_with_cookie(client: Any) -> None:

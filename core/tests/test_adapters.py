@@ -10,7 +10,6 @@ import pytest
 from charles_core.config import ConfigError, SecretStore, load_settings
 from charles_core.domain.errors import UpstreamUnavailableError
 from charles_core.domain.monitoring import AlertSeverity, NodeInfo
-from charles_core.infrastructure.gitea import GiteaClient
 from charles_core.infrastructure.prometheus import NODE_QUERIES, PrometheusClient, PrometheusMetricsSource
 
 NODES = [NodeInfo("backend", "Pi Backend", "backend"), NodeInfo("storage", "Mini PC", "storage")]
@@ -91,28 +90,6 @@ async def test_unreachable_prometheus() -> None:
             await PrometheusClient(http, "http://prom").query("up")
 
 
-async def test_gitea_recent_activity() -> None:
-    def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.path == "/api/v1/repos/search":
-            return httpx.Response(
-                200,
-                json={
-                    "ok": True,
-                    "data": [
-                        {"full_name": "daniel/charles-v1", "private": True, "updated_at": "2026-01-01T10:00:00Z"},
-                        {"full_name": 123},
-                    ],
-                },
-            )
-        return httpx.Response(
-            200, json=[{"commit": {"message": "Primeira linha\n\ncorpo", "author": {"date": "2026-01-01T09:00:00Z"}}}]
-        )
-
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
-        repos = await GiteaClient(http, "https://git.lan").recent_activity(5)
-    assert len(repos) == 1 and repos[0].last_commit_message == "Primeira linha"
-
-
 def test_config_errors_are_readable(tmp_path: Path) -> None:
     path = tmp_path / "core.toml"
     path.write_text('[server]\nport = 99999\n[[nodes]]\nname = "Backend!"\nlabel = "x"\nrole = "backend"\n')
@@ -128,6 +105,18 @@ def test_config_requires_prometheus_outside_demo(tmp_path: Path) -> None:
         load_settings(path)
 
 
+def test_old_gitea_section_is_rejected(tmp_path: Path) -> None:
+    # O Gitea saiu do projeto. Um core.toml antigo com [gitea] precisa falhar com mensagem clara
+    # (extra="forbid"), não ser ignorado em silêncio.
+    path = tmp_path / "core.toml"
+    path.write_text(
+        '[demo]\nenabled = true\n[gitea]\nurl = "https://git.lan"\n'
+        '[[nodes]]\nname = "backend"\nlabel = "x"\nrole = "backend"\n'
+    )
+    with pytest.raises(ConfigError, match="gitea"):
+        load_settings(path)
+
+
 def test_example_configs_are_valid() -> None:
     root = Path(__file__).resolve().parents[2]
     for path in [root / "core/config/core.demo.toml", root / "deploy/backend/core.toml.example"]:
@@ -136,9 +125,9 @@ def test_example_configs_are_valid() -> None:
 
 
 def test_secret_store_blocks_path_traversal(tmp_path: Path) -> None:
-    (tmp_path / "gitea-token").write_text(" abc \n")
+    (tmp_path / "agent-key-backend").write_text(" abc \n")
     store = SecretStore(tmp_path)
-    assert store.read("gitea-token") == "abc"
+    assert store.read("agent-key-backend") == "abc"
     for bad in ["../etc/passwd", "a/b", "", "UPPER"]:
         with pytest.raises(ConfigError):
             store.read(bad)

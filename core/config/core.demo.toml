@@ -47,7 +47,7 @@ node = "storage"
 mountpoint = "/"
 
 [[volumes]]
-name = "Dados (Gitea + Drive)"
+name = "Dados"
 node = "storage"
 mountpoint = "/srv/data"
 
