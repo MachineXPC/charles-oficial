@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Callable
 from datetime import date, datetime
 
-from ..application.ports import AuditEntry, OutboxItem
+from ..application.ports import AuditEntry, OutboxItem, TotpAttempt, TotpOutcome
 from ..domain.auth import ApiToken, Scope, Session, SessionKind, User
 from ..domain.errors import NotFoundError
 from ..domain.monitoring import AlertSeverity
 from ..domain.notify import TrackedAlert
-from ..domain.tasks import Column, Priority, Task, TaskDraft
+from ..domain.tasks import Column, Priority, Task, TaskDraft, ensure_wip_capacity
 from .db import Database, from_db, from_db_required, to_db
 
 
@@ -55,8 +56,27 @@ class SqliteTaskRepository:
             raise NotFoundError(f"Tarefa {task_id} não encontrada.")
         return _task(row)
 
-    def add(self, draft: TaskDraft, position: int, now: datetime) -> Task:
+    # Limite WIP: a contagem de "Fazendo" e a gravação acontecem na MESMA transação BEGIN IMMEDIATE.
+    # O SQLite serializa essas transações (entre threads e processos), então duas requisições
+    # simultâneas nunca enxergam a mesma contagem e passam juntas do limite.
+    @staticmethod
+    def _check_wip(conn: sqlite3.Connection, target: Column, wip_limit: int) -> None:
+        if target is Column.DOING and wip_limit > 0:
+            row = conn.execute(
+                "SELECT COUNT(*) AS n FROM tasks WHERE column_name = ?", (Column.DOING.value,)
+            ).fetchone()
+            ensure_wip_capacity(target, int(row["n"]), wip_limit)
+
+    @staticmethod
+    def _next_position(conn: sqlite3.Connection, column: Column) -> int:
+        row = conn.execute(
+            "SELECT COALESCE(MAX(position), 0) AS p FROM tasks WHERE column_name = ?", (column.value,)
+        ).fetchone()
+        return int(row["p"]) + 1
+
+    def add(self, draft: TaskDraft, now: datetime, wip_limit: int) -> Task:
         with self._db.transaction() as conn:
+            self._check_wip(conn, draft.column, wip_limit)
             cur = conn.execute(
                 "INSERT INTO tasks (title, notes, column_name, priority, position, created_at, updated_at,"
                 " completed_at, project, due_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -65,7 +85,7 @@ class SqliteTaskRepository:
                     draft.notes,
                     draft.column.value,
                     draft.priority.value,
-                    position,
+                    self._next_position(conn, draft.column),
                     to_db(now),
                     to_db(now),
                     to_db(now) if draft.column is Column.DONE else None,
@@ -76,19 +96,37 @@ class SqliteTaskRepository:
             task_id = int(cur.lastrowid or 0)
         return self.get(task_id)
 
-    def save(self, task: Task) -> Task:
+    def move(self, task_id: int, column: Column, now: datetime, wip_limit: int) -> Task:
+        with self._db.transaction() as conn:
+            row = conn.execute("SELECT column_name FROM tasks WHERE id = ?", (task_id,)).fetchone()
+            if row is None:
+                raise NotFoundError(f"Tarefa {task_id} não encontrada.")
+            if row["column_name"] != column.value:
+                self._check_wip(conn, column, wip_limit)
+                conn.execute(
+                    "UPDATE tasks SET column_name = ?, position = ?, updated_at = ?, completed_at = ? WHERE id = ?",
+                    (
+                        column.value,
+                        self._next_position(conn, column),
+                        to_db(now),
+                        to_db(now) if column is Column.DONE else None,
+                        task_id,
+                    ),
+                )
+        return self.get(task_id)
+
+    def save_details(self, task: Task) -> Task:
+        """Grava só os campos editáveis. Coluna e posição NÃO: elas só mudam por move(), que confere
+        o limite WIP (senão uma edição lida antes de um "mover" poderia devolver a tarefa à coluna antiga)."""
         with self._db.transaction() as conn:
             cur = conn.execute(
-                "UPDATE tasks SET title = ?, notes = ?, column_name = ?, priority = ?, position = ?,"
-                " updated_at = ?, completed_at = ?, project = ?, due_date = ? WHERE id = ?",
+                "UPDATE tasks SET title = ?, notes = ?, priority = ?, updated_at = ?, project = ?, due_date = ?"
+                " WHERE id = ?",
                 (
                     task.title,
                     task.notes,
-                    task.column.value,
                     task.priority.value,
-                    task.position,
                     to_db(task.updated_at),
-                    to_db(task.completed_at),
                     task.project,
                     task.due_date.isoformat() if task.due_date else None,
                     task.id,
@@ -106,13 +144,6 @@ class SqliteTaskRepository:
         with self._db.connect() as conn:
             row = conn.execute("SELECT COUNT(*) AS n FROM tasks WHERE column_name = ?", (column.value,)).fetchone()
         return int(row["n"])
-
-    def max_position(self, column: Column) -> int:
-        with self._db.connect() as conn:
-            row = conn.execute(
-                "SELECT COALESCE(MAX(position), 0) AS p FROM tasks WHERE column_name = ?", (column.value,)
-            ).fetchone()
-        return int(row["p"])
 
 
 def _user(row: sqlite3.Row) -> User:
@@ -172,10 +203,73 @@ class SqliteUserRepository:
             self._update(user_id, "totp_last_counter", None)
 
     def set_totp_counter(self, user_id: int, counter: int) -> None:
-        self._update(user_id, "totp_last_counter", counter)
+        # Só avança (nunca volta): um contador antigo gravado por engano reabriria códigos usados.
+        with self._db.transaction() as conn:
+            conn.execute(
+                "UPDATE users SET totp_last_counter = ? WHERE id = ?"
+                " AND (totp_last_counter IS NULL OR totp_last_counter < ?)",
+                (counter, user_id, counter),
+            )
 
     def set_pin(self, user_id: int, pin_hash: str | None) -> None:
         self._update(user_id, "pin_hash", pin_hash)
+
+
+class SqliteTotpChallengeStore:
+    """Desafios do 2FA no SQLite. Tudo de attempt() roda numa transação BEGIN IMMEDIATE, que o
+    SQLite serializa entre threads E entre processos: só uma requisição por vez passa por ali."""
+
+    def __init__(self, db: Database) -> None:
+        self._db = db
+
+    def create(self, key_hash: str, user_id: int, kiosk: bool, ip: str, expires_at: datetime, now: datetime) -> None:
+        with self._db.transaction() as conn:
+            conn.execute("DELETE FROM totp_challenges WHERE expires_at <= ?", (to_db(now),))
+            conn.execute(
+                "INSERT INTO totp_challenges (key_hash, user_id, kiosk, ip, expires_at) VALUES (?, ?, ?, ?, ?)",
+                (key_hash, user_id, int(kiosk), ip[:64], to_db(expires_at)),
+            )
+
+    def attempt(
+        self,
+        key_hash: str,
+        ip: str,
+        now: datetime,
+        max_attempts: int,
+        check: Callable[[str, int | None], int | None],
+    ) -> TotpAttempt:
+        with self._db.transaction() as conn:
+            row = conn.execute("SELECT * FROM totp_challenges WHERE key_hash = ?", (key_hash,)).fetchone()
+            if row is None:
+                return TotpAttempt(TotpOutcome.INVALID)
+            if from_db_required(row["expires_at"]) <= now or row["ip"] != ip:
+                # Expirado, ou o desafio apareceu vindo de outro IP (vazou?): destrói.
+                conn.execute("DELETE FROM totp_challenges WHERE key_hash = ?", (key_hash,))
+                return TotpAttempt(TotpOutcome.INVALID)
+            urow = conn.execute("SELECT * FROM users WHERE id = ?", (row["user_id"],)).fetchone()
+            user = _user(urow) if urow is not None else None
+            if user is None or not user.totp_secret:
+                conn.execute("DELETE FROM totp_challenges WHERE key_hash = ?", (key_hash,))
+                return TotpAttempt(TotpOutcome.NO_TOTP, user)
+            counter = check(user.totp_secret, user.totp_last_counter)
+            advanced = False
+            if counter is not None:
+                # Contador monotônico: só um consumo de cada código passa, mesmo entre desafios.
+                cur = conn.execute(
+                    "UPDATE users SET totp_last_counter = ? WHERE id = ?"
+                    " AND (totp_last_counter IS NULL OR totp_last_counter < ?)",
+                    (counter, user.id, counter),
+                )
+                advanced = cur.rowcount == 1
+            if not advanced:
+                attempts = int(row["attempts"]) + 1
+                if attempts >= max_attempts:
+                    conn.execute("DELETE FROM totp_challenges WHERE key_hash = ?", (key_hash,))
+                    return TotpAttempt(TotpOutcome.EXHAUSTED, user)
+                conn.execute("UPDATE totp_challenges SET attempts = ? WHERE key_hash = ?", (attempts, key_hash))
+                return TotpAttempt(TotpOutcome.WRONG_CODE, user)
+            conn.execute("DELETE FROM totp_challenges WHERE key_hash = ?", (key_hash,))
+            return TotpAttempt(TotpOutcome.OK, user, bool(row["kiosk"]))
 
 
 def _session(row: sqlite3.Row) -> Session:

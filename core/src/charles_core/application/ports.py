@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from enum import StrEnum
 from typing import Protocol
 
 from ..domain.auth import ApiToken, Scope, Session, User
@@ -31,11 +32,12 @@ class VolumeSpec:
 class TaskRepository(Protocol):
     def list(self, column: Column | None = None, project: str | None = None) -> list[Task]: ...
     def get(self, task_id: int) -> Task: ...
-    def add(self, draft: TaskDraft, position: int, now: datetime) -> Task: ...
-    def save(self, task: Task) -> Task: ...
+    # add() e move() conferem o limite WIP na MESMA transação da gravação (atômico).
+    def add(self, draft: TaskDraft, now: datetime, wip_limit: int) -> Task: ...
+    def move(self, task_id: int, column: Column, now: datetime, wip_limit: int) -> Task: ...
+    def save_details(self, task: Task) -> Task: ...
     def delete(self, task_id: int) -> None: ...
     def count(self, column: Column) -> int: ...
-    def max_position(self, column: Column) -> int: ...
 
 
 class MetricsSource(Protocol):
@@ -67,6 +69,39 @@ class OneTimePassword(Protocol):
     def verify(self, secret: str, code: str, at: datetime, last_counter: int | None) -> int | None:
         """Retorna o contador usado (para impedir reuso) ou None se o código for inválido."""
         ...
+
+
+class TotpOutcome(StrEnum):
+    OK = "ok"
+    INVALID = "invalid"  # não existe, expirou ou veio de outro IP
+    NO_TOTP = "no_totp"  # o usuário não tem mais 2FA
+    WRONG_CODE = "wrong_code"
+    EXHAUSTED = "exhausted"  # código errado e o desafio acabou de ser destruído (limite)
+
+
+@dataclass(frozen=True, slots=True)
+class TotpAttempt:
+    outcome: TotpOutcome
+    user: User | None = None
+    kiosk: bool = False
+
+
+class TotpChallengeStore(Protocol):
+    """Desafios do 2FA. attempt() é ATÔMICO: ler o desafio, conferir o código, avançar o contador
+    do usuário e consumir o desafio acontecem juntos — duas requisições nunca usam o mesmo."""
+
+    def create(
+        self, key_hash: str, user_id: int, kiosk: bool, ip: str, expires_at: datetime, now: datetime
+    ) -> None: ...
+
+    def attempt(
+        self,
+        key_hash: str,
+        ip: str,
+        now: datetime,
+        max_attempts: int,
+        check: Callable[[str, int | None], int | None],
+    ) -> TotpAttempt: ...
 
 
 class UserRepository(Protocol):

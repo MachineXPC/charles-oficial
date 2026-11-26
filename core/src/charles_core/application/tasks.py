@@ -16,7 +16,6 @@ from ..domain.tasks import (
     clean_project,
     clean_title,
     due_state,
-    ensure_wip_capacity,
     validate_due_date,
 )
 from .ports import Clock, TaskRepository
@@ -92,9 +91,7 @@ class TaskService:
             project=clean_project(draft.project),
             due_date=validate_due_date(draft.due_date, self.today()),
         )
-        ensure_wip_capacity(clean.column, self._repo.count(Column.DOING), self.wip_limit)
-        position = self._repo.max_position(clean.column) + 1
-        return self._repo.add(clean, position, self._clock.now())
+        return self._repo.add(clean, self._clock.now(), self.wip_limit)
 
     def update(self, task_id: int, patch: TaskPatch) -> Task:
         task = self._repo.get(task_id)
@@ -107,22 +104,10 @@ class TaskService:
             due_date=task.due_date if patch.due_date is UNSET else validate_due_date(patch.due_date, self.today()),
             updated_at=self._clock.now(),
         )
-        return self._repo.save(updated)
+        return self._repo.save_details(updated)
 
     def move(self, task_id: int, column: Column) -> Task:
-        task = self._repo.get(task_id)
-        if task.column is column:
-            return task
-        ensure_wip_capacity(column, self._repo.count(Column.DOING), self.wip_limit)
-        now = self._clock.now()
-        moved = replace(
-            task,
-            column=column,
-            position=self._repo.max_position(column) + 1,
-            updated_at=now,
-            completed_at=now if column is Column.DONE else None,
-        )
-        return self._repo.save(moved)
+        return self._repo.move(task_id, column, self._clock.now(), self.wip_limit)
 
     def delete(self, task_id: int) -> None:
         self._repo.get(task_id)  # garante 404 coerente se não existir

@@ -16,6 +16,7 @@ from charles_core.infrastructure.repositories import (
     SqliteAuditLog,
     SqliteSessionRepository,
     SqliteTokenRepository,
+    SqliteTotpChallengeStore,
     SqliteUserRepository,
 )
 from charles_core.infrastructure.security import Totp
@@ -50,6 +51,7 @@ def auth(db: Database, clock: FakeClock) -> AuthService:
         audit=SqliteAuditLog(db),
         clock=clock,
         limiter=FailureLimiter(5, 30, 900, monotonic=clock.monotonic),
+        challenges=SqliteTotpChallengeStore(db),
         settings=AuthSettings(),
     )
 
