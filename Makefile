@@ -4,7 +4,7 @@ BIN := .venv/bin
 SHELL_SCRIPTS := scripts/*.sh scripts/roles/*.sh scripts/dev/*.sh deploy/backend/*.sh \
 	deploy/storage/charles-backup.sh deploy/display/kiosk.sh
 
-.PHONY: help dev lint fmt typecheck test shellcheck deploy-check check demo hud-smoke lock
+.PHONY: help dev lint fmt typecheck test shellcheck deploy-check check demo hud-smoke bancada-smoke lock
 
 help: ## mostra os comandos
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*## "}{printf "  make %-11s %s\n", $$1, $$2}'
@@ -45,6 +45,9 @@ demo: ## sobe o modo demonstração em http://127.0.0.1:8700
 
 hud-smoke: ## testa o HUD no Chromium (com o demo rodando)
 	node scripts/dev/hud_smoke.cjs http://127.0.0.1:8700 "$${CHARLES_DEMO_PASSWORD:?defina CHARLES_DEMO_PASSWORD}" .dev/screens
+
+bancada-smoke: ## testa a bancada no Chromium (com o demo rodando)
+	node scripts/dev/bancada_smoke.cjs http://127.0.0.1:8700 "$${CHARLES_DEMO_PASSWORD:?defina CHARLES_DEMO_PASSWORD}" .dev/screens
 
 lock: ## regenera os requirements.lock (com hashes, para ARM64 e x86)
 	$(BIN)/pip install -q uv

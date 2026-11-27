@@ -81,7 +81,7 @@ bootstrap.py      ← raiz de composição: o ÚNICO lugar que liga contratos a 
 Por que isso importa na prática:
 
 - **Testável sem hardware.** As regras (domínio) e os casos de uso são testados com dublês; não é
-  preciso Pi, Prometheus nem rede. São 249 testes (cerca de 1 min; os de backup usam restic de verdade).
+  preciso Pi, Prometheus nem rede. São 338 testes (cerca de 1 min; os de backup usam restic de verdade).
 - **Trocar uma peça não espalha mudança.** O "modo demo" é só outro conjunto de adaptadores
   ligado no `bootstrap.py` — nenhuma regra de negócio sabe que ele existe.
 - **Falha parcial não derruba o painel.** Se o Prometheus ou uma sonda cair, o caso de uso
@@ -166,6 +166,47 @@ Revisão de 2026-11 (cada item tem teste que reproduz o problema e prova a corre
 Por que SQLite com `BEGIN IMMEDIATE` e não locks em memória: o SQLite serializa essas transações
 entre threads **e** entre processos, então as garantias continuam valendo se um dia o Core rodar
 com mais de um processo — sem servidor extra (Redis etc.) num Pi de 1 GB.
+
+### 2.7 Agentes (IAs) e a bancada (`web/bancada/`) — etapa 1
+
+**Agente** = uma sessão do Claude Code trabalhando num worktree/branch próprio. **Sonda** = a coleta
+de monitoramento de cada nó (seção 2.2). Guia de uso: [AGENTES.md](AGENTES.md).
+
+```mermaid
+flowchart LR
+    subgraph srv["Máquina dos agentes (não os Pis)"]
+        A1["Claude Code<br/>worktree agent/x"] -- hook --> H["charles_hook.py"]
+        A2["Claude Code<br/>worktree agent/y"] -- hook --> H
+    end
+    H -- "HTTPS + token agentes:report<br/>(só relata)" --> CORE["Charles Core"]
+    CORE --> DB[("SQLite: agentes<br/>e decisões")]
+    CORE -- "SSE /api/v1/eventos<br/>(só O QUE mudou)" --> HUB["Hub (monitor central)"]
+    CORE -- SSE --> SAT["Satélites<br/>(painéis soltos)"]
+    CORE -. "aviso sem o comando" .-> TG(("Telegram"))
+    HUB -- "GET (agentes:read)" --> CORE
+    SAT -- GET --> CORE
+```
+
+- **Etapa 1 é somente leitura.** A única escrita é o relato dos hooks, com um token que só tem
+  `agentes:report` (sessões do painel nunca recebem esse escopo). Aprovar/negar continua no terminal
+  de cada agente; o hook relata o resultado (`PostToolUse` = aprovada, `PermissionDenied` = negada).
+- **Uma decisão vale uma vez.** `resolver()` é um `UPDATE … WHERE status = 'pendente'` numa
+  transação `BEGIN IMMEDIATE`: entre o terminal, o hub e os satélites, a primeira resolução vence
+  e as outras recebem "já resolvida". Há teste com 8 threads resolvendo ao mesmo tempo.
+- **Segredos somem antes de gravar.** O domínio (`domain/agentes.py`) esconde tokens, senhas,
+  chaves e `usuário:senha@` dos textos, tira caracteres de controle/bidi e corta tamanhos. O aviso
+  do Telegram leva só o nome do agente e o tipo, nunca o comando.
+- **Risco** (normal/alto/irreversível) é uma regra pura e testada: `rm -r`, `git push --force`,
+  `git reset --hard`, `DROP TABLE`, `dd of=`… são irreversíveis; `git push`, `sudo`, instalar
+  pacotes… são risco alto. É um alerta visual: quem barra é o diálogo de permissão do Claude Code.
+- **Cartão SD poupado.** A atividade (cada ação) fica só na memória do Core (300 itens). O agente
+  só é regravado quando muda de estado, ou no máximo 1×/min para o "último sinal".
+- **Várias janelas, um estado.** Cada painel é uma rota própria (`/bancada/painel.html?p=<id>`) e
+  cada janela relê os dados pela API quando o SSE avisa que algo mudou. As janelas nunca conversam
+  entre si; o servidor é a única fonte da verdade. A cada 15 s o fluxo confere a sessão: bloquear em
+  uma janela leva todas para o modo vitrine. Teto de 16 conexões SSE (configurável).
+- **Front sem build e sem terceiros**, como o HUD: mesmos `api.js`, `dom.js` e `globe.js`
+  (com paleta verde). O cluster 3D é SVG isométrico desenhado no navegador.
 
 ## 3. Discos do nó de storage
 
@@ -321,6 +362,27 @@ ao usuário `charles-core` **só** o verbo `restart` em 4 units; a mesma lista e
 um teste garante que as duas batem (e executa a regra). Mesmo um bug no Core não dá poder sobre
 outras units.
 
+**ADR-16 — Atualização ao vivo por SSE, não WebSocket.**
+A bancada só precisa *ouvir* (servidor → janela); as ações continuam sendo requisições HTTP comuns,
+com CSRF, escopos e auditoria de sempre. SSE é HTTP puro: passa pelo Caddy e pelo `forward_auth`
+sem nada especial, reconecta sozinho e cabe no Core atual (1 processo, sem Redis). O evento só diz
+*o que* mudou; a janela relê pela API, então uma tela bloqueada nunca recebe dado que não poderia
+ler. *Descartado:* WebSocket (bidirecional, mais um protocolo para proteger) e consultas a cada 1 s
+(carga no Pi para nada mudar).
+
+**ADR-17 — Agentes e editor fora dos Pis; o Core continua no Pi Backend.**
+Cada agente é um Claude Code inteiro (200–400 MB) e o code-server pede ainda mais: não cabem no Pi
+Backend de 1 GB nem no Pi 3B do display. Eles rodam numa máquina própria e só *relatam* ao Core por
+HTTPS, o que é leve. O Pi Display continua como kiosk web somente leitura. Acesso de fora de casa
+só por VPN (o Caddy já recusa IPs fora das faixas privadas).
+
+**ADR-18 — Etapas na ordem: ver → decidir → app → editor.**
+1) painéis independentes e fila somente leitura; 2) chat e Aprovar/Negar atrás de PIN/2FA (nunca no
+modo vitrine); 3) casca de app em tela cheia (Electron) com hub e satélites; 4) editor
+(code-server) e terminais; 5) só depois, sessão dedicada no Linux. Cada etapa é útil sozinha e a
+mais arriscada (aprovar comandos pelo painel) só vem depois de a leitura estar provada. *Descartado:*
+escrever um editor ou um SO próprios.
+
 ## 6. Como testamos
 
 | Nível | O que cobre |
@@ -331,6 +393,7 @@ outras units.
 | API (TestClient) | cookies, CSRF, cabeçalhos, bloqueio de tela, terminal, tokens, limites, reinício de serviços |
 | Integração | sonda real ↔ cliente do Core (HMAC); MCP real ↔ API real; regra do polkit executada; ciclo de avisos dentro do app |
 | Regras de alerta | `promtool test rules`: operadora fora, roteador fora, só DNS, lenta + perda, perda sem falso "sem internet", blackbox parado |
+| Bancada | Playwright (`make bancada-smoke`, 10 passos): login volta para a bancada, hub ao vivo, satélite, bloquear numa janela esconde as outras, desbloqueio, `?voltar=` externo ignorado, notebook e celular sem rolagem lateral; hook real ↔ API (contrato), "primeiro vence" com 8 threads, SSE |
 | Front-end | Playwright/Chromium (`make hud-smoke`, 16 passos): login, painel, tarefas/projetos/prazos, histórico, serviços, internet, globo, vitrine, 3 tamanhos de tela, nenhum "null/undefined/NaN" na tela, zero erros de console/CSP |
 | Deploy | ShellCheck, `systemd-analyze verify/security`, `caddy validate`, `make deploy-check` (`promtool`, blackbox `--config.check`, `docker compose config`) |
 | Ponta a ponta | Core em modo produção + Prometheus/Caddy/blackbox reais em Docker + sonda real + backup real com restic |

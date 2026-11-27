@@ -2,6 +2,19 @@
 
 Prévia **somente visual** (nada aqui é ligado ao Core). Serve de referência para a implementação.
 
+**Estado da implementação** (`web/bancada/`, guia em [docs/AGENTES.md](../../AGENTES.md)):
+
+| Etapa | O quê | Estado |
+|---|---|---|
+| 1 | Painéis independentes; agentes, plano, atividade e fila "Esperando você" **somente leitura**; cluster 3D e globo | ✅ feito |
+| 2 | Chat e Aprovar/Negar atrás de PIN/2FA (nunca no modo vitrine); trocar o modo pelo painel | a fazer |
+| 3 | App em tela cheia (Electron) com hub e satélites por monitor | a fazer |
+| 4 | Editor (code-server) e terminais | a fazer |
+| 5 | Sessão dedicada no Linux / imagem própria | algum dia |
+
+Ainda não implementado da tela abaixo: árvore de arquivos, editor, terminais, chat e os botões de
+ação (são das etapas 2–4).
+
 - `bancada.html` — mockup autossuficiente (HTML + CSS + JS inline, sem dependências). Abra no navegador em 1920×1080.
 - `bancada.png` — captura em 3840×2160 do mesmo arquivo.
 

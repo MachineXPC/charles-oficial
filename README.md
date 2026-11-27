@@ -36,6 +36,27 @@ sempre aberta para conversar e agir.
 - **Segurança em camadas**: HTTPS, 2FA, PIN na tela, firewall, fail2ban, sandbox do systemd,
   containers sem root, CSP estrita… detalhes em [docs/SECURITY.md](docs/SECURITY.md).
 
+## Bancada (novo layout, em construção)
+
+![Bancada do Charles em modo demonstração (dados sintéticos)](docs/img/bancada.png)
+
+A **bancada** é a nova tela do Charles para trabalhar *junto* com vários **agentes** (sessões do
+Claude Code, cada uma no seu worktree/branch): grafite quente, verde como cor principal, cluster 3D
+dos Pis e globo de conexões. Abra em `/bancada/` (o HUD clássico continua em `/`).
+
+- **Etapa 1 (pronta): somente leitura.** Quem está trabalhando, no quê, o plano de cada agente, a
+  fila **"Esperando você"** (pedidos de permissão e perguntas, com o risco do comando) e a atividade
+  ao vivo. Aprovar/negar continua no terminal do agente. Avisa no Telegram quando alguém espera você.
+- **Vários monitores:** cada painel abre sozinho numa janela (`/bancada/painel.html?p=decisoes`,
+  `agentes`, `atividade`, `cluster`, `globo`); todas ficam em sincronia pelo servidor (SSE).
+  Bloquear numa janela põe todas em modo vitrine.
+- **Próximas etapas:** 2) chat e Aprovar/Negar atrás de PIN/2FA; 3) app em tela cheia (Electron)
+  com hub e satélites; 4) editor (code-server) e terminais.
+
+Como ligar os agentes: [docs/AGENTES.md](docs/AGENTES.md). Mockup de referência (com as etapas
+futuras): [docs/design/bancada/](docs/design/bancada/). Experimente com `make demo` e abra
+http://127.0.0.1:8700/bancada/.
+
 ## Como é montado
 
 | Nó | Hardware | Papel |
@@ -76,9 +97,9 @@ Dia a dia, atualizações, backup/restauração e solução de problemas: [docs/
 core/        Charles Core — API, autenticação, regras (Python/FastAPI, arquitetura em camadas)
 sonda/       sonda de monitoramento de cada nó (Python, só biblioteca padrão)
 mcp/         servidor MCP: as ferramentas do Claude
-web/         HUD (HTML/CSS/JS puro, sem build)
+web/         HUD clássico e a bancada (web/bancada/) — HTML/CSS/JS puro, sem build
 deploy/      configurações: systemd, Caddy, Prometheus, Compose, kiosk, hardening
-scripts/     bootstrap dos nós, utilitários e ferramentas de desenvolvimento
+scripts/     bootstrap dos nós, hook dos agentes (scripts/agentes/) e ferramentas de desenvolvimento
 docs/        arquitetura, segurança, instalação e operação
 ```
 
@@ -90,13 +111,14 @@ make check      # lint + tipos + testes + shellcheck (o mesmo que o CI roda)
 make deploy-check  # valida prometheus/regras/blackbox/compose com os binários oficiais (Docker)
 make demo       # sobe o modo demo
 make hud-smoke  # testa o painel no Chromium (precisa do Playwright e do demo rodando)
+make bancada-smoke  # testa a bancada no Chromium (idem)
 ```
 
 ## Estado do projeto
 
-Testado neste repositório: 249 testes automatizados (Python 3.11 e 3.13), incluindo testes de
+Testado neste repositório: 338 testes automatizados (Python 3.11 e 3.13), incluindo testes de
 concorrência (2FA, limite de tarefas, reinícios) e do script de backup real com restic e sqlite3,
-10 cenários de teste das regras de alerta (`promtool test rules`: internet e backup), um roteiro de 16 passos no Chromium (`make hud-smoke`), validação de
+10 cenários de teste das regras de alerta (`promtool test rules`: internet e backup), roteiros no Chromium para o HUD (16 passos, `make hud-smoke`) e a bancada (10 passos, `make bancada-smoke`), validação de
 todas as configurações com as ferramentas oficiais (`caddy validate`, `promtool`, blackbox
 `--config.check`, `docker compose config`, `systemd-analyze`, ShellCheck) e testes de ponta a ponta
 com Prometheus, blackbox e Caddy reais em Docker, sonda real e backup real.
