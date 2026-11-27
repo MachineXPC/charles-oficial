@@ -77,10 +77,10 @@ configure_core() {
   render_config "$REPO_ROOT/deploy/backend/core.toml.tmpl" "$ETC/core.toml" 0644
   printf 'CHARLES_DOMAIN=%s\nCHARLES_BACKEND_IP=%s\n' "$CHARLES_DOMAIN" "$CHARLES_BACKEND_IP" > "$ETC/caddy.env"
 
-  # O Core lê a chave do próprio agente; os segredos são do grupo charles-core (0640).
-  install -m 0640 -o root -g charles-core "$CREDS/agent-key" "$CREDS/agent-key-backend"
+  # O Core lê a chave da própria sonda; os segredos são do grupo charles-core (0640).
+  install -m 0640 -o root -g charles-core "$CREDS/sonda-key" "$CREDS/sonda-key-backend"
   local missing=()
-  for name in agent-key-display agent-key-storage prometheus-password; do
+  for name in sonda-key-display sonda-key-storage prometheus-password; do
     [[ -s $CREDS/$name ]] || missing+=("$name")
   done
   [[ -f $ETC/pki/storage-root.crt ]] || missing+=("pki/storage-root.crt")
@@ -225,9 +225,9 @@ backend_summary() {
        sudo -u charles-core charles-admin --config $ETC/core.toml pin-set ${CHARLES_ADMIN_USER}
        sudo -u charles-core charles-admin --config $ETC/core.toml totp-enable ${CHARLES_ADMIN_USER}
 
-  2. Traga os segredos dos outros nós (em cada nó: sudo cat /etc/charles/credentials/agent-key):
-       sudo charles-secret agent-key-display
-       sudo charles-secret agent-key-storage
+  2. Traga os segredos dos outros nós (em cada nó: sudo cat /etc/charles/credentials/sonda-key):
+       sudo charles-secret sonda-key-display
+       sudo charles-secret sonda-key-storage
        sudo charles-secret prometheus-password     (no storage: sudo cat $CREDS/prometheus-password)
        (no seu PC) scp -3 ${CHARLES_ADMIN_USER}@${CHARLES_STORAGE_IP}:/opt/charles/storage/pki/storage-root.crt ${CHARLES_ADMIN_USER}@${CHARLES_BACKEND_IP}:~/
        sudo ./scripts/install-ca.sh ~/storage-root.crt $ETC/pki/storage-root.crt

@@ -14,15 +14,15 @@ import httpx
 from .application.auth import AuthService, AuthSettings
 from .application.cache import AsyncTTLCache
 from .application.internet import InternetMonitor
-from .application.monitoring import AgentSnapshots, MonitoringService
+from .application.monitoring import MonitoringService, SondaSnapshots
 from .application.network import NetworkService
 from .application.notifications import DailySummary, NotificationService, NotifySettings
 from .application.ports import (
-    AgentGateway,
     ConnectivitySource,
     GeoLocator,
     MetricsSource,
     ServiceManager,
+    SondaGateway,
     VolumeSpec,
 )
 from .application.ratelimit import FailureLimiter
@@ -34,14 +34,13 @@ from .domain.monitoring import AlertSeverity, NodeInfo, Thresholds
 from .domain.network import HomeLocation
 from .domain.notify import QuietHours, parse_clock
 from .domain.tasks import Column, Priority, TaskDraft
-from .infrastructure.agents import AgentEndpoint, HttpAgentGateway
 from .infrastructure.db import Database
 from .infrastructure.demo import (
-    DemoAgentGateway,
     DemoConnectivitySource,
     DemoGeoLocator,
     DemoMetricsSource,
     DemoServiceManager,
+    DemoSondaGateway,
 )
 from .infrastructure.geoip import build_geolocator
 from .infrastructure.prometheus import PrometheusClient, PrometheusConnectivitySource, PrometheusMetricsSource
@@ -55,6 +54,7 @@ from .infrastructure.repositories import (
     SqliteUserRepository,
 )
 from .infrastructure.security import Argon2Hasher, SystemClock, Totp
+from .infrastructure.sondas import HttpSondaGateway, SondaEndpoint
 from .infrastructure.systemd import SystemdServiceManager
 from .infrastructure.telegram import TelegramNotifier
 from .infrastructure.unavailable import UnavailablePrometheus
@@ -157,37 +157,37 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
 
     metrics: MetricsSource
     connectivity: ConnectivitySource
-    agents: AgentGateway
+    sondas: SondaGateway
     geo: GeoLocator
 
     if settings.demo.enabled:
         log.warning("MODO DEMO ATIVO: dados sintéticos, nada é lido dos nós reais")
-        metrics, agents, geo = DemoMetricsSource(), DemoAgentGateway(), DemoGeoLocator()
+        metrics, sondas, geo = DemoMetricsSource(), DemoSondaGateway(), DemoGeoLocator()
         connectivity = DemoConnectivitySource()
     else:
         metrics, connectivity = build_prometheus(settings, secrets, clients)
 
-        agent_client = _http_client(None, 3.0)
-        clients.append(agent_client)
-        endpoints: list[AgentEndpoint] = []
+        sonda_client = _http_client(None, 3.0)
+        clients.append(sonda_client)
+        endpoints: list[SondaEndpoint] = []
         unavailable: dict[str, str] = {}
         for n in settings.nodes:
-            if not (n.agent_url and n.agent_key_secret):
+            if not (n.sonda_url and n.sonda_key_secret):
                 continue
             try:
-                endpoints.append(AgentEndpoint(n.name, n.agent_url, secrets.read(n.agent_key_secret).encode()))
+                endpoints.append(SondaEndpoint(n.name, n.sonda_url, secrets.read(n.sonda_key_secret).encode()))
             except ConfigError as exc:
                 # Normal antes de instalar o nó: o Core sobe e o painel mostra o motivo.
-                log.warning("agente de %s indisponível: %s", n.name, exc)
-                unavailable[n.name] = f"chave do agente ainda não instalada (sudo charles-secret {n.agent_key_secret})"
-        agents = HttpAgentGateway(agent_client, endpoints, unavailable=unavailable)
+                log.warning("sonda de %s indisponível: %s", n.name, exc)
+                unavailable[n.name] = f"chave da sonda ainda não instalada (sudo charles-secret {n.sonda_key_secret})"
+        sondas = HttpSondaGateway(sonda_client, endpoints, unavailable=unavailable)
         geo = build_geolocator(settings.geoip.city_db, settings.geoip.asn_db)
 
     manager: ServiceManager = DemoServiceManager() if settings.demo.enabled else SystemdServiceManager()
     services = ServiceControl(manager, SqliteAuditLog(db), clock, cache, enabled=settings.actions.enabled)
 
     nodes = [NodeInfo(n.name, n.label, n.role) for n in settings.nodes]
-    snapshots = AgentSnapshots(agents, cache)
+    snapshots = SondaSnapshots(sondas, cache)
     t = settings.thresholds
     container = Container(
         settings=settings,

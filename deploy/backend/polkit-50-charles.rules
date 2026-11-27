@@ -8,7 +8,7 @@ polkit.addRule(function (action, subject) {
   var allowed = [
     "charles-claude.service",
     "charles-ttyd.service",
-    "charles-agent.service",
+    "charles-sonda.service",
     "charles-core.service"
   ];
   if (allowed.indexOf(action.lookup("unit")) >= 0 && action.lookup("verb") === "restart") {

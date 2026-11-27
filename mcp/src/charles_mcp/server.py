@@ -208,7 +208,7 @@ def _status_tools(server: MCPServer, api: CharlesApi) -> None:
         else:
             lines.append("Nenhum bloqueio recente.")
         if data["failed_nodes"]:
-            lines.append("Agentes sem resposta: " + ", ".join(data["failed_nodes"]))
+            lines.append("Sondas sem resposta: " + ", ".join(data["failed_nodes"]))
         return "\n".join(lines)
 
     @server.tool(annotations=READ_ONLY)
@@ -359,7 +359,7 @@ STATE_LABEL = {"active": "ativo", "activating": "iniciando", "failed": "FALHOU",
 def _ops_tools(server: MCPServer, api: CharlesApi) -> None:
     @server.tool(annotations=READ_ONLY)
     async def charles_services() -> str:
-        """Estado dos serviços do Charles no Pi Backend (sessão do Claude, terminal, agente, Core)."""
+        """Estado dos serviços do Charles no Pi Backend (sessão do Claude, terminal, sonda, Core)."""
         data = await api.request("GET", "/api/v1/services")
         lines = []
         for svc in data["services"]:
@@ -372,9 +372,9 @@ def _ops_tools(server: MCPServer, api: CharlesApi) -> None:
         return "\n".join(lines)
 
     @server.tool(annotations=RESTART)
-    async def charles_restart_service(service: Literal["terminal", "agent", "core"]) -> str:
+    async def charles_restart_service(service: Literal["terminal", "sonda", "core"]) -> str:
         """Reinicia um serviço do Charles quando ele estiver travado ou falhando (no máximo 1x por minuto).
-        terminal = terminal web do painel; agent = coleta de conexões; core = API e painel (alguns segundos fora).
+        terminal = terminal web do painel; sonda = coleta de conexões; core = API e painel (alguns segundos fora).
         Confirme com o usuário antes de reiniciar o core."""
         result = await api.request("POST", f"/api/v1/services/{service}/restart")
         return str(result["message"])

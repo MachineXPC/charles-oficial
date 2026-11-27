@@ -1,22 +1,22 @@
 [Unit]
-Description=Charles V1 — agente do nó (conexões, bloqueios, sessão do Claude)
+Description=Charles V1 — sonda do nó (conexões, bloqueios, sessão do Claude)
 Documentation=file:///opt/charles/docs/ARCHITECTURE.md
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
-User=charles-agent
-Group=charles-agent
+User=charles-sonda
+Group=charles-sonda
 SupplementaryGroups=charles-sec
-EnvironmentFile=/etc/charles/agent.env
+EnvironmentFile=/etc/charles/sonda.env
 # A chave só existe dentro de $CREDENTIALS_DIRECTORY, visível apenas para este processo.
-LoadCredential=agent-key:/etc/charles/credentials/agent-key
-ExecStart=/usr/bin/python3 -I /opt/charles/agent/charles_agent.py
+LoadCredential=sonda-key:/etc/charles/credentials/sonda-key
+ExecStart=/usr/bin/python3 -I /opt/charles/sonda/charles_sonda.py
 Restart=on-failure
 RestartSec=5
 
-# --- sandbox: o agente só LÊ /proc e o log de bloqueios ---
+# --- sandbox: a sonda só LÊ /proc e o log de bloqueios ---
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
@@ -28,7 +28,7 @@ ProtectKernelLogs=yes
 ProtectControlGroups=yes
 ProtectClock=yes
 ProtectHostname=yes
-# ProtectProc fica no padrão: o agente precisa ver o processo do Claude (outro usuário).
+# ProtectProc fica no padrão: a sonda precisa ver o processo do Claude (outro usuário).
 # AF_UNIX: a resolução de usuários do systemd (nss-systemd) usa socket local.
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 RestrictNamespaces=yes

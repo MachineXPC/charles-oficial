@@ -21,7 +21,7 @@ flowchart LR
         PC["Seu PC / celular<br/>(navegador)"]
         subgraph display["Pi Display"]
             K["Chromium kiosk"]
-            AD["agente"]
+            AD["sonda"]
         end
         subgraph backend["Pi Backend"]
             CAD["Caddy :443<br/>(HTTPS)"]
@@ -29,7 +29,7 @@ flowchart LR
             TTYD["ttyd<br/>(socket UNIX)"]
             TMUX["tmux → Claude Code"]
             MCP["charles-mcp"]
-            AB["agente"]
+            AB["sonda"]
             DB[("SQLite")]
         end
         subgraph storage["Nó de storage"]
@@ -37,7 +37,7 @@ flowchart LR
             PROM["Prometheus"]
             BB["blackbox<br/>(internet)"]
             RES[("restic<br/>disco de backup")]
-            AS["agente"]
+            AS["sonda"]
         end
     end
     K -- HTTPS --> CAD
@@ -59,7 +59,7 @@ flowchart LR
 
 **Fluxo típico:** o Chromium do Display pede `https://charles.home.arpa`. O Caddy do Backend termina
 o HTTPS e repassa ao Core. O HUD consulta a API a cada poucos segundos; o Core junta dados do
-Prometheus (no nó de storage) e dos agentes de cada nó, e devolve tudo pronto para desenhar.
+Prometheus (no nó de storage) e das sondas de cada nó, e devolve tudo pronto para desenhar.
 O terminal do HUD é um `iframe` para o ttyd, que está preso dentro do tmux onde o Claude Code roda.
 
 ## 2. Componentes
@@ -74,7 +74,7 @@ api/              ← HTTP: rotas, validação de entrada, cookies, cabeçalhos 
 application/      ← casos de uso: o que o sistema faz (login, visão geral, tarefas, internet, avisos...)
   ports.py        ← CONTRATOS (interfaces) que a infraestrutura precisa cumprir
 domain/           ← regras puras: saúde dos nós, limite de foco, escopos, validações
-infrastructure/   ← detalhes: SQLite, Prometheus, agentes, GeoIP, Argon2, TOTP, systemd, Telegram
+infrastructure/   ← detalhes: SQLite, Prometheus, sondas, GeoIP, Argon2, TOTP, systemd, Telegram
 bootstrap.py      ← raiz de composição: o ÚNICO lugar que liga contratos a implementações
 ```
 
@@ -84,7 +84,7 @@ Por que isso importa na prática:
   preciso Pi, Prometheus nem rede. São 249 testes (cerca de 1 min; os de backup usam restic de verdade).
 - **Trocar uma peça não espalha mudança.** O "modo demo" é só outro conjunto de adaptadores
   ligado no `bootstrap.py` — nenhuma regra de negócio sabe que ele existe.
-- **Falha parcial não derruba o painel.** Se o Prometheus ou um agente cair, o caso de uso
+- **Falha parcial não derruba o painel.** Se o Prometheus ou uma sonda cair, o caso de uso
   devolve dados parciais e marca a fonte como degradada (o HUD mostra "fonte indisponível").
 
 Outros pontos do Core:
@@ -107,7 +107,7 @@ Outros pontos do Core:
 - **Reinício de serviços** (`application/services.py`): lista fechada no código *e* numa regra do
   polkit — o Core pede `systemctl restart` sem nunca ser root.
 
-### 2.2 Agente (`agent/charles_agent.py`)
+### 2.2 Sonda (`sonda/charles_sonda.py`)
 
 Um arquivo, **só biblioteca padrão do Python**, rodando em cada nó como usuário sem privilégio.
 Responde uma pergunta (`GET /v1/snapshot`), somente leitura:
@@ -158,7 +158,7 @@ Revisão de 2026-11 (cada item tem teste que reproduz o problema e prova a corre
 |---|---|---|
 | 2FA (TOTP) | um desafio e um código abrem **uma** sessão, mesmo com pedidos simultâneos | desafios no SQLite (migração 004); conferir + avançar contador + consumir numa transação `BEGIN IMMEDIATE` |
 | Kanban | o limite de "Fazendo" nunca é ultrapassado | contagem e gravação na mesma transação; editar uma tarefa não mexe na coluna (só "mover" muda, e confere o limite) |
-| Agentes | resposta autêntica e desta requisição | HMAC da resposta ligado ao nonce, status, carimbo e SHA-256 do corpo (SECURITY.md) |
+| Sondas | resposta autêntica e desta requisição | HMAC da resposta ligado ao nonce, status, carimbo e SHA-256 do corpo (SECURITY.md) |
 | Backup | nada de "sucesso" falso | COMPLETO / PARCIAL / FALHOU, banco do Core obrigatório e conferido, retenção só após completo |
 | Reinício | auditoria e intervalo refletem o que aconteceu | aceito / agendado / falhou; pedidos simultâneos do mesmo serviço viram um |
 | Inicialização | o Core sobe sem o nó de storage | `[prometheus]` opcional; certificado/senha/chave ausentes viram "indisponível: motivo", não traceback |
@@ -190,7 +190,7 @@ Estimativas de uso residente, para mostrar que cabe — e onde está o aperto:
 | Claude Code | 200–400 MB (maior variação) |
 | Charles Core (Python) | 60–90 MB (teto: 220 MB) |
 | Caddy | ~30 MB |
-| agente + node_exporter + ttyd + tmux | ~40 MB |
+| sonda + node_exporter + ttyd + tmux | ~40 MB |
 
 Mitigações: zram (swap comprimido na RAM), tetos de memória nos serviços (`MemoryMax`; no Claude
 também `MemoryHigh=480M`, que faz o kernel apertar antes de matar a sessão), heap do JavaScript
@@ -201,11 +201,11 @@ virar problema. Os valores acima ainda precisam ser validados no Pi real.
 
 Medido no Core (modo demonstração, x86_64; ARM64 deve ser parecido, não medido): **~55 MB em
 repouso**, pico de **~105 MB** durante um login (o Argon2id usa 46 MiB por verificação), 6 threads,
-memória estável em 58 MB depois de 3.000 requisições do painel (sem vazamento). O agente: **~24 MB**,
+memória estável em 58 MB depois de 3.000 requisições do painel (sem vazamento). A sonda: **~24 MB**,
 1 thread, estável depois de 1.000 requisições assinadas. Os tetos (`MemoryMax=220M` no Core) têm
 folga.
 
-**Somando os tetos do Backend** (Core 220 + Claude 600 + Caddy ~30 + agente/node_exporter ~40 +
+**Somando os tetos do Backend** (Core 220 + Claude 600 + Caddy ~30 + sonda/node_exporter ~40 +
 sistema ~120) dá ~1 GB: é o nó mais apertado. Os tetos são máximos, não uso típico; o `MemoryHigh=480M`
 do Claude faz o kernel apertar antes. **Não** adicione serviços ao Backend.
 
@@ -213,8 +213,8 @@ do Claude faz o kernel apertar antes. **Não** adicione serviços ao Backend.
 
 | Pi | Roda | Não rodar ali |
 |---|---|---|
-| Backend | Core, Caddy, Claude Code + ttyd, agente, node_exporter | Prometheus, Docker, Chromium |
-| Display | Chromium (kiosk), agente, node_exporter | Prometheus, Docker, backup |
+| Backend | Core, Caddy, Claude Code + ttyd, sonda, node_exporter | Prometheus, Docker, Chromium |
+| Display | Chromium (kiosk), sonda, node_exporter | Prometheus, Docker, backup |
 
 Sem um terceiro aparelho não há Prometheus, monitor de internet nem backup fora do cartão SD do
 Backend; o Core sobe mesmo assim e o painel mostra "não configurado" nessas fontes (DEPLOY.md →
@@ -229,7 +229,7 @@ Wyse 3040 ou o mini PC futuro): somados ao Chromium ou ao Claude, não cabem com
 | Prometheus | 320 MB (`CHARLES_MEM_PROMETHEUS`) | 100–200 MB (poucas centenas de séries, 15 dias) |
 | Caddy | 96 MB | ~30 MB |
 | blackbox | 64 MB | ~15 MB |
-| agente + node_exporter | — | ~30 MB |
+| sonda + node_exporter | — | ~30 MB |
 | restic (backup) | 300 MB (`MemoryMax`) | só de madrugada, ~100–200 MB |
 
 A **soma dos tetos passa de 1 GB** — de propósito: teto é o máximo que cada um pode usar antes de
@@ -275,8 +275,8 @@ Renovação automática sem intervenção. A confiança é estabelecida uma vez:
 copiado via SSH e conferido pela impressão digital. *Descartado:* CA offline com OpenSSL
 (renovação manual anual — fácil de esquecer).
 
-**ADR-06 — Agente autenticado por HMAC, não TLS.**
-O agente não tem certificado; a assinatura com carimbo de tempo e nonce impede uso por quem não
+**ADR-06 — Sonda autenticada por HMAC, não TLS.**
+A sonda não tem certificado; a assinatura com carimbo de tempo e nonce impede uso por quem não
 tem a chave e impede reenvio de requisição capturada. *Risco aceito:* a resposta (lista de
 conexões) trafega em texto na LAN — dado de baixo impacto.
 
@@ -316,7 +316,7 @@ periódico — consome dados da franquia, depende de servidor de terceiros e med
 do dia a dia (latência e perda dizem mais).
 
 **ADR-14 — Reinício de serviços: lista fechada em dois lugares.**
-O Core precisa reiniciar o terminal/agente/ele mesmo sem virar root. Uma regra do polkit permite
+O Core precisa reiniciar o terminal/sonda/ele mesmo sem virar root. Uma regra do polkit permite
 ao usuário `charles-core` **só** o verbo `restart` em 4 units; a mesma lista existe no código, e
 um teste garante que as duas batem (e executa a regra). Mesmo um bug no Core não dá poder sobre
 outras units.
@@ -329,11 +329,11 @@ outras units.
 | Backup (script real) | restic e sqlite3 reais: completo + restauração, backend fora, sem chave, rsync falhando, banco ausente/antigo/corrompido, restic falhando, retenção preservada, recuperação |
 | Unitário (domínio/aplicação) | regras de saúde, limite de foco, prazos, escopos, TOTP (vetor do RFC 6238), sessões, PIN, diagnóstico de internet, contagem de quedas, quando avisar (silêncio, carência, fila sem internet) |
 | API (TestClient) | cookies, CSRF, cabeçalhos, bloqueio de tela, terminal, tokens, limites, reinício de serviços |
-| Integração | agente real ↔ cliente do Core (HMAC); MCP real ↔ API real; regra do polkit executada; ciclo de avisos dentro do app |
+| Integração | sonda real ↔ cliente do Core (HMAC); MCP real ↔ API real; regra do polkit executada; ciclo de avisos dentro do app |
 | Regras de alerta | `promtool test rules`: operadora fora, roteador fora, só DNS, lenta + perda, perda sem falso "sem internet", blackbox parado |
 | Front-end | Playwright/Chromium (`make hud-smoke`, 16 passos): login, painel, tarefas/projetos/prazos, histórico, serviços, internet, globo, vitrine, 3 tamanhos de tela, nenhum "null/undefined/NaN" na tela, zero erros de console/CSP |
 | Deploy | ShellCheck, `systemd-analyze verify/security`, `caddy validate`, `make deploy-check` (`promtool`, blackbox `--config.check`, `docker compose config`) |
-| Ponta a ponta | Core em modo produção + Prometheus/Caddy/blackbox reais em Docker + agente real + backup real com restic |
+| Ponta a ponta | Core em modo produção + Prometheus/Caddy/blackbox reais em Docker + sonda real + backup real com restic |
 
 **Ainda não validado em hardware real** (depende dos Pis e do nó de storage): os scripts de
 bootstrap completos, o kiosk na tela física, o desempenho do Claude Code num Pi de 1 GB e os

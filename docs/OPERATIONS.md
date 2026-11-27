@@ -18,7 +18,7 @@ Pedidos que usam as ferramentas do Charles (MCP):
 - "A internet caiu hoje?" · "Como esteve a temperatura do Pi Display nas últimas 24 h?"
 - "Crie uma tarefa urgente do projeto Homelab para sexta: trocar a fonte do Pi Display" ·
   "O que vence esta semana no projeto ADS?" · "Conclua a tarefa 7" · "O backup está em dia?"
-- "O terminal travou, reinicie" (o Claude pode reiniciar terminal, agente e Core — nunca a própria
+- "O terminal travou, reinicie" (o Claude pode reiniciar terminal, sonda e Core — nunca a própria
   sessão; tudo fica na auditoria e, com Telegram, chega aviso no celular)
 
 ## Usar o painel
@@ -32,7 +32,7 @@ Pedidos que usam as ferramentas do Charles (MCP):
   **operadora** (reinicie o modem/ONT e, se continuar, ligue para ela); só DNS falhando → troque o
   DNS do roteador para `1.1.1.1` e `8.8.8.8`.
 - **Reiniciar um serviço do Charles:** clique em "Pi Backend ›" → lista no fim da janela →
-  **Reiniciar** e depois **Confirmar?**. Só 4 serviços (Claude, terminal, agente, Core).
+  **Reiniciar** e depois **Confirmar?**. Só 4 serviços (Claude, terminal, sonda, Core).
   - "Reiniciando: X (pedido aceito)" = o systemd aceitou; o mesmo serviço só pode ser reiniciado
     de novo depois de 1 minuto.
   - Reiniciar o **Core** é "agendado": ele responde primeiro e reinicia logo depois (o painel some
@@ -68,7 +68,7 @@ Configuração inicial: DEPLOY.md, seção 10. No dia a dia:
 
 ```bash
 $ADMIN check                                   # diagnóstico completo
-systemctl status charles-core charles-claude charles-ttyd caddy charles-agent
+systemctl status charles-core charles-claude charles-ttyd caddy charles-sonda
 journalctl -u charles-core -n 50 --no-pager    # logs do Core (JSON, um evento por linha)
 $ADMIN audit --limit 30                        # logins, bloqueios, tokens
 sudo fail2ban-client status sshd               # IPs bloqueados
@@ -102,12 +102,12 @@ bootstrap remove o container antigo (`up --remove-orphans`); os dados em `/srv/d
 ser apagados quando você tiver certeza de que tem tudo no GitHub. Os dados do Prometheus passam para `/srv/data/prometheus`
 (o histórico antigo, em `/var/lib/charles-storage/prometheus`, não é migrado).
 
-**Ordem de atualização (importante a partir desta versão):** os agentes agora **assinam as
-respostas** e o Core passa a **exigir** essa assinatura. Agente novo + Core antigo funciona (o Core
-antigo ignora a assinatura); agente antigo + Core novo **não** (o nó aparece "inacessível: resposta
-sem assinatura (agente desatualizado?)"). Por isso:
-1. atualize primeiro os nós que só têm agente: **display** (e o **storage**, se existir);
-2. por último o **backend** (o bootstrap dele atualiza o agente do backend e o Core juntos).
+**Ordem de atualização (importante a partir desta versão):** as sondas agora **assinam as
+respostas** e o Core passa a **exigir** essa assinatura. Sonda nova + Core antigo funciona (o Core
+antigo ignora a assinatura); sonda antiga + Core novo **não** (o nó aparece "inacessível: resposta
+sem assinatura (sonda desatualizada?)"). Por isso:
+1. atualize primeiro os nós que só têm sonda: **display** (e o **storage**, se existir);
+2. por último o **backend** (o bootstrap dele atualiza a sonda do backend e o Core juntos).
 O banco é migrado sozinho quando o Core sobe (migração `004_totp_challenges.sql`: só **cria** uma
 tabela; nenhum dado existente é alterado). Mesmo assim, faça uma cópia antes:
 `sudo -u charles-core charles-admin --config /etc/charles/core.toml backup-db /var/backups/charles --keep 7 --group-readable`.
@@ -224,7 +224,7 @@ o storage, copie de vez em quando para o seu PC:
 | Terminal: "Terminal bloqueado" | sessão expirou / tela bloqueada | entre de novo ou desbloqueie com o PIN |
 | Código do 2FA sempre "inválido" | relógio do Pi ou do celular errado | `timedatectl` (deve dizer *synchronized: yes*); o painel alerta "relógio sem sincronizar" |
 | Nó "fora do ar" | desligado, sem rede, ou node_exporter parado | `ping`, `systemctl status prometheus-node-exporter`, `sudo ufw status` |
-| "Agente do nó X inacessível" | agente parado ou chave diferente | `systemctl status charles-agent`; compare `agent-key` do nó com `agent-key-X` no backend |
+| "Sonda do nó X inacessível" | sonda parada ou chave diferente | `systemctl status charles-sonda`; compare `sonda-key` do nó com `sonda-key-X` no backend |
 | "Fonte indisponível: prometheus" | storage desligado, senha ou certificado errados | `$ADMIN check` mostra o motivo exato |
 | Display com tela preta | X ou Chromium caíram | ele reabre sozinho; se não: `sudo systemctl restart getty@tty1` |
 | Display mostra erro de certificado | certificado do backend não instalado/mudou | rode o bootstrap do display com `--backend-ca` |
@@ -244,10 +244,10 @@ o storage, copie de vez em quando para o seu PC:
 
 | Caminho | O quê |
 |---|---|
-| `/etc/charles/` | configuração (`core.toml`, `agent.env`, `caddy.env`) |
+| `/etc/charles/` | configuração (`core.toml`, `sonda.env`, `caddy.env`) |
 | `/etc/charles/credentials/` | segredos (nunca copie para fora sem criptografia) |
 | `/etc/charles/pki/` | certificados raiz para distribuir |
-| `/opt/charles/` | código instalado (Core, MCP, HUD, agente, scripts) |
+| `/opt/charles/` | código instalado (Core, MCP, HUD, sonda, scripts) |
 | `/var/lib/charles/` | banco do Core e bases de geolocalização |
 | `/var/backups/charles/` | cópias diárias do banco (o storage puxa daqui) |
 | `/opt/charles/storage/` | (storage) compose, Caddyfile, Prometheus (+ regras), blackbox, senha do Prometheus |

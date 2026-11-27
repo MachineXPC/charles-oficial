@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Etapas comuns a todos os nós: sistema atualizado, SSH só com chave, firewall,
-# fail2ban, atualizações automáticas, node_exporter e o agente do Charles.
+# fail2ban, atualizações automáticas, node_exporter e a sonda do Charles.
 # shellcheck disable=SC2154  # variáveis CHARLES_* vêm de load_cluster_env
 
 node_ip() {
@@ -34,7 +34,7 @@ $CHARLES_STORAGE_IP $CHARLES_STORAGE_DOMAIN"
   setup_unattended_upgrades
   setup_fail2ban
   setup_firewall "$role"
-  install_agent "$role"
+  install_sonda "$role"
   if is_raspberry_pi; then
     setup_pi_extras
   fi
@@ -119,11 +119,11 @@ setup_firewall() {
       ;;
     display)
       ufw allow from "$CHARLES_STORAGE_IP" to any port 9100 proto tcp comment 'charles: metricas' >/dev/null
-      ufw allow from "$CHARLES_BACKEND_IP" to any port 9101 proto tcp comment 'charles: agente' >/dev/null
+      ufw allow from "$CHARLES_BACKEND_IP" to any port 9101 proto tcp comment 'charles: sonda' >/dev/null
       ;;
     storage)
       ufw allow from "$CHARLES_LAN_CIDR" to any port 80,443 proto tcp comment 'charles: git/https' >/dev/null
-      ufw allow from "$CHARLES_BACKEND_IP" to any port 9101 proto tcp comment 'charles: agente' >/dev/null
+      ufw allow from "$CHARLES_BACKEND_IP" to any port 9101 proto tcp comment 'charles: sonda' >/dev/null
       ;;
   esac
   ufw --force enable >/dev/null
@@ -131,29 +131,47 @@ setup_firewall() {
   ufw status | sed -n '5,$p' | sed 's/^/      /'
 }
 
-install_agent() {
+# Até 2026-11 a sonda se chamava "agente" (charles-agent). "Agente" agora é a IA; se o nó já tinha
+# a versão antiga, para o serviço velho (liberaria a porta 9101) e reaproveita as chaves.
+migrate_old_agent() {
+  if [[ -f /etc/systemd/system/charles-agent.service ]]; then
+    systemctl disable --now charles-agent >/dev/null 2>&1 || true
+    rm -f /etc/systemd/system/charles-agent.service "$ETC/agent.env"
+    systemctl daemon-reload
+    ok "serviço antigo charles-agent removido (agora é charles-sonda)"
+  fi
+  local old new
+  for old in "$CREDS"/agent-key*; do
+    [[ -e $old ]] || continue
+    new=$CREDS/sonda-key${old#"$CREDS"/agent-key}
+    [[ -e $new ]] || mv "$old" "$new"
+  done
+}
+
+install_sonda() {
   local role=$1 bind peers assistant=""
-  step "Agente do Charles"
+  step "Sonda do Charles"
+  migrate_old_agent
   ensure_group charles-sec
-  ensure_system_user charles-agent
-  usermod -aG charles-sec charles-agent
-  put "$REPO_ROOT/agent/charles_agent.py" "$OPT/agent/charles_agent.py" 0644
+  ensure_system_user charles-sonda
+  usermod -aG charles-sec charles-sonda
+  put "$REPO_ROOT/sonda/charles_sonda.py" "$OPT/sonda/charles_sonda.py" 0644
   install -d -m 0755 "$ETC"
   install -d -m 0750 -o root -g root "$CREDS"
-  ensure_secret "$CREDS/agent-key" root:root 0600
+  ensure_secret "$CREDS/sonda-key" root:root 0600
   if [[ $role == backend ]]; then
     ensure_assistant_user
     bind=127.0.0.1; peers=127.0.0.1; assistant=charles
   else
     bind=$(node_ip "$role"); peers=$CHARLES_BACKEND_IP
   fi
-  NODE=$role AGENT_BIND=$bind AGENT_PEERS=$peers ASSISTANT_USER=$assistant \
-    render "$REPO_ROOT/deploy/common/agent.env.tmpl" "$ETC/agent.env" 0644
-  put "$REPO_ROOT/deploy/common/charles-agent.service" /etc/systemd/system/charles-agent.service
+  NODE=$role SONDA_BIND=$bind SONDA_PEERS=$peers ASSISTANT_USER=$assistant \
+    render "$REPO_ROOT/deploy/common/sonda.env.tmpl" "$ETC/sonda.env" 0644
+  put "$REPO_ROOT/deploy/common/charles-sonda.service" /etc/systemd/system/charles-sonda.service
   systemctl daemon-reload
-  systemctl enable charles-agent >/dev/null 2>&1
-  systemctl restart charles-agent
-  ok "agente ouvindo em $bind:9101 (aceita só $peers, com assinatura HMAC)"
+  systemctl enable charles-sonda >/dev/null 2>&1
+  systemctl restart charles-sonda
+  ok "sonda ouvindo em $bind:9101 (aceita só $peers, com assinatura HMAC)"
 }
 
 # Usuário comum "charles": dono da sessão do Claude. Sem sudo e sem acesso aos segredos.

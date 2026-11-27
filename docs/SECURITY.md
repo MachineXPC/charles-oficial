@@ -11,7 +11,7 @@ supõe que a anterior pode falhar.
 | Login da Anthropic no Pi | Dá acesso à sua assinatura |
 | Banco do Core | Hash da senha, segredo do 2FA, PIN, tarefas, auditoria |
 | Backups | Cópia de tudo acima |
-| Segredos (chaves dos agentes, senha do Prometheus, tokens) | Abrem as outras portas |
+| Segredos (chaves das sondas, senha do Prometheus, tokens) | Abrem as outras portas |
 
 ## 2. De quem
 
@@ -30,10 +30,10 @@ roteador. Para acesso de fora no futuro, use uma VPN (ex.: WireGuard/Tailscale),
 
 ### Rede
 - **ufw** em todos os nós: nega toda entrada por padrão. Só passa o necessário, e de quem precisa
-  (ex.: métricas `:9100` só a partir do IP do storage; agente `:9101` só a partir do backend).
+  (ex.: métricas `:9100` só a partir do IP do storage; sonda `:9101` só a partir do backend).
 - SSH só da LAN e com **limite de taxa** (`ufw limit`).
 - Portas internas presas a `127.0.0.1` (Core, Prometheus, blackbox) ou a socket UNIX (ttyd).
-- O agente atende no máximo 8 requisições ao mesmo tempo (acima disso, 503): uma enxurrada de
+- A sonda atende no máximo 8 requisições ao mesmo tempo (acima disso, 503): uma enxurrada de
   conexões não esgota a memória do Pi.
 - Caddy recusa qualquer IP fora das faixas privadas (segunda barreira se o roteador falhar).
 - No storage, Caddy/Prometheus usam a rede do host justamente para que o **ufw continue valendo**
@@ -43,17 +43,17 @@ roteador. Para acesso de fora no futuro, use uma VPN (ex.: WireGuard/Tailscale),
 - HTTPS em tudo que o navegador toca (Caddy, autoridade interna, renovação automática, HSTS).
 - Confiança no certificado raiz estabelecida **via SSH** e conferida pela impressão digital
   (`scripts/install-ca.sh`), nunca baixada por HTTP.
-- Agentes: requisições **e respostas** assinadas com HMAC-SHA256 (protocolo abaixo).
+- Sondas: requisições **e respostas** assinadas com HMAC-SHA256 (protocolo abaixo).
 
-#### Protocolo Core ↔ agente
-Mesma chave secreta de 256 bits nos dois lados (`agent-key`), que nunca trafega.
+#### Protocolo Core ↔ sonda
+Mesma chave secreta de 256 bits nos dois lados (`sonda-key`), que nunca trafega.
 
-**Requisição** (Core → agente), cabeçalhos:
+**Requisição** (Core → sonda), cabeçalhos:
 `X-Charles-Timestamp` (Unix, s), `X-Charles-Nonce` (128 bits aleatórios, hex) e
 `X-Charles-Signature = HMAC-SHA256(chave, "MÉTODO\nCAMINHO\nTIMESTAMP\nNONCE")`.
-O agente recusa (401) assinatura errada, relógio fora de ±30 s e nonce repetido (anti-replay).
+A sonda recusa (401) assinatura errada, relógio fora de ±30 s e nonce repetido (anti-replay).
 
-**Resposta** (agente → Core), só para requisições já autenticadas — o agente não assina nada para
+**Resposta** (sonda → Core), só para requisições já autenticadas — a sonda não assina nada para
 quem não tem a chave:
 `X-Charles-Response-Timestamp` e
 `X-Charles-Response-Signature = HMAC-SHA256(chave, "charles-resp-v1\nMÉTODO\nCAMINHO\nNONCE-DA-REQUISIÇÃO\nSTATUS\nTIMESTAMP\nSHA256-HEX-DO-CORPO")`.
@@ -61,12 +61,12 @@ O Core lê o corpo (até 2 MB), recalcula e compara com `hmac.compare_digest`, e
 resposta sem assinatura, assinatura errada, corpo ou status alterados, resposta de **outra**
 requisição (nonce diferente) e resposta com carimbo fora de ±30 s. Só depois o JSON é lido e validado.
 Isso impede que alguém no meio da LAN troque conexões, bloqueios ou o status do Claude sem o Core
-perceber (há teste com um intermediário real alterando um byte da resposta do agente de verdade).
+perceber (há teste com um intermediário real alterando um byte da resposta da sonda de verdade).
 Não há criptografia: o conteúdo (lista de conexões) continua legível na LAN — risco aceito (ADR-06).
 
-**Compatibilidade:** agente novo + Core antigo funciona (cabeçalhos extras são ignorados); agente
-antigo + Core novo é recusado com "resposta sem assinatura (agente desatualizado?)". Atualize os
-agentes primeiro e o Core por último (OPERATIONS.md → "Atualizar").
+**Compatibilidade:** sonda nova + Core antigo funciona (cabeçalhos extras são ignorados); sonda
+antigo + Core novo é recusado com "resposta sem assinatura (sonda desatualizada?)". Atualize as
+sondas primeiro e o Core por último (OPERATIONS.md → "Atualizar").
 
 ### Sistema operacional
 - SSH **só com chave**, sem root, `AllowUsers` explícito. O script **se recusa** a desligar a senha
@@ -82,7 +82,7 @@ agentes primeiro e o Core por último (OPERATIONS.md → "Atualizar").
   vez de derrubar o nó. O bootstrap avisa se o kernel estiver sem o cgroup de memória.
 
 ### Serviços (isolamento)
-- **Um usuário por função:** `charles` (Claude), `charles-core` (API), `charles-agent` (leitura de
+- **Um usuário por função:** `charles` (Claude), `charles-core` (API), `charles-sonda` (leitura de
   `/proc`), `charles-backup` (só `rsync` de leitura), `kiosk` (só o navegador).
 - Sandbox do systemd. Nota de exposição (`systemd-analyze security`, 0 = máximo isolamento):
 
@@ -90,7 +90,7 @@ agentes primeiro e o Core por último (OPERATIONS.md → "Atualizar").
   |---|---|
   | charles-db-backup | 0.7 |
   | charles-core | 1.4 |
-  | charles-agent | 1.6 |
+  | charles-sonda | 1.6 |
   | charles-rpi-metrics | 3.8 |
   | charles-claude / charles-ttyd | 4.6 (precisa de JIT e *namespaces* para o próprio sandbox do Claude Code) |
 
@@ -128,7 +128,7 @@ agentes primeiro e o Core por último (OPERATIONS.md → "Atualizar").
 - Ações sensíveis (usuário, 2FA, PIN, tokens) **só existem na CLI local** — não há rota HTTP para elas.
 - Validação estrita de entrada; erros nunca ecoam o que foi enviado (nem senhas).
 - Limite de corpo (64 KB), cabeçalhos de segurança, documentação da API desligada em produção.
-- Todo dado externo (agentes, Prometheus, Telegram) é validado antes de usar: um nó comprometido não
+- Todo dado externo (sondas, Prometheus, Telegram) é validado antes de usar: um nó comprometido não
   derruba o Core.
 
 ### Interface (HUD)
@@ -155,7 +155,7 @@ O Claude pode ler algo malicioso e ser induzido a agir. Por isso:
 
 ### Dados e backup
 - Banco com permissão `0600`; segredos em `/etc/charles/credentials` (`0640 root:charles-core`).
-- O agente recebe a chave via `LoadCredential` do systemd (nem o usuário do agente lê o arquivo).
+- A sonda recebe a chave via `LoadCredential` do systemd (nem o usuário da sonda lê o arquivo).
 - Backup **restic criptografado** em disco separado, retenção 7/4/6, verificação a cada execução.
   Resultado em três níveis (COMPLETO / PARCIAL / FALHOU) com alerta próprio para cada um; um backup sem
   o banco do Core nunca conta como completo, uma cópia velha do banco nunca entra como atual, e a
@@ -180,7 +180,7 @@ O Claude pode ler algo malicioso e ser induzido a agir. Por isso:
 - Imagens Docker com versão fixa; repositórios do Caddy e do Docker com chave GPG.
 - **Dependabot** abre PRs semanais com versões novas (pip, GitHub Actions, imagens do storage).
   Nada é atualizado sozinho: cada PR passa pelo CI e por você (e, no pip, por `make lock`).
-- O agente usa só a biblioteca padrão: zero dependências.
+- A sonda usa só a biblioteca padrão: zero dependências.
 
 ## 4. Inventário de segredos
 
@@ -189,7 +189,7 @@ O Claude pode ler algo malicioso e ser induzido a agir. Por isso:
 | Senha do painel | hash no banco | — | `charles-admin user-password` |
 | Segredo 2FA | banco | Core | `charles-admin totp-disable` + `totp-enable` |
 | PIN | hash no banco | — | `charles-admin pin-set` |
-| Chave de cada agente | `/etc/charles/credentials/agent-key` (nó) + `agent-key-<nó>` (backend) | agente (via systemd) / Core | apague no nó, rode o bootstrap, `charles-secret` no backend |
+| Chave de cada sonda | `/etc/charles/credentials/sonda-key` (nó) + `sonda-key-<nó>` (backend) | sonda (via systemd) / Core | apague no nó, rode o bootstrap, `charles-secret` no backend |
 | Senha do Prometheus | storage `credentials/prometheus-password` + backend | Caddy (hash bcrypt) / Core | apague no storage, rode o bootstrap, `charles-secret` no backend |
 | Token do MCP | `/home/charles/.config/charles/mcp.token` (0600) | Claude | `charles-admin token-revoke claude-mcp`, apague o arquivo, rode o bootstrap |
 | Token do bot do Telegram | backend `credentials/telegram-bot-token` | Core | @BotFather → `/revoke`, depois `charles-secret telegram-bot-token` |
@@ -200,7 +200,7 @@ O Claude pode ler algo malicioso e ser induzido a agir. Por isso:
 
 1. **Acesso físico ao Pi** = tudo. Quem tira o cartão SD lê os dados (o SD não é criptografado —
    criptografar o SD de um Raspberry Pi exigiria digitar senha a cada boot). Mantenha os aparelhos em lugar seu.
-2. **A resposta dos agentes não é criptografada** (lista de conexões em texto na LAN). Ela é
+2. **A resposta das sondas não é criptografada** (lista de conexões em texto na LAN). Ela é
    *assinada* (não dá para alterar), mas dá para ler.
 3. **Backup no mesmo nó de storage**: protege de disco que morre e de erro humano, não de roubo, incêndio
    ou raio. Próximo passo recomendado: uma cópia externa (HD que fica fora de casa, ou restic para

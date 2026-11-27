@@ -1,11 +1,11 @@
-"""Cliente dos agentes dos nós. Cada requisição é assinada com HMAC-SHA256 + carimbo de
+"""Cliente das sondas dos nós. Cada requisição é assinada com HMAC-SHA256 + carimbo de
 tempo + nonce: a chave nunca trafega na rede e uma requisição capturada não pode ser
 reenviada (replay).
 
-A resposta também é conferida: o agente a assina com a mesma chave, presa ao nonce desta
+A resposta também é conferida: a sonda a assina com a mesma chave, presa ao nonce desta
 requisição, ao método, ao caminho, ao status, a um carimbo de tempo e ao SHA-256 do corpo.
 Resposta sem assinatura, com assinatura errada, antiga ou de outra requisição é recusada.
-Protocolo completo em docs/SECURITY.md ("Protocolo Core ↔ agente")."""
+Protocolo completo em docs/SECURITY.md ("Protocolo Core ↔ sonda")."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ import httpx
 
 from ..domain.errors import UpstreamUnavailableError
 from ..domain.monitoring import AssistantStatus
-from ..domain.network import AgentSnapshot, Ban, Connection, Direction, normalize_ip
+from ..domain.network import Ban, Connection, Direction, SondaSnapshot, normalize_ip
 
 MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 MAX_RESPONSE_SKEW_SECONDS = 30
@@ -39,7 +39,7 @@ def sign(key: bytes, method: str, path: str, timestamp: int, nonce: str) -> str:
 
 
 def sign_response(key: bytes, method: str, path: str, nonce: str, status: int, timestamp: int, body: bytes) -> str:
-    """Assinatura da resposta do agente: igual à de agent/charles_agent.py."""
+    """Assinatura da resposta da sonda: igual à de sonda/charles_sonda.py."""
     digest = hashlib.sha256(body).hexdigest()
     message = f"{RESPONSE_SIGNATURE_VERSION}\n{method.upper()}\n{path}\n{nonce}\n{status}\n{timestamp}\n{digest}"
     return hmac.new(key, message.encode(), hashlib.sha256).hexdigest()
@@ -59,7 +59,7 @@ def verify_response(
     raw_ts = headers.get("X-Charles-Response-Timestamp", "")
     signature = headers.get("X-Charles-Response-Signature", "")
     if not raw_ts or not signature:
-        return "resposta sem assinatura (agente desatualizado? atualize o agente do nó)"
+        return "resposta sem assinatura (sonda desatualizada? atualize a sonda do nó)"
     try:
         timestamp = int(raw_ts)
     except ValueError:
@@ -83,7 +83,7 @@ def signed_headers(key: bytes, method: str, path: str, now: Callable[[], float] 
 
 
 @dataclass(frozen=True, slots=True)
-class AgentEndpoint:
+class SondaEndpoint:
     node: str
     base_url: str
     key: bytes
@@ -99,12 +99,12 @@ def _ts(raw: Any) -> datetime | None:
     return None
 
 
-def parse_snapshot(node: str, body: Any) -> AgentSnapshot:
-    """Valida tudo que vem do agente: um nó comprometido não deve conseguir derrubar o Core."""
+def parse_snapshot(node: str, body: Any) -> SondaSnapshot:
+    """Valida tudo que vem da sonda: um nó comprometido não deve conseguir derrubar o Core."""
     if not isinstance(body, dict) or body.get("version") != 1:
-        raise UpstreamUnavailableError(f"agente:{node}", "versão de protocolo desconhecida")
+        raise UpstreamUnavailableError(f"sonda:{node}", "versão de protocolo desconhecida")
     if body.get("node") != node:
-        raise UpstreamUnavailableError(f"agente:{node}", "agente respondeu com outro nome de nó")
+        raise UpstreamUnavailableError(f"sonda:{node}", "sonda respondeu com outro nome de nó")
 
     connections: list[Connection] = []
     for item in (body.get("connections") or [])[:MAX_CONNECTIONS]:
@@ -133,7 +133,7 @@ def parse_snapshot(node: str, body: Any) -> AgentSnapshot:
     if isinstance(raw_assistant, dict) and isinstance(raw_assistant.get("running"), bool):
         assistant = AssistantStatus(running=raw_assistant["running"], since=_ts(raw_assistant.get("since")))
 
-    return AgentSnapshot(
+    return SondaSnapshot(
         node=node,
         collected_at=_ts(body.get("collected_at")) or datetime.now(UTC),
         connections=tuple(connections),
@@ -142,11 +142,11 @@ def parse_snapshot(node: str, body: Any) -> AgentSnapshot:
     )
 
 
-class HttpAgentGateway:
+class HttpSondaGateway:
     def __init__(
         self,
         client: httpx.AsyncClient,
-        endpoints: Sequence[AgentEndpoint],
+        endpoints: Sequence[SondaEndpoint],
         clock: Callable[[], float] = time.time,
         unavailable: dict[str, str] | None = None,
     ) -> None:
@@ -159,11 +159,11 @@ class HttpAgentGateway:
     def nodes(self) -> Sequence[str]:
         return [*self._endpoints, *(n for n in self._unavailable if n not in self._endpoints)]
 
-    async def snapshot(self, node: str) -> AgentSnapshot:
+    async def snapshot(self, node: str) -> SondaSnapshot:
         if node in self._unavailable:
-            raise UpstreamUnavailableError(f"agente:{node}", self._unavailable[node])
+            raise UpstreamUnavailableError(f"sonda:{node}", self._unavailable[node])
         endpoint = self._endpoints[node]
-        source = f"agente:{node}"
+        source = f"sonda:{node}"
         url = endpoint.base_url.rstrip("/") + SNAPSHOT_PATH
         headers = signed_headers(endpoint.key, "GET", SNAPSHOT_PATH, now=self._now)
         nonce = headers["X-Charles-Nonce"]

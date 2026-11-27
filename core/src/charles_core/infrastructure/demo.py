@@ -21,7 +21,7 @@ from ..domain.monitoring import (
     NodeMetrics,
     history_step,
 )
-from ..domain.network import AgentSnapshot, Ban, Connection, Direction, GeoLocation
+from ..domain.network import Ban, Connection, Direction, GeoLocation, SondaSnapshot
 from ..domain.services import CATALOG, ServiceState, ServiceStatus
 from ..domain.storage import BackupStatus, Volume
 
@@ -188,11 +188,11 @@ _LAN = {"backend": "192.168.1.10", "display": "192.168.1.11", "storage": "192.16
 _ALWAYS_ON = "160.79.104.10"  # Anthropic
 
 
-class DemoAgentGateway:
+class DemoSondaGateway:
     def nodes(self) -> Sequence[str]:
         return list(_LAYOUT)
 
-    async def snapshot(self, node: str) -> AgentSnapshot:
+    async def snapshot(self, node: str) -> SondaSnapshot:
         now = datetime.now(UTC)
         # Destinos vêm e vão (15% de chance de sumir a cada leitura), exceto a Anthropic:
         # a sessão do Claude fica sempre aberta. (Também deixa os testes determinísticos.)
@@ -215,7 +215,7 @@ class DemoAgentGateway:
         assistant = None
         if node == "backend":
             assistant = AssistantStatus(running=True, since=now - timedelta(hours=3, minutes=20))
-        return AgentSnapshot(
+        return SondaSnapshot(
             node=node, collected_at=now, connections=tuple(conns), bans=tuple(bans), assistant=assistant
         )
 

@@ -82,9 +82,9 @@ trust_backend_ca() {
 display_summary() {
   step "Display pronto. Próximos passos"
   cat <<EOF
-  1. No backend, cadastre a chave deste agente:
-       (aqui)    sudo cat $CREDS/agent-key
-       (backend) sudo charles-secret agent-key-display && sudo systemctl restart charles-core
+  1. No backend, cadastre a chave desta sonda:
+       (aqui)    sudo cat $CREDS/sonda-key
+       (backend) sudo charles-secret sonda-key-display && sudo systemctl restart charles-core
   2. Reinicie este Pi:  sudo reboot
      Ele vai ligar direto no painel. Na primeira vez, faça login e marque
      "Este é o painel fixo" — depois ele só pede o PIN quando bloquear.

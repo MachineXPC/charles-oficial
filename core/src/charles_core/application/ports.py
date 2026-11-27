@@ -11,7 +11,7 @@ from typing import Protocol
 from ..domain.auth import ApiToken, Scope, Session, User
 from ..domain.internet import InternetSeries, ProbeReading
 from ..domain.monitoring import Alert, NodeHistory, NodeInfo, NodeMetrics
-from ..domain.network import AgentSnapshot, GeoLocation
+from ..domain.network import GeoLocation, SondaSnapshot
 from ..domain.notify import TrackedAlert
 from ..domain.services import ServiceStatus
 from ..domain.storage import BackupStatus, Volume
@@ -48,9 +48,9 @@ class MetricsSource(Protocol):
     async def node_history(self, node: str, hours: int) -> NodeHistory: ...
 
 
-class AgentGateway(Protocol):
+class SondaGateway(Protocol):
     def nodes(self) -> Sequence[str]: ...
-    async def snapshot(self, node: str) -> AgentSnapshot: ...
+    async def snapshot(self, node: str) -> SondaSnapshot: ...
 
 
 class GeoLocator(Protocol):

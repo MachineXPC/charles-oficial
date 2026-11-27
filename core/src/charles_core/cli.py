@@ -174,7 +174,7 @@ def cmd_check(settings: Settings, _: argparse.Namespace) -> int:
         net = await container.network.picture()
         for failed in net.failed_nodes:
             failures += 1
-            print(f"[FALHA] agente do nó {failed} inacessível")
+            print(f"[FALHA] sonda do nó {failed} inacessível")
         storage = await container.storage.summary()
         for failed in storage.failed_sources:
             if no_storage and failed == "prometheus":

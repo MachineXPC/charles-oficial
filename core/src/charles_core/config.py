@@ -13,6 +13,7 @@ from typing import Annotated, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import (
+    AliasChoices,
     BaseModel,
     ConfigDict,
     Field,
@@ -102,13 +103,16 @@ class NodeConfig(_Model):
     name: Annotated[str, Field(pattern=NAME_RE)]
     label: Annotated[str, Field(min_length=1, max_length=40)]
     role: Annotated[str, Field(pattern=r"^(backend|display|storage)$")]
-    agent_url: str | None = None
-    agent_key_secret: str | None = None
+    # Antes se chamavam agent_url/agent_key_secret: os nomes antigos continuam aceitos.
+    sonda_url: Annotated[str | None, Field(validation_alias=AliasChoices("sonda_url", "agent_url"))] = None
+    sonda_key_secret: Annotated[
+        str | None, Field(validation_alias=AliasChoices("sonda_key_secret", "agent_key_secret"))
+    ] = None
 
     @model_validator(mode="after")
-    def _agent(self) -> NodeConfig:
-        if self.agent_url and not self.agent_key_secret:
-            raise ValueError(f"nó {self.name}: agent_url exige agent_key_secret")
+    def _sonda(self) -> NodeConfig:
+        if self.sonda_url and not self.sonda_key_secret:
+            raise ValueError(f"nó {self.name}: sonda_url exige sonda_key_secret")
         return self
 
 

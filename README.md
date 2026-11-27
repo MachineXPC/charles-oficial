@@ -74,7 +74,7 @@ Dia a dia, atualizações, backup/restauração e solução de problemas: [docs/
 
 ```
 core/        Charles Core — API, autenticação, regras (Python/FastAPI, arquitetura em camadas)
-agent/       agente de cada nó (Python, só biblioteca padrão)
+sonda/       sonda de monitoramento de cada nó (Python, só biblioteca padrão)
 mcp/         servidor MCP: as ferramentas do Claude
 web/         HUD (HTML/CSS/JS puro, sem build)
 deploy/      configurações: systemd, Caddy, Prometheus, Compose, kiosk, hardening
@@ -99,7 +99,7 @@ concorrência (2FA, limite de tarefas, reinícios) e do script de backup real co
 10 cenários de teste das regras de alerta (`promtool test rules`: internet e backup), um roteiro de 16 passos no Chromium (`make hud-smoke`), validação de
 todas as configurações com as ferramentas oficiais (`caddy validate`, `promtool`, blackbox
 `--config.check`, `docker compose config`, `systemd-analyze`, ShellCheck) e testes de ponta a ponta
-com Prometheus, blackbox e Caddy reais em Docker, agente real e backup real.
+com Prometheus, blackbox e Caddy reais em Docker, sonda real e backup real.
 
 **Ainda não validado no hardware de verdade**: a execução completa dos scripts de bootstrap nos
 Pis e no nó de storage, o kiosk na tela física, o desempenho do Claude Code num Pi de 1 GB e os

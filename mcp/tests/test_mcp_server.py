@@ -151,7 +151,7 @@ async def test_service_tools(container: bootstrap.Container) -> None:
 async def test_restart_needs_scope(container: bootstrap.Container) -> None:
     server = server_for(container, ["status:read"], name="so-leitura")
     with pytest.raises(ToolError, match="403"):
-        await server.call_tool("charles_restart_service", {"service": "agent"})
+        await server.call_tool("charles_restart_service", {"service": "sonda"})
 
 
 async def test_internet_tool(container: bootstrap.Container) -> None:

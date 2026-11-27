@@ -46,7 +46,7 @@ class RateLimitedError(DomainError):
 
 
 class UpstreamUnavailableError(Exception):
-    """Uma fonte externa (Prometheus, agente, Telegram) falhou. Não é erro de domínio:
+    """Uma fonte externa (Prometheus, sonda, Telegram) falhou. Não é erro de domínio:
     o Core continua respondendo com dados parciais e marca a fonte como degradada."""
 
     def __init__(self, source: str, detail: str) -> None:

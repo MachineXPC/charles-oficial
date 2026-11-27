@@ -26,7 +26,7 @@ fmt: ## formata o código
 	$(BIN)/ruff check --fix .
 
 typecheck: ## mypy em modo estrito
-	$(BIN)/mypy core/src mcp/src agent/charles_agent.py
+	$(BIN)/mypy core/src mcp/src sonda/charles_sonda.py
 
 test: ## testes automatizados
 	$(BIN)/pytest

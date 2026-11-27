@@ -19,7 +19,7 @@ KEY = "k" * 64
 def settings(tmp_path: Path, **extra: Any) -> Settings:
     creds = tmp_path / "creds"
     creds.mkdir(exist_ok=True)
-    (creds / "agent-key-backend").write_text(KEY)
+    (creds / "sonda-key-backend").write_text(KEY)
     return Settings.model_validate(
         {
             "secrets_dir": str(creds),
@@ -30,15 +30,15 @@ def settings(tmp_path: Path, **extra: Any) -> Settings:
                     "name": "backend",
                     "label": "Pi Backend",
                     "role": "backend",
-                    "agent_url": "http://127.0.0.1:9",
-                    "agent_key_secret": "agent-key-backend",
+                    "sonda_url": "http://127.0.0.1:9",
+                    "sonda_key_secret": "sonda-key-backend",
                 },
                 {
                     "name": "display",
                     "label": "Pi Display",
                     "role": "display",
-                    "agent_url": "http://127.0.0.1:9",
-                    "agent_key_secret": "agent-key-display",
+                    "sonda_url": "http://127.0.0.1:9",
+                    "sonda_key_secret": "sonda-key-display",
                 },
             ],
             **extra,
@@ -77,7 +77,7 @@ async def test_storage_not_installed_yet(tmp_path: Path, prometheus: dict[str, s
     assert reason in sources["prometheus"]
 
 
-async def test_missing_agent_key_marks_only_that_node(tmp_path: Path) -> None:
+async def test_missing_sonda_key_marks_only_that_node(tmp_path: Path) -> None:
     container = bootstrap.build_container(settings(tmp_path))
     snapshots = container.network
     picture = await snapshots.picture()
@@ -85,12 +85,12 @@ async def test_missing_agent_key_marks_only_that_node(tmp_path: Path) -> None:
     assert "display" in picture.failed_nodes
 
 
-async def test_missing_agent_key_reason_is_explicit(tmp_path: Path) -> None:
-    from charles_core.infrastructure.agents import HttpAgentGateway
+async def test_missing_sonda_key_reason_is_explicit(tmp_path: Path) -> None:
+    from charles_core.infrastructure.sondas import HttpSondaGateway
 
-    gateway = HttpAgentGateway(None, [], unavailable={"display": "chave do agente ainda não instalada"})  # type: ignore[arg-type]
+    gateway = HttpSondaGateway(None, [], unavailable={"display": "chave da sonda ainda não instalada"})  # type: ignore[arg-type]
     assert list(gateway.nodes()) == ["display"]
-    with pytest.raises(UpstreamUnavailableError, match="chave do agente"):
+    with pytest.raises(UpstreamUnavailableError, match="chave da sonda"):
         await gateway.snapshot("display")
 
 

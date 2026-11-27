@@ -1,16 +1,16 @@
 from __future__ import annotations
 
 from ..domain.network import (
-    AgentSnapshot,
     Ban,
     Connection,
     HomeLocation,
     NetworkPicture,
+    SondaSnapshot,
     aggregate_destinations,
     build_threats,
 )
 from .cache import AsyncTTLCache
-from .monitoring import AgentSnapshots
+from .monitoring import SondaSnapshots
 from .ports import Clock, GeoLocator
 
 
@@ -19,7 +19,7 @@ class NetworkService:
 
     def __init__(
         self,
-        snapshots: AgentSnapshots,
+        snapshots: SondaSnapshots,
         geo: GeoLocator,
         home: HomeLocation,
         clock: Clock,
@@ -42,7 +42,7 @@ class NetworkService:
         bans: list[Ban] = []
         failed: list[str] = []
         for node, snap in snaps.items():
-            if isinstance(snap, AgentSnapshot):
+            if isinstance(snap, SondaSnapshot):
                 connections.extend(snap.connections)
                 bans.extend(snap.bans)
             else:

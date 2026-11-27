@@ -11,9 +11,9 @@ from typing import Any
 import httpx
 import pytest
 
-import charles_agent as ag
+import charles_sonda as ag
 from charles_core.domain.network import Direction
-from charles_core.infrastructure.agents import AgentEndpoint, HttpAgentGateway, signed_headers
+from charles_core.infrastructure.sondas import HttpSondaGateway, SondaEndpoint, signed_headers
 
 KEY = b"0" * 64
 
@@ -122,43 +122,43 @@ class TestAssistant:
 
 class TestConfig:
     def test_load_config_validation(self, tmp_path: Path) -> None:
-        key = tmp_path / "agent-key"
+        key = tmp_path / "sonda-key"
         key.write_text("a" * 64)
         cfg = ag.load_config(
             {
-                "CHARLES_AGENT_NODE": "display",
+                "CHARLES_SONDA_NODE": "display",
                 "CREDENTIALS_DIRECTORY": str(tmp_path),
-                "CHARLES_AGENT_ALLOWED_PEERS": "192.168.1.10",
+                "CHARLES_SONDA_ALLOWED_PEERS": "192.168.1.10",
             }
         )
         assert cfg.node == "display" and cfg.allowed_peers == {"192.168.1.10"}
         with pytest.raises(SystemExit):
-            ag.load_config({"CHARLES_AGENT_NODE": "../x", "CHARLES_AGENT_KEY_FILE": str(key)})
+            ag.load_config({"CHARLES_SONDA_NODE": "../x", "CHARLES_SONDA_KEY_FILE": str(key)})
         key.write_text("curta")
         with pytest.raises(SystemExit, match="curta"):
-            ag.load_config({"CHARLES_AGENT_NODE": "display", "CHARLES_AGENT_KEY_FILE": str(key)})
+            ag.load_config({"CHARLES_SONDA_NODE": "display", "CHARLES_SONDA_KEY_FILE": str(key)})
 
 
 @pytest.fixture
-def running_agent(tmp_path: Path) -> Iterator[tuple[str, ag.Agent]]:
+def running_sonda(tmp_path: Path) -> Iterator[tuple[str, ag.Sonda]]:
     proc = tmp_path / "proc"
     (proc / "net").mkdir(parents=True)
     (proc / "net" / "tcp").write_text(PROC_TCP)
     bans = tmp_path / "bans.log"
     bans.write_text(f"{int(time.time())}|45.155.205.233|sshd\n")
-    agent = ag.Agent(ag.AgentConfig(node="backend", key=KEY, port=0, bans_file=bans, proc_root=proc))
-    server = ag.ThreadingHTTPServer(("127.0.0.1", 0), ag.make_handler(agent))
+    sonda = ag.Sonda(ag.SondaConfig(node="backend", key=KEY, port=0, bans_file=bans, proc_root=proc))
+    server = ag.ThreadingHTTPServer(("127.0.0.1", 0), ag.make_handler(sonda))
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
-    yield f"http://127.0.0.1:{server.server_address[1]}", agent
+    yield f"http://127.0.0.1:{server.server_address[1]}", sonda
     server.shutdown()
     server.server_close()
 
 
-async def test_core_gateway_talks_to_real_agent(running_agent: tuple[str, ag.Agent]) -> None:
-    url, _ = running_agent
+async def test_core_gateway_talks_to_real_sonda(running_sonda: tuple[str, ag.Sonda]) -> None:
+    url, _ = running_sonda
     async with httpx.AsyncClient(trust_env=False) as http:
-        snapshot = await HttpAgentGateway(http, [AgentEndpoint("backend", url, KEY)]).snapshot("backend")
+        snapshot = await HttpSondaGateway(http, [SondaEndpoint("backend", url, KEY)]).snapshot("backend")
         assert snapshot.node == "backend"
         assert any(c.direction is Direction.INBOUND and c.remote_ip == "192.168.1.11" for c in snapshot.connections)
         assert snapshot.bans[0].ip == "45.155.205.233"
@@ -170,31 +170,31 @@ async def test_core_gateway_talks_to_real_agent(running_agent: tuple[str, ag.Age
         assert "Python" not in (await http.get(url + "/healthz")).headers.get("server", "")
 
 
-async def test_wrong_node_name_is_rejected(running_agent: tuple[str, ag.Agent]) -> None:
+async def test_wrong_node_name_is_rejected(running_sonda: tuple[str, ag.Sonda]) -> None:
     from charles_core.domain.errors import UpstreamUnavailableError
 
-    url, _ = running_agent
+    url, _ = running_sonda
     async with httpx.AsyncClient(trust_env=False) as http:
         with pytest.raises(UpstreamUnavailableError, match="outro nome"):
-            await HttpAgentGateway(http, [AgentEndpoint("display", url, KEY)]).snapshot("display")
+            await HttpSondaGateway(http, [SondaEndpoint("display", url, KEY)]).snapshot("display")
 
 
-async def test_peer_allowlist(running_agent: tuple[str, ag.Agent]) -> None:
-    url, agent = running_agent
-    agent.config.allowed_peers = frozenset({"192.168.1.10"})
+async def test_peer_allowlist(running_sonda: tuple[str, ag.Sonda]) -> None:
+    url, sonda = running_sonda
+    sonda.config.allowed_peers = frozenset({"192.168.1.10"})
     async with httpx.AsyncClient(trust_env=False) as http:
         assert (await http.get(url + "/healthz")).status_code == 403
 
 
 # ------------------------------------------------------------------ respostas assinadas
 class TestResponseSignature:
-    """O Core só aceita a resposta se ela foi assinada pelo agente para AQUELA requisição."""
+    """O Core só aceita a resposta se ela foi assinada pela sonda para AQUELA requisição."""
 
     BODY = b'{"version":1,"node":"backend","collected_at":1700000000,"connections":[],"bans":[]}'
 
-    def _gateway(self, handler: Any, now: float) -> tuple[HttpAgentGateway, httpx.AsyncClient]:
+    def _gateway(self, handler: Any, now: float) -> tuple[HttpSondaGateway, httpx.AsyncClient]:
         http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-        return HttpAgentGateway(http, [AgentEndpoint("backend", "http://agente", KEY)], clock=lambda: now), http
+        return HttpSondaGateway(http, [SondaEndpoint("backend", "http://sonda", KEY)], clock=lambda: now), http
 
     def _responder(
         self,
@@ -225,8 +225,8 @@ class TestResponseSignature:
         async with http:
             return await gateway.snapshot("backend")
 
-    def test_agent_and_core_compute_the_same_signature(self) -> None:
-        from charles_core.infrastructure.agents import sign_response
+    def test_sonda_and_core_compute_the_same_signature(self) -> None:
+        from charles_core.infrastructure.sondas import sign_response
 
         args = (KEY, "GET", ag.SNAPSHOT_PATH, "ab" * 16, 200, 1_700_000_000, self.BODY)
         assert ag.sign_response(*args) == sign_response(*args)
@@ -243,7 +243,7 @@ class TestResponseSignature:
             ({"nonce_override": "cd" * 16}, "assinatura da resposta inválida"),  # resposta de OUTRA requisição
             ({"ts_offset": -120}, "resposta antiga"),
             ({"sign_status": 500}, "assinatura da resposta inválida"),  # status trocado de 500 para 200
-            ({"unsigned": True}, "sem assinatura"),  # agente antigo
+            ({"unsigned": True}, "sem assinatura"),  # sonda antiga
         ],
     )
     async def test_tampered_or_foreign_responses_are_rejected(self, kwargs: dict[str, Any], reason: str) -> None:
@@ -254,18 +254,18 @@ class TestResponseSignature:
 
     async def test_size_limit_still_applies(self) -> None:
         from charles_core.domain.errors import UpstreamUnavailableError
-        from charles_core.infrastructure.agents import MAX_RESPONSE_BYTES
+        from charles_core.infrastructure.sondas import MAX_RESPONSE_BYTES
 
         big = b" " * (MAX_RESPONSE_BYTES + 1)
         with pytest.raises(UpstreamUnavailableError, match="grande demais"):
             await self._snapshot(self._responder(body=big))
 
 
-async def test_man_in_the_middle_on_real_agent_is_detected(running_agent: tuple[str, ag.Agent]) -> None:
-    """Um intermediário repassa a resposta VERDADEIRA do agente real, trocando um IP no corpo."""
+async def test_man_in_the_middle_on_real_sonda_is_detected(running_sonda: tuple[str, ag.Sonda]) -> None:
+    """Um intermediário repassa a resposta VERDADEIRA da sonda real, trocando um IP no corpo."""
     from charles_core.domain.errors import UpstreamUnavailableError
 
-    url, _ = running_agent
+    url, _ = running_sonda
 
     def mitm(request: httpx.Request) -> httpx.Response:
         real = httpx.get(str(request.url), headers=dict(request.headers), trust_env=False)
@@ -275,12 +275,12 @@ async def test_man_in_the_middle_on_real_agent_is_detected(running_agent: tuple[
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(mitm)) as http:
         with pytest.raises(UpstreamUnavailableError, match="adulterada"):
-            await HttpAgentGateway(http, [AgentEndpoint("backend", url, KEY)]).snapshot("backend")
+            await HttpSondaGateway(http, [SondaEndpoint("backend", url, KEY)]).snapshot("backend")
 
 
 def test_concurrency_cap_answers_busy(tmp_path: Path) -> None:
-    agent = ag.Agent(ag.AgentConfig(node="backend", key=KEY, port=0, bans_file=None, proc_root=tmp_path))
-    server = ag.ThreadingHTTPServer(("127.0.0.1", 0), ag.make_handler(agent, max_concurrent=0))
+    sonda = ag.Sonda(ag.SondaConfig(node="backend", key=KEY, port=0, bans_file=None, proc_root=tmp_path))
+    server = ag.ThreadingHTTPServer(("127.0.0.1", 0), ag.make_handler(sonda, max_concurrent=0))
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:

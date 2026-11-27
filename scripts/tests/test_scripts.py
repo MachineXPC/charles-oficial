@@ -94,11 +94,11 @@ def test_other_templates_render(tmp_path: Path) -> None:
     _render(ROOT / "deploy/storage/prometheus.yml.tmpl", tmp_path / "prometheus.yml")
     assert "192.168.1.11:9100" in (tmp_path / "prometheus.yml").read_text()
     _render(
-        ROOT / "deploy/common/agent.env.tmpl",
-        tmp_path / "agent.env",
-        {"NODE": "display", "AGENT_BIND": "192.168.1.11", "AGENT_PEERS": "192.168.1.10", "ASSISTANT_USER": ""},
+        ROOT / "deploy/common/sonda.env.tmpl",
+        tmp_path / "sonda.env",
+        {"NODE": "display", "SONDA_BIND": "192.168.1.11", "SONDA_PEERS": "192.168.1.10", "ASSISTANT_USER": ""},
     )
-    assert "CHARLES_AGENT_NODE=display" in (tmp_path / "agent.env").read_text()
+    assert "CHARLES_SONDA_NODE=display" in (tmp_path / "sonda.env").read_text()
     _render(ROOT / "deploy/common/sshd-charles.conf.tmpl", tmp_path / "sshd.conf", {"ALLOW_USERS": "daniel"})
     assert "PasswordAuthentication no" in (tmp_path / "sshd.conf").read_text()
 

@@ -22,10 +22,10 @@ from ..domain.monitoring import (
     evaluate_node,
     worst,
 )
-from ..domain.network import AgentSnapshot
+from ..domain.network import SondaSnapshot
 from ..domain.services import ServiceState
 from .cache import AsyncTTLCache
-from .ports import AgentGateway, Clock, MetricsSource
+from .ports import Clock, MetricsSource, SondaGateway
 from .services import ServiceControl
 
 log = logging.getLogger(__name__)
@@ -37,11 +37,11 @@ def _describe(exc: BaseException) -> str:
     return type(exc).__name__
 
 
-class AgentSnapshots:
-    """Busca os 'retratos' dos agentes de todos os nós em paralelo, com cache curto.
+class SondaSnapshots:
+    """Busca os 'retratos' das sondas de todos os nós em paralelo, com cache curto.
     Compartilhado entre monitoramento (status do Claude) e rede (globo)."""
 
-    def __init__(self, gateway: AgentGateway, cache: AsyncTTLCache, ttl: float = 5.0) -> None:
+    def __init__(self, gateway: SondaGateway, cache: AsyncTTLCache, ttl: float = 5.0) -> None:
         self._gateway = gateway
         self._cache = cache
         self._ttl = ttl
@@ -49,16 +49,16 @@ class AgentSnapshots:
     def nodes(self) -> Sequence[str]:
         return self._gateway.nodes()
 
-    async def all(self) -> dict[str, AgentSnapshot | BaseException]:
-        return await self._cache.get_or_load("agents:all", self._load, self._ttl)
+    async def all(self) -> dict[str, SondaSnapshot | BaseException]:
+        return await self._cache.get_or_load("sondas:all", self._load, self._ttl)
 
-    async def _load(self) -> dict[str, AgentSnapshot | BaseException]:
+    async def _load(self) -> dict[str, SondaSnapshot | BaseException]:
         names = list(self._gateway.nodes())
         results = await asyncio.gather(*(self._gateway.snapshot(n) for n in names), return_exceptions=True)
-        out: dict[str, AgentSnapshot | BaseException] = {}
+        out: dict[str, SondaSnapshot | BaseException] = {}
         for name, result in zip(names, results, strict=True):
             if isinstance(result, BaseException):
-                log.warning("agente do nó %s indisponível: %s", name, _describe(result), extra={"node": name})
+                log.warning("sonda do nó %s indisponível: %s", name, _describe(result), extra={"node": name})
             out[name] = result
         return out
 
@@ -68,7 +68,7 @@ class MonitoringService:
         self,
         nodes: Sequence[NodeInfo],
         metrics: MetricsSource,
-        snapshots: AgentSnapshots,
+        snapshots: SondaSnapshots,
         assistant_node: str | None,
         thresholds: Thresholds,
         clock: Clock,
@@ -90,7 +90,7 @@ class MonitoringService:
         return await self._cache.get_or_load("overview", self._load, self._ttl)
 
     async def _services_health(self) -> list[Health]:
-        """Terminal ou agente parados viram motivo no reator. (A sessão do Claude já é coberta pelo
+        """Terminal ou sonda parados viram motivo no reator. (A sessão do Claude já é coberta pelo
         status do assistente, e o Core obviamente está de pé se está respondendo.)"""
         if self._services is None:
             return []
@@ -144,10 +144,10 @@ class MonitoringService:
         assistant = AssistantStatus(running=None)
         if self._assistant_node and not isinstance(snaps, BaseException):
             snap = snaps.get(self._assistant_node)
-            if isinstance(snap, AgentSnapshot) and snap.assistant is not None:
+            if isinstance(snap, SondaSnapshot) and snap.assistant is not None:
                 assistant = snap.assistant
             elif isinstance(snap, BaseException):
-                sources.append(SourceStatus(f"agente:{self._assistant_node}", False, _describe(snap)))
+                sources.append(SourceStatus(f"sonda:{self._assistant_node}", False, _describe(snap)))
 
         statuses = []
         for info in self._nodes:

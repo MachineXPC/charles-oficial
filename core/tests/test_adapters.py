@@ -125,9 +125,9 @@ def test_example_configs_are_valid() -> None:
 
 
 def test_secret_store_blocks_path_traversal(tmp_path: Path) -> None:
-    (tmp_path / "agent-key-backend").write_text(" abc \n")
+    (tmp_path / "sonda-key-backend").write_text(" abc \n")
     store = SecretStore(tmp_path)
-    assert store.read("agent-key-backend") == "abc"
+    assert store.read("sonda-key-backend") == "abc"
     for bad in ["../etc/passwd", "a/b", "", "UPPER"]:
         with pytest.raises(ConfigError):
             store.read(bad)

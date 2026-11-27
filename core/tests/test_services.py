@@ -80,12 +80,12 @@ async def test_disabled_actions(control: tuple[ServiceControl, FakeManager, list
 def test_parse_systemctl_show() -> None:
     out = (
         "Id=charles-ttyd.service\nActiveState=active\nSubState=running\nActiveEnterTimestamp=@1700000000\n"
-        "NRestarts=2\n\nId=charles-agent.service\nActiveState=failed\nSubState=failed\nActiveEnterTimestamp=\n"
+        "NRestarts=2\n\nId=charles-sonda.service\nActiveState=failed\nSubState=failed\nActiveEnterTimestamp=\n"
         "NRestarts=\n\nId=sshd.service\nActiveState=active\n"
     )
     parsed = parse_show(out)
     assert parsed["charles-ttyd.service"].restarts == 2 and parsed["charles-ttyd.service"].healthy
-    assert parsed["charles-agent.service"].state is ServiceState.FAILED
+    assert parsed["charles-sonda.service"].state is ServiceState.FAILED
     assert "sshd.service" not in parsed  # só units da lista
 
 
@@ -117,7 +117,7 @@ def test_polkit_rule_logic() -> None:
 def test_services_api(client: Any) -> None:
     login(client)
     data = client.get("/api/v1/services").json()
-    assert data["enabled"] is True and {s["key"] for s in data["services"]} == {"claude", "terminal", "agent", "core"}
+    assert data["enabled"] is True and {s["key"] for s in data["services"]} == {"claude", "terminal", "sonda", "core"}
     ok = client.post("/api/v1/services/terminal/restart", headers=H)
     assert ok.status_code == 202 and "Terminal" in ok.json()["message"]
     assert client.post("/api/v1/services/terminal/restart", headers=H).status_code == 429
@@ -125,13 +125,13 @@ def test_services_api(client: Any) -> None:
     assert client.post("/api/v1/services/terminal/restart").status_code == 403  # sem Origin (CSRF)
 
     client.post("/api/v1/auth/lock", headers=H)
-    assert client.post("/api/v1/services/agent/restart", headers=H).status_code == 423  # bloqueado
+    assert client.post("/api/v1/services/sonda/restart", headers=H).status_code == 423  # bloqueado
     assert client.get("/api/v1/services").status_code == 200  # status continua visível
 
 
 def test_token_without_scope_cannot_restart(client: Any) -> None:
     token, _ = client.container.auth.create_token("leitura", ["status:read"], None)
-    resp = client.post("/api/v1/services/agent/restart", headers={"Authorization": f"Bearer {token}"})
+    resp = client.post("/api/v1/services/sonda/restart", headers={"Authorization": f"Bearer {token}"})
     assert resp.status_code == 403
 
 
@@ -186,13 +186,13 @@ async def test_failed_restart_does_not_hold_cooldown(
     manager = ScriptedManager(behavior)
     svc = make_control(db, clock, manager, now)
     with pytest.raises(error):
-        await svc.restart("agent", PERSON, None)
+        await svc.restart("sonda", PERSON, None)
     assert events(db) == ["service_restart_failed"]  # nunca "service_restart"
     with pytest.raises(RateLimitedError, match="falhou há instantes"):
-        await svc.restart("agent", PERSON, None)  # espera curta contra rajada...
+        await svc.restart("sonda", PERSON, None)  # espera curta contra rajada...
     now[0] += 11  # ...de 10 s, não o intervalo de 60 s de um sucesso
     manager.behavior = "accept"
-    assert (await svc.restart("agent", PERSON, None)).outcome.value == "accepted"
+    assert (await svc.restart("sonda", PERSON, None)).outcome.value == "accepted"
     assert events(db) == ["service_restart_failed", "service_restart"]
 
 
@@ -240,7 +240,7 @@ async def test_systemd_manager_with_fake_systemctl(tmp_path: Any, monkeypatch: p
         "#!/bin/sh\n"
         'case "$3" in\n'
         "  charles-ttyd.service) exit 0 ;;\n"
-        '  charles-agent.service) echo "Failed to restart: Access denied" ; exit 1 ;;\n'
+        '  charles-sonda.service) echo "Failed to restart: Access denied" ; exit 1 ;;\n'
         "  charles-claude.service) sleep 5 ;;\n"
         "esac\n"
     )
@@ -250,7 +250,7 @@ async def test_systemd_manager_with_fake_systemctl(tmp_path: Any, monkeypatch: p
     manager = systemd.SystemdServiceManager()
     await manager.restart("charles-ttyd.service")
     with pytest.raises(PermissionDeniedError, match="polkit"):
-        await manager.restart("charles-agent.service")
+        await manager.restart("charles-sonda.service")
     with pytest.raises(UpstreamUnavailableError, match="não respondeu"):
         await manager.restart("charles-claude.service")
     with pytest.raises(PermissionDeniedError, match="fora da lista"):
