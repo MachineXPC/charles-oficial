@@ -1,4 +1,4 @@
-# Charles V1 — regras de alerta. Aparecem no HUD (painel Alertas) e no reator de status.
+# Charles V2 — regras de alerta. Aparecem no HUD (painel Alertas) e no reator de status.
 # severity: critical (vermelho), warning (âmbar), info (só informa).
 groups:
   - name: charles-nodes

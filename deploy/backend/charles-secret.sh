@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Grava um segredo do Core sem que ele apareça na tela nem no histórico do terminal.
-# Uso:  sudo charles-secret agent-key-display     (depois cole o valor e tecle Enter)
+# Uso:  sudo charles-secret sonda-key-display     (depois cole o valor e tecle Enter)
 set -Eeuo pipefail
 
 name=${1:-}
 if [[ ! $name =~ ^[a-z0-9][a-z0-9-]{0,63}$ ]]; then
-  echo "Uso: sudo charles-secret NOME   (ex.: agent-key-display, prometheus-password, telegram-bot-token)" >&2
+  echo "Uso: sudo charles-secret NOME   (ex.: sonda-key-display, prometheus-password, telegram-bot-token)" >&2
   exit 2
 fi
 if [[ $EUID -ne 0 ]]; then

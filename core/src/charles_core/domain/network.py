@@ -40,7 +40,7 @@ def ip_scope(raw: str) -> IpScope:
 
 
 def normalize_ip(raw: str) -> str | None:
-    """Valida e normaliza um IP vindo de fora (agente). Retorna None se inválido."""
+    """Valida e normaliza um IP vindo de fora (sonda). Retorna None se inválido."""
     try:
         ip = ipaddress.ip_address(raw.strip())
     except (ValueError, AttributeError):
@@ -68,7 +68,7 @@ class Ban:
 
 
 @dataclass(frozen=True, slots=True)
-class AgentSnapshot:
+class SondaSnapshot:
     node: str
     collected_at: datetime
     connections: tuple[Connection, ...] = ()

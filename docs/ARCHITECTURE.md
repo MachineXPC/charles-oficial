@@ -1,4 +1,4 @@
-# Arquitetura do Charles V1
+# Arquitetura do Charles V2
 
 Este documento explica **como o Charles é montado e por quê**. Cada decisão importante tem um
 registro (ADR) no fim, com o motivo e o que foi descartado.
@@ -21,7 +21,7 @@ flowchart LR
         PC["Seu PC / celular<br/>(navegador)"]
         subgraph display["Pi Display"]
             K["Chromium kiosk"]
-            AD["agente"]
+            AD["sonda"]
         end
         subgraph backend["Pi Backend"]
             CAD["Caddy :443<br/>(HTTPS)"]
@@ -29,7 +29,7 @@ flowchart LR
             TTYD["ttyd<br/>(socket UNIX)"]
             TMUX["tmux → Claude Code"]
             MCP["charles-mcp"]
-            AB["agente"]
+            AB["sonda"]
             DB[("SQLite")]
         end
         subgraph storage["Nó de storage"]
@@ -37,7 +37,7 @@ flowchart LR
             PROM["Prometheus"]
             BB["blackbox<br/>(internet)"]
             RES[("restic<br/>disco de backup")]
-            AS["agente"]
+            AS["sonda"]
         end
     end
     K -- HTTPS --> CAD
@@ -59,7 +59,7 @@ flowchart LR
 
 **Fluxo típico:** o Chromium do Display pede `https://charles.home.arpa`. O Caddy do Backend termina
 o HTTPS e repassa ao Core. O HUD consulta a API a cada poucos segundos; o Core junta dados do
-Prometheus (no nó de storage) e dos agentes de cada nó, e devolve tudo pronto para desenhar.
+Prometheus (no nó de storage) e das sondas de cada nó, e devolve tudo pronto para desenhar.
 O terminal do HUD é um `iframe` para o ttyd, que está preso dentro do tmux onde o Claude Code roda.
 
 ## 2. Componentes
@@ -74,17 +74,17 @@ api/              ← HTTP: rotas, validação de entrada, cookies, cabeçalhos 
 application/      ← casos de uso: o que o sistema faz (login, visão geral, tarefas, internet, avisos...)
   ports.py        ← CONTRATOS (interfaces) que a infraestrutura precisa cumprir
 domain/           ← regras puras: saúde dos nós, limite de foco, escopos, validações
-infrastructure/   ← detalhes: SQLite, Prometheus, agentes, GeoIP, Argon2, TOTP, systemd, Telegram
+infrastructure/   ← detalhes: SQLite, Prometheus, sondas, GeoIP, Argon2, TOTP, systemd, Telegram
 bootstrap.py      ← raiz de composição: o ÚNICO lugar que liga contratos a implementações
 ```
 
 Por que isso importa na prática:
 
 - **Testável sem hardware.** As regras (domínio) e os casos de uso são testados com dublês; não é
-  preciso Pi, Prometheus nem rede. São 249 testes (cerca de 1 min; os de backup usam restic de verdade).
+  preciso Pi, Prometheus nem rede. São 380 testes (cerca de 1 min; os de backup usam restic de verdade).
 - **Trocar uma peça não espalha mudança.** O "modo demo" é só outro conjunto de adaptadores
   ligado no `bootstrap.py` — nenhuma regra de negócio sabe que ele existe.
-- **Falha parcial não derruba o painel.** Se o Prometheus ou um agente cair, o caso de uso
+- **Falha parcial não derruba o painel.** Se o Prometheus ou uma sonda cair, o caso de uso
   devolve dados parciais e marca a fonte como degradada (o HUD mostra "fonte indisponível").
 
 Outros pontos do Core:
@@ -107,7 +107,32 @@ Outros pontos do Core:
 - **Reinício de serviços** (`application/services.py`): lista fechada no código *e* numa regra do
   polkit — o Core pede `systemctl restart` sem nunca ser root.
 
-### 2.2 Agente (`agent/charles_agent.py`)
+### 2.1.1 Workspace (projetos) — Etapa 2 do [plano de evolução](ROADMAP.md)
+
+Infraestrutura genérica para qualquer tipo de projeto (software, hardware, pesquisa, estudos...),
+dentro do próprio Core — sem processo novo nem dependência nova (o Pi Backend não tem RAM sobrando):
+
+| Peça | Onde | O que guarda |
+|---|---|---|
+| `projects` | migração 006 | nome (único, sem diferenciar maiúsculas/acentos), descrição, objetivos, contexto, situação, repositório |
+| `tasks.project_id` / `tasks.parent_id` | migração 006 | tarefa ligada ao projeto por chave real; subtarefas (1 nível) |
+| `project_entries` | migração 006 | registros tipados: anotação, decisão, pesquisa, referência, hipótese, experimento, resultado, problema, etapa, ideia |
+| `project_activity` | migração 006 | quem fez o quê (últimos 500 por projeto) |
+| `domain/projects.py` | domínio | regras: validação, tipos, situações com nome por tipo, links seguros, projeto arquivado congela |
+| `application/workspace.py` | aplicação | casos de uso, indicadores e o **resumo** ("continuar de onde parei") |
+
+Decisões:
+- **Um modelo de registro com tipo**, não uma tabela por assunto: documentação, decisões, pesquisas,
+  laboratório e problemas são o mesmo objeto com nomes diferentes. Os tipos ficam numa lista do
+  domínio (o banco não restringe o tipo): um tipo novo não exige migração.
+- **Resumo com tamanho fixo** em vez de "todo o histórico": é o que o Claude lê primeiro; economiza
+  tokens e nunca mistura projetos.
+- **Compatível com a versão anterior**: o rótulo de texto das tarefas (`tasks.project`) continua
+  espelhando o nome do projeto, então voltar ao Core antigo não perde rótulos. Digitar um projeto
+  novo numa tarefa continua funcionando (cria o projeto).
+- Contagem do limite de foco: só tarefas principais (subtarefas são o checklist de uma tarefa).
+
+### 2.2 Sonda (`sonda/charles_sonda.py`)
 
 Um arquivo, **só biblioteca padrão do Python**, rodando em cada nó como usuário sem privilégio.
 Responde uma pergunta (`GET /v1/snapshot`), somente leitura:
@@ -120,11 +145,12 @@ Cada requisição exige assinatura **HMAC-SHA256** de `método + caminho + carim
 
 ### 2.3 Servidor MCP (`mcp/`)
 
-Processo que o Claude Code inicia (stdio). Expõe 12 ferramentas: status, histórico de um nó,
-internet, rede, armazenamento, listar/criar/editar/mover/concluir tarefa, listar e reiniciar
-serviços. Fala com o Core usando um token com escopos
-`status:read, network:read, tasks:read, tasks:write, services:restart` — **sem** terminal, sem
-administração e sem apagar tarefas. O Claude não pode reiniciar a própria sessão (só uma pessoa,
+Processo que o Claude Code inicia (stdio). Expõe 19 ferramentas: status, histórico de um nó,
+internet, rede, armazenamento, listar/criar/editar/mover/concluir tarefa (e subtarefa), listar e
+reiniciar serviços, e 7 do Workspace (listar projetos, resumo do projeto, criar/editar projeto,
+registrar, listar e editar registros). Fala com o Core usando um token com escopos
+`status:read, network:read, tasks:read, tasks:write, services:restart, projects:read, projects:write`
+— **sem** terminal, sem administração e sem apagar tarefas, registros ou projetos. O Claude não pode reiniciar a própria sessão (só uma pessoa,
 pelo painel).
 
 ### 2.4 HUD (`web/`)
@@ -158,7 +184,7 @@ Revisão de 2026-11 (cada item tem teste que reproduz o problema e prova a corre
 |---|---|---|
 | 2FA (TOTP) | um desafio e um código abrem **uma** sessão, mesmo com pedidos simultâneos | desafios no SQLite (migração 004); conferir + avançar contador + consumir numa transação `BEGIN IMMEDIATE` |
 | Kanban | o limite de "Fazendo" nunca é ultrapassado | contagem e gravação na mesma transação; editar uma tarefa não mexe na coluna (só "mover" muda, e confere o limite) |
-| Agentes | resposta autêntica e desta requisição | HMAC da resposta ligado ao nonce, status, carimbo e SHA-256 do corpo (SECURITY.md) |
+| Sondas | resposta autêntica e desta requisição | HMAC da resposta ligado ao nonce, status, carimbo e SHA-256 do corpo (SECURITY.md) |
 | Backup | nada de "sucesso" falso | COMPLETO / PARCIAL / FALHOU, banco do Core obrigatório e conferido, retenção só após completo |
 | Reinício | auditoria e intervalo refletem o que aconteceu | aceito / agendado / falhou; pedidos simultâneos do mesmo serviço viram um |
 | Inicialização | o Core sobe sem o nó de storage | `[prometheus]` opcional; certificado/senha/chave ausentes viram "indisponível: motivo", não traceback |
@@ -166,6 +192,47 @@ Revisão de 2026-11 (cada item tem teste que reproduz o problema e prova a corre
 Por que SQLite com `BEGIN IMMEDIATE` e não locks em memória: o SQLite serializa essas transações
 entre threads **e** entre processos, então as garantias continuam valendo se um dia o Core rodar
 com mais de um processo — sem servidor extra (Redis etc.) num Pi de 1 GB.
+
+### 2.7 Agentes (IAs) e a bancada (`web/bancada/`) — etapa 1
+
+**Agente** = uma sessão do Claude Code trabalhando num worktree/branch próprio. **Sonda** = a coleta
+de monitoramento de cada nó (seção 2.2). Guia de uso: [AGENTES.md](AGENTES.md).
+
+```mermaid
+flowchart LR
+    subgraph srv["Máquina dos agentes (não os Pis)"]
+        A1["Claude Code<br/>worktree agent/x"] -- hook --> H["charles_hook.py"]
+        A2["Claude Code<br/>worktree agent/y"] -- hook --> H
+    end
+    H -- "HTTPS + token agentes:report<br/>(só relata)" --> CORE["Charles Core"]
+    CORE --> DB[("SQLite: agentes<br/>e decisões")]
+    CORE -- "SSE /api/v1/eventos<br/>(só O QUE mudou)" --> HUB["Hub (monitor central)"]
+    CORE -- SSE --> SAT["Satélites<br/>(painéis soltos)"]
+    CORE -. "aviso sem o comando" .-> TG(("Telegram"))
+    HUB -- "GET (agentes:read)" --> CORE
+    SAT -- GET --> CORE
+```
+
+- **Etapa 1 é somente leitura.** A única escrita é o relato dos hooks, com um token que só tem
+  `agentes:report` (sessões do painel nunca recebem esse escopo). Aprovar/negar continua no terminal
+  de cada agente; o hook relata o resultado (`PostToolUse` = aprovada, `PermissionDenied` = negada).
+- **Uma decisão vale uma vez.** `resolver()` é um `UPDATE … WHERE status = 'pendente'` numa
+  transação `BEGIN IMMEDIATE`: entre o terminal, o hub e os satélites, a primeira resolução vence
+  e as outras recebem "já resolvida". Há teste com 8 threads resolvendo ao mesmo tempo.
+- **Segredos somem antes de gravar.** O domínio (`domain/agentes.py`) esconde tokens, senhas,
+  chaves e `usuário:senha@` dos textos, tira caracteres de controle/bidi e corta tamanhos. O aviso
+  do Telegram leva só o nome do agente e o tipo, nunca o comando.
+- **Risco** (normal/alto/irreversível) é uma regra pura e testada: `rm -r`, `git push --force`,
+  `git reset --hard`, `DROP TABLE`, `dd of=`… são irreversíveis; `git push`, `sudo`, instalar
+  pacotes… são risco alto. É um alerta visual: quem barra é o diálogo de permissão do Claude Code.
+- **Cartão SD poupado.** A atividade (cada ação) fica só na memória do Core (300 itens). O agente
+  só é regravado quando muda de estado, ou no máximo 1×/min para o "último sinal".
+- **Várias janelas, um estado.** Cada painel é uma rota própria (`/bancada/painel.html?p=<id>`) e
+  cada janela relê os dados pela API quando o SSE avisa que algo mudou. As janelas nunca conversam
+  entre si; o servidor é a única fonte da verdade. A cada 15 s o fluxo confere a sessão: bloquear em
+  uma janela leva todas para o modo vitrine. Teto de 16 conexões SSE (configurável).
+- **Front sem build e sem terceiros**, como o HUD: mesmos `api.js`, `dom.js` e `globe.js`
+  (com paleta verde). O cluster 3D é SVG isométrico desenhado no navegador.
 
 ## 3. Discos do nó de storage
 
@@ -190,7 +257,7 @@ Estimativas de uso residente, para mostrar que cabe — e onde está o aperto:
 | Claude Code | 200–400 MB (maior variação) |
 | Charles Core (Python) | 60–90 MB (teto: 220 MB) |
 | Caddy | ~30 MB |
-| agente + node_exporter + ttyd + tmux | ~40 MB |
+| sonda + node_exporter + ttyd + tmux | ~40 MB |
 
 Mitigações: zram (swap comprimido na RAM), tetos de memória nos serviços (`MemoryMax`; no Claude
 também `MemoryHigh=480M`, que faz o kernel apertar antes de matar a sessão), heap do JavaScript
@@ -201,11 +268,11 @@ virar problema. Os valores acima ainda precisam ser validados no Pi real.
 
 Medido no Core (modo demonstração, x86_64; ARM64 deve ser parecido, não medido): **~55 MB em
 repouso**, pico de **~105 MB** durante um login (o Argon2id usa 46 MiB por verificação), 6 threads,
-memória estável em 58 MB depois de 3.000 requisições do painel (sem vazamento). O agente: **~24 MB**,
+memória estável em 58 MB depois de 3.000 requisições do painel (sem vazamento). A sonda: **~24 MB**,
 1 thread, estável depois de 1.000 requisições assinadas. Os tetos (`MemoryMax=220M` no Core) têm
 folga.
 
-**Somando os tetos do Backend** (Core 220 + Claude 600 + Caddy ~30 + agente/node_exporter ~40 +
+**Somando os tetos do Backend** (Core 220 + Claude 600 + Caddy ~30 + sonda/node_exporter ~40 +
 sistema ~120) dá ~1 GB: é o nó mais apertado. Os tetos são máximos, não uso típico; o `MemoryHigh=480M`
 do Claude faz o kernel apertar antes. **Não** adicione serviços ao Backend.
 
@@ -213,8 +280,8 @@ do Claude faz o kernel apertar antes. **Não** adicione serviços ao Backend.
 
 | Pi | Roda | Não rodar ali |
 |---|---|---|
-| Backend | Core, Caddy, Claude Code + ttyd, agente, node_exporter | Prometheus, Docker, Chromium |
-| Display | Chromium (kiosk), agente, node_exporter | Prometheus, Docker, backup |
+| Backend | Core, Caddy, Claude Code + ttyd, sonda, node_exporter | Prometheus, Docker, Chromium |
+| Display | Chromium (kiosk), sonda, node_exporter | Prometheus, Docker, backup |
 
 Sem um terceiro aparelho não há Prometheus, monitor de internet nem backup fora do cartão SD do
 Backend; o Core sobe mesmo assim e o painel mostra "não configurado" nessas fontes (DEPLOY.md →
@@ -229,7 +296,7 @@ Wyse 3040 ou o mini PC futuro): somados ao Chromium ou ao Claude, não cabem com
 | Prometheus | 320 MB (`CHARLES_MEM_PROMETHEUS`) | 100–200 MB (poucas centenas de séries, 15 dias) |
 | Caddy | 96 MB | ~30 MB |
 | blackbox | 64 MB | ~15 MB |
-| agente + node_exporter | — | ~30 MB |
+| sonda + node_exporter | — | ~30 MB |
 | restic (backup) | 300 MB (`MemoryMax`) | só de madrugada, ~100–200 MB |
 
 A **soma dos tetos passa de 1 GB** — de propósito: teto é o máximo que cada um pode usar antes de
@@ -264,6 +331,13 @@ Chromium) essa RAM faz falta; ali, serviços nativos com sandbox do systemd dão
 seja um Pi — o Compose compensa: as imagens oficiais fixam versão, e o stack (Caddy, Prometheus,
 blackbox) não divide a máquina com o Claude. Cada container tem teto de memória.
 
+**ADR-16 — Workspace dentro do Core, e o Claude Code como Supervisor (por enquanto).**
+Projetos, registros e atividade são tabelas do SQLite do Core, expostas por API e MCP. O
+"supervisor" que interpreta pedidos e planeja é o Claude Code que já roda no backend, usando essas
+ferramentas. *Descartados agora:* um orquestrador próprio ou o Hermes Agent no Pi (≥ 250 MB a mais,
+não cabe em 1 GB) e banco vetorial (sem RAM; a busca da Etapa 3 usa FTS5, que já vem no SQLite).
+O plano para orquestração fora do Pi está em [ROADMAP.md](ROADMAP.md).
+
 **ADR-15 — Sem Gitea: o git fica no GitHub.**
 O Gitea custava ~150 MB de RAM e mais um serviço para atualizar e fazer backup, para guardar algo
 que o GitHub do Daniel já guarda (com histórico fora de casa, o que é melhor para um backup).
@@ -275,8 +349,8 @@ Renovação automática sem intervenção. A confiança é estabelecida uma vez:
 copiado via SSH e conferido pela impressão digital. *Descartado:* CA offline com OpenSSL
 (renovação manual anual — fácil de esquecer).
 
-**ADR-06 — Agente autenticado por HMAC, não TLS.**
-O agente não tem certificado; a assinatura com carimbo de tempo e nonce impede uso por quem não
+**ADR-06 — Sonda autenticada por HMAC, não TLS.**
+A sonda não tem certificado; a assinatura com carimbo de tempo e nonce impede uso por quem não
 tem a chave e impede reenvio de requisição capturada. *Risco aceito:* a resposta (lista de
 conexões) trafega em texto na LAN — dado de baixo impacto.
 
@@ -316,10 +390,31 @@ periódico — consome dados da franquia, depende de servidor de terceiros e med
 do dia a dia (latência e perda dizem mais).
 
 **ADR-14 — Reinício de serviços: lista fechada em dois lugares.**
-O Core precisa reiniciar o terminal/agente/ele mesmo sem virar root. Uma regra do polkit permite
+O Core precisa reiniciar o terminal/sonda/ele mesmo sem virar root. Uma regra do polkit permite
 ao usuário `charles-core` **só** o verbo `restart` em 4 units; a mesma lista existe no código, e
 um teste garante que as duas batem (e executa a regra). Mesmo um bug no Core não dá poder sobre
 outras units.
+
+**ADR-16 — Atualização ao vivo por SSE, não WebSocket.**
+A bancada só precisa *ouvir* (servidor → janela); as ações continuam sendo requisições HTTP comuns,
+com CSRF, escopos e auditoria de sempre. SSE é HTTP puro: passa pelo Caddy e pelo `forward_auth`
+sem nada especial, reconecta sozinho e cabe no Core atual (1 processo, sem Redis). O evento só diz
+*o que* mudou; a janela relê pela API, então uma tela bloqueada nunca recebe dado que não poderia
+ler. *Descartado:* WebSocket (bidirecional, mais um protocolo para proteger) e consultas a cada 1 s
+(carga no Pi para nada mudar).
+
+**ADR-17 — Agentes e editor fora dos Pis; o Core continua no Pi Backend.**
+Cada agente é um Claude Code inteiro (200–400 MB) e o code-server pede ainda mais: não cabem no Pi
+Backend de 1 GB nem no Pi 3B do display. Eles rodam numa máquina própria e só *relatam* ao Core por
+HTTPS, o que é leve. O Pi Display continua como kiosk web somente leitura. Acesso de fora de casa
+só por VPN (o Caddy já recusa IPs fora das faixas privadas).
+
+**ADR-18 — Etapas na ordem: ver → decidir → app → editor.**
+1) painéis independentes e fila somente leitura; 2) chat e Aprovar/Negar atrás de PIN/2FA (nunca no
+modo vitrine); 3) casca de app em tela cheia (Electron) com hub e satélites; 4) editor
+(code-server) e terminais; 5) só depois, sessão dedicada no Linux. Cada etapa é útil sozinha e a
+mais arriscada (aprovar comandos pelo painel) só vem depois de a leitura estar provada. *Descartado:*
+escrever um editor ou um SO próprios.
 
 ## 6. Como testamos
 
@@ -329,11 +424,12 @@ outras units.
 | Backup (script real) | restic e sqlite3 reais: completo + restauração, backend fora, sem chave, rsync falhando, banco ausente/antigo/corrompido, restic falhando, retenção preservada, recuperação |
 | Unitário (domínio/aplicação) | regras de saúde, limite de foco, prazos, escopos, TOTP (vetor do RFC 6238), sessões, PIN, diagnóstico de internet, contagem de quedas, quando avisar (silêncio, carência, fila sem internet) |
 | API (TestClient) | cookies, CSRF, cabeçalhos, bloqueio de tela, terminal, tokens, limites, reinício de serviços |
-| Integração | agente real ↔ cliente do Core (HMAC); MCP real ↔ API real; regra do polkit executada; ciclo de avisos dentro do app |
+| Integração | sonda real ↔ cliente do Core (HMAC); MCP real ↔ API real; regra do polkit executada; ciclo de avisos dentro do app |
 | Regras de alerta | `promtool test rules`: operadora fora, roteador fora, só DNS, lenta + perda, perda sem falso "sem internet", blackbox parado |
-| Front-end | Playwright/Chromium (`make hud-smoke`, 16 passos): login, painel, tarefas/projetos/prazos, histórico, serviços, internet, globo, vitrine, 3 tamanhos de tela, nenhum "null/undefined/NaN" na tela, zero erros de console/CSP |
+| Bancada | Playwright (`make bancada-smoke`, 10 passos): login volta para a bancada, hub ao vivo, satélite, bloquear numa janela esconde as outras, desbloqueio, `?voltar=` externo ignorado, notebook e celular sem rolagem lateral; hook real ↔ API (contrato), "primeiro vence" com 8 threads, SSE |
+| Front-end | Playwright/Chromium (`make hud-smoke`, 19 passos): login, painel, tarefas/projetos/prazos, Workspace (projeto, contexto, subtarefa, registros, cronograma, link perigoso recusado sem perder o que foi digitado), histórico, serviços, internet, globo, vitrine (Projetos some), 3 tamanhos de tela, nenhum "null/undefined/NaN" na tela, zero erros de console/CSP |
 | Deploy | ShellCheck, `systemd-analyze verify/security`, `caddy validate`, `make deploy-check` (`promtool`, blackbox `--config.check`, `docker compose config`) |
-| Ponta a ponta | Core em modo produção + Prometheus/Caddy/blackbox reais em Docker + agente real + backup real com restic |
+| Ponta a ponta | Core em modo produção + Prometheus/Caddy/blackbox reais em Docker + sonda real + backup real com restic |
 
 **Ainda não validado em hardware real** (depende dos Pis e do nó de storage): os scripts de
 bootstrap completos, o kiosk na tela física, o desempenho do Claude Code num Pi de 1 GB e os

@@ -77,10 +77,10 @@ configure_core() {
   render_config "$REPO_ROOT/deploy/backend/core.toml.tmpl" "$ETC/core.toml" 0644
   printf 'CHARLES_DOMAIN=%s\nCHARLES_BACKEND_IP=%s\n' "$CHARLES_DOMAIN" "$CHARLES_BACKEND_IP" > "$ETC/caddy.env"
 
-  # O Core lê a chave do próprio agente; os segredos são do grupo charles-core (0640).
-  install -m 0640 -o root -g charles-core "$CREDS/agent-key" "$CREDS/agent-key-backend"
+  # O Core lê a chave da própria sonda; os segredos são do grupo charles-core (0640).
+  install -m 0640 -o root -g charles-core "$CREDS/sonda-key" "$CREDS/sonda-key-backend"
   local missing=()
-  for name in agent-key-display agent-key-storage prometheus-password; do
+  for name in sonda-key-display sonda-key-storage prometheus-password; do
     [[ -s $CREDS/$name ]] || missing+=("$name")
   done
   [[ -f $ETC/pki/storage-root.crt ]] || missing+=("pki/storage-root.crt")
@@ -92,22 +92,24 @@ configure_core() {
   fi
 }
 
+# Escopos do token do MCP. Ao acrescentar um escopo aqui, rodar o bootstrap de novo reemite o token.
+MCP_SCOPES=status:read,network:read,tasks:read,tasks:write,services:restart,projects:read,projects:write
+
 configure_mcp() {
   step "MCP: ferramentas do Claude (token com escopo mínimo)"
-  local dir=/home/charles/.config/charles token
+  local dir=/home/charles/.config/charles token admin
+  admin=(sudo -u charles-core "$OPT/core/venv/bin/charles-admin" --config "$ETC/core.toml")
   install -d -m 0700 -o charles -g charles "$dir"
-  if [[ ! -s $dir/mcp.token ]]; then
-    # Se o arquivo sumiu, o token antigo está perdido: revoga e emite outro.
-    sudo -u charles-core "$OPT/core/venv/bin/charles-admin" --config "$ETC/core.toml" \
-      token-revoke claude-mcp >/dev/null 2>&1 || true
-    token=$(sudo -u charles-core "$OPT/core/venv/bin/charles-admin" --config "$ETC/core.toml" \
-      token-create claude-mcp --scopes status:read,network:read,tasks:read,tasks:write,services:restart --raw)
-    (umask 077 && printf '%s\n' "$token" > "$dir/mcp.token")
-    chown charles:charles "$dir/mcp.token"
-    ok "token 'claude-mcp' criado (sem acesso a terminal, usuários ou exclusão; reinicia só a lista fechada)"
-  else
-    ok "token do MCP já existe"
+  if [[ -s $dir/mcp.token ]] && "${admin[@]}" token-has claude-mcp --scopes "$MCP_SCOPES" >/dev/null 2>&1; then
+    ok "token do MCP já existe e tem todos os escopos"
+    return
   fi
+  # Arquivo sumiu (token perdido) ou faltam escopos novos (atualização): revoga e emite outro.
+  "${admin[@]}" token-revoke claude-mcp >/dev/null 2>&1 || true
+  token=$("${admin[@]}" token-create claude-mcp --scopes "$MCP_SCOPES" --raw)
+  (umask 077 && printf '%s\n' "$token" > "$dir/mcp.token")
+  chown charles:charles "$dir/mcp.token"
+  ok "token 'claude-mcp' (re)criado: sem terminal, usuários, exclusões; reinicia só a lista fechada"
 }
 
 configure_backup_account() {
@@ -225,9 +227,9 @@ backend_summary() {
        sudo -u charles-core charles-admin --config $ETC/core.toml pin-set ${CHARLES_ADMIN_USER}
        sudo -u charles-core charles-admin --config $ETC/core.toml totp-enable ${CHARLES_ADMIN_USER}
 
-  2. Traga os segredos dos outros nós (em cada nó: sudo cat /etc/charles/credentials/agent-key):
-       sudo charles-secret agent-key-display
-       sudo charles-secret agent-key-storage
+  2. Traga os segredos dos outros nós (em cada nó: sudo cat /etc/charles/credentials/sonda-key):
+       sudo charles-secret sonda-key-display
+       sudo charles-secret sonda-key-storage
        sudo charles-secret prometheus-password     (no storage: sudo cat $CREDS/prometheus-password)
        (no seu PC) scp -3 ${CHARLES_ADMIN_USER}@${CHARLES_STORAGE_IP}:/opt/charles/storage/pki/storage-root.crt ${CHARLES_ADMIN_USER}@${CHARLES_BACKEND_IP}:~/
        sudo ./scripts/install-ca.sh ~/storage-root.crt $ETC/pki/storage-root.crt

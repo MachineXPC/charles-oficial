@@ -22,6 +22,7 @@ HUD_CSP = (
     "font-src 'self'; connect-src 'self'; frame-src 'self'; frame-ancestors 'none'; "
     "base-uri 'none'; form-action 'self'; object-src 'none'; worker-src 'none'"
 )
+LONG_LIVED = frozenset({"/api/v1/eventos"})
 API_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
 
 _COMMON = [
@@ -145,7 +146,9 @@ class AccessLogMiddleware:
             await self.app(scope, receive, wrapped)
         finally:
             elapsed = (time.perf_counter() - start) * 1000
-            if status >= 400 or elapsed >= self.slow_ms:
+            # O fluxo ao vivo (SSE) fica aberto por horas de propósito: não é "lento".
+            slow = elapsed >= self.slow_ms and scope.get("path") not in LONG_LIVED
+            if status >= 400 or slow:
                 client = scope.get("client") or ("?", 0)
                 log.info(
                     "http",

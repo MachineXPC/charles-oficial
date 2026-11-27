@@ -1,4 +1,4 @@
-# Instalação do Charles V1 — passo a passo
+# Instalação do Charles V2 — passo a passo
 
 Ordem: **nó de storage → Pi Backend → Pi Display**. Cada nó leva de 15 a 40 minutos (um Raspberry
 Pi é lento para instalar pacotes). Avisos de risco aparecem como ⚠️.
@@ -130,14 +130,14 @@ gasta RAM e cartão com coisas que um servidor não usa, e o painel do Display s
      ```
 
 ### 3.3 Relógio certo (obrigatório)
-Os agentes só aceitam pedidos com **até 30 s de diferença** de horário (proteção contra pedidos
+As sondas só aceitam pedidos com **até 30 s de diferença** de horário (proteção contra pedidos
 repetidos), e o 2FA também depende do relógio. O Raspberry Pi **não tem bateria de relógio**: ele
 acerta a hora pela internet com o `systemd-timesyncd`. Em cada nó, confira:
 ```bash
 timedatectl          # deve dizer "System clock synchronized: yes" e "NTP service: active"
 sudo timedatectl set-ntp true     # se o NTP estiver desligado
 ```
-Se o roteador bloquear NTP, os agentes vão aparecer como "inacessíveis" no painel.
+Se o roteador bloquear NTP, as sondas vão aparecer como "inacessíveis" no painel.
 
 ### 3.4 Teste o acesso aos três
 ```bash
@@ -199,7 +199,7 @@ cd ~/charles-v1
 sudo ./scripts/bootstrap.sh storage
 ```
 O que acontece: atualiza o sistema, endurece SSH/firewall/fail2ban, instala Docker, sobe Caddy +
-Prometheus + blackbox (monitor de internet), cria o repositório de backup criptografado e o agente.
+Prometheus + blackbox (monitor de internet), cria o repositório de backup criptografado e a sonda.
 Os dados do Prometheus ficam no disco de dados (`/srv/data/prometheus`), com retenção de 15 dias
 ou 2 GB e tetos de memória por container pensados para 1 GB de RAM — tudo ajustável no
 `cluster.env` (bloco "nó de storage"). Rodar de novo é seguro: se uma configuração mudou, os
@@ -238,12 +238,12 @@ backup é ilegível — inclusive para você.
 4. Segredos do storage → backend. Em **outra janela**, no storage:
    ```bash
    sudo cat /etc/charles/credentials/prometheus-password
-   sudo cat /etc/charles/credentials/agent-key
+   sudo cat /etc/charles/credentials/sonda-key
    ```
    No backend, cole cada um quando pedir (não aparece na tela):
    ```bash
    sudo charles-secret prometheus-password
-   sudo charles-secret agent-key-storage
+   sudo charles-secret sonda-key-storage
    ```
    O certificado do storage: **no seu PC**
    ```bash
@@ -288,10 +288,10 @@ sudo ./scripts/bootstrap.sh display --backend-ca ~/backend-root.crt
 Ele pede para você confirmar a impressão digital do certificado — compare com a que o bootstrap do
 backend mostrou.
 
-Leve a chave do agente deste Pi para o backend:
+Leve a chave da sonda deste Pi para o backend:
 ```bash
-sudo cat /etc/charles/credentials/agent-key            # (no display)
-sudo charles-secret agent-key-display && sudo systemctl restart charles-core   # (no backend)
+sudo cat /etc/charles/credentials/sonda-key            # (no display)
+sudo charles-secret sonda-key-display && sudo systemctl restart charles-core   # (no backend)
 ```
 Reinicie o display: `sudo reboot`. Ele liga direto no painel. Na primeira vez, entre com usuário,
 senha (e código 2FA) e marque **"Este é o painel fixo"**.

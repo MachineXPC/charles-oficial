@@ -4,7 +4,7 @@
 [tool.ruff]
 target-version = "py311"
 line-length = 120
-src = ["core/src", "agent", "mcp/src"]
+src = ["core/src", "sonda", "mcp/src"]
 extend-exclude = [".venv"]
 
 [tool.ruff.lint]
@@ -26,7 +26,7 @@ ignore = [
 python_version = "3.11"
 strict = true
 warn_unreachable = true
-mypy_path = ["core/src", "agent", "mcp/src"]
+mypy_path = ["core/src", "sonda", "mcp/src"]
 explicit_package_bases = true
 exclude = ["(^|/)tests/", "(^|/)\\.venv/"]
 
@@ -35,8 +35,8 @@ module = ["maxminddb.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
-pythonpath = ["core/src", "agent", "mcp/src"]
-testpaths = ["core/tests", "agent/tests", "mcp/tests", "scripts/tests"]
+pythonpath = ["core/src", "sonda", "mcp/src"]
+testpaths = ["core/tests", "sonda/tests", "mcp/tests", "scripts/tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 filterwarnings = ["error::pytest.PytestUnraisableExceptionWarning"]

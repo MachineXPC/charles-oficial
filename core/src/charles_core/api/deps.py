@@ -78,6 +78,12 @@ def session_principal(principal: PrincipalDep) -> Principal:
 SessionDep = Annotated[Principal, Depends(session_principal)]
 
 
+def actor_name(principal: Principal, container: Container) -> str:
+    """Quem aparece no histórico: o usuário do painel ou o nome do token (ex.: token:claude-mcp).
+    Vem da autenticação, nunca do corpo da requisição: um agente não consegue se passar por outro."""
+    return container.auth.describe(principal)[0]
+
+
 def require(scope: Scope) -> Callable[[Principal], Principal]:
     def dependency(principal: PrincipalDep) -> Principal:
         if principal.has(scope):

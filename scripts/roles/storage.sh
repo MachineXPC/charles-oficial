@@ -196,7 +196,7 @@ storage_summary() {
 
   3. Segredos que o backend vai pedir:
        sudo cat $CREDS/prometheus-password
-       sudo cat $CREDS/agent-key
+       sudo cat $CREDS/sonda-key
 
   Certificado do storage (SHA-256): $fp
   Prometheus: retenção ${CHARLES_PROM_RETENTION_TIME} / ${CHARLES_PROM_RETENTION_SIZE}, dados em ${CHARLES_PROM_DATA}

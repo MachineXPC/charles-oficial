@@ -110,6 +110,21 @@ def cmd_token_list(settings: Settings, _: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_token_has(settings: Settings, args: argparse.Namespace) -> int:
+    """Código de saída 0 se o token existe, está ativo e tem TODOS os escopos pedidos (para scripts)."""
+    wanted = {s.strip() for s in args.scopes.split(",") if s.strip()}
+    now = datetime.now(UTC)
+    for t in build_auth(settings, _db(settings)).list_tokens():
+        if t.name == args.name and t.is_active(now):
+            missing = sorted(wanted - {s.value for s in t.scopes})
+            if missing:
+                print(f"Token '{args.name}' sem os escopos: {', '.join(missing)}")
+                return 1
+            return 0
+    print(f"Token '{args.name}' não existe ou não está ativo.")
+    return 1
+
+
 def cmd_token_revoke(settings: Settings, args: argparse.Namespace) -> int:
     build_auth(settings, _db(settings)).revoke_token(args.name)
     print(f"Token '{args.name}' revogado.")
@@ -174,7 +189,7 @@ def cmd_check(settings: Settings, _: argparse.Namespace) -> int:
         net = await container.network.picture()
         for failed in net.failed_nodes:
             failures += 1
-            print(f"[FALHA] agente do nó {failed} inacessível")
+            print(f"[FALHA] sonda do nó {failed} inacessível")
         storage = await container.storage.summary()
         for failed in storage.failed_sources:
             if no_storage and failed == "prometheus":
@@ -239,7 +254,7 @@ def _db(settings: Settings) -> Database:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="charles-admin", description="Administração do Charles V1")
+    parser = argparse.ArgumentParser(prog="charles-admin", description="Administração do Charles V2")
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -269,6 +284,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--days", type=int, default=None, help="validade em dias (padrão: sem expiração)")
     p.add_argument("--raw", action="store_true", help="imprime só o token (para scripts)")
     add("token-list", cmd_token_list, "lista tokens")
+    p = add("token-has", cmd_token_has, "confere se um token ativo tem os escopos (saída 0 = sim)")
+    p.add_argument("name")
+    p.add_argument("--scopes", required=True)
     p = add("token-revoke", cmd_token_revoke, "revoga um token")
     p.add_argument("name")
     add("session-list", cmd_session_list, "lista sessões ativas")

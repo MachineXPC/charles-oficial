@@ -1,5 +1,5 @@
 [Unit]
-Description=Charles V1 — métricas de energia/temperatura do Raspberry Pi
+Description=Charles V2 — métricas de energia/temperatura do Raspberry Pi
 ConditionPathExists=/usr/bin/vcgencmd
 
 [Service]

@@ -30,7 +30,8 @@ function slerp(a, b, t) {
 }
 
 export class Globe {
-  constructor(canvas, tooltip, describe) {
+  // `palette` troca as cores (a bancada usa verde; o HUD clássico, o ciano padrão).
+  constructor(canvas, tooltip, describe, palette = {}) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
     this.tooltip = tooltip;
@@ -52,6 +53,9 @@ export class Globe {
       critical: css("--critical") || "#dc3c3d",
       text: css("--text") || "#d6f3ff",
       surface: css("--surface") || "#07131f",
+      glowIn: "rgba(31, 166, 214, 0.16)",
+      glowOut: "rgba(3, 11, 20, 0.6)",
+      ...palette,
     };
     new ResizeObserver(() => this.resize()).observe(canvas);
     this.bindPointer();
@@ -199,8 +203,8 @@ export class Globe {
     const r = this.radius;
 
     const glow = ctx.createRadialGradient(cx - r * 0.3, cy - r * 0.3, r * 0.1, cx, cy, r);
-    glow.addColorStop(0, "rgba(31, 166, 214, 0.16)");
-    glow.addColorStop(1, "rgba(3, 11, 20, 0.6)");
+    glow.addColorStop(0, colors.glowIn);
+    glow.addColorStop(1, colors.glowOut);
     ctx.fillStyle = glow;
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
@@ -239,7 +243,7 @@ export class Globe {
       const p = this.project(home.lon, home.lat);
       if (p.visible) {
         ctx.fillStyle = colors.text;
-        ctx.font = "12px system-ui, sans-serif";
+        ctx.font = colors.font || "12px system-ui, sans-serif";
         ctx.fillText(home.name, p.x + 10, p.y + 4);
       }
     }

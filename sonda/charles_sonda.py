@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Charles Agent — roda em cada nó e responde, somente leitura, três perguntas do Core:
+"""Charles Sonda — roda em cada nó e responde, somente leitura, três perguntas do Core:
 
 1. Com quem este nó está conversando agora? (conexões TCP de /proc/net/tcp*)
 2. Quem o fail2ban bloqueou? (arquivo gravado por uma ação do fail2ban)
@@ -46,7 +46,7 @@ NONCE_RE = re.compile(r"^[0-9a-f]{32}$")
 JAIL_RE = re.compile(r"^[A-Za-z0-9_.-]{1,40}$")
 NODE_RE = re.compile(r"^[a-z][a-z0-9-]{0,30}$")
 
-log = logging.getLogger("charles-agent")
+log = logging.getLogger("charles-sonda")
 
 
 # ---------------------------------------------------------------- /proc/net
@@ -214,7 +214,7 @@ def sign(key: bytes, method: str, path: str, timestamp: int, nonce: str) -> str:
 
 
 def sign_response(key: bytes, method: str, path: str, nonce: str, status: int, timestamp: int, body: bytes) -> str:
-    """Assinatura da resposta: igual à de core/src/charles_core/infrastructure/agents.py."""
+    """Assinatura da resposta: igual à de core/src/charles_core/infrastructure/sondas.py."""
     digest = hashlib.sha256(body).hexdigest()
     message = f"{RESPONSE_SIGNATURE_VERSION}\n{method.upper()}\n{path}\n{nonce}\n{status}\n{timestamp}\n{digest}"
     return hmac.new(key, message.encode(), hashlib.sha256).hexdigest()
@@ -256,9 +256,9 @@ def verify_request(key: bytes, method: str, path: str, headers: Any, now: float,
     return None
 
 
-# ------------------------------------------------------------------ agente
+# ------------------------------------------------------------------ sonda
 @dataclass
-class AgentConfig:
+class SondaConfig:
     node: str
     key: bytes
     bind: str = "127.0.0.1"
@@ -269,8 +269,8 @@ class AgentConfig:
     proc_root: Path = Path("/proc")
 
 
-class Agent:
-    def __init__(self, config: AgentConfig) -> None:
+class Sonda:
+    def __init__(self, config: SondaConfig) -> None:
         self.config = config
         self.guard = ReplayGuard()
 
@@ -291,13 +291,13 @@ class Agent:
 MAX_CONCURRENT_REQUESTS = 8
 
 
-def make_handler(agent: Agent, max_concurrent: int = MAX_CONCURRENT_REQUESTS) -> type[BaseHTTPRequestHandler]:
+def make_handler(sonda: Sonda, max_concurrent: int = MAX_CONCURRENT_REQUESTS) -> type[BaseHTTPRequestHandler]:
     # O servidor cria uma thread por conexão. Num Pi de 1 GB, um teto evita que uma enxurrada de
     # conexões (de quem passou pelo firewall) esgote a memória: acima dele, 503 na hora.
     slots = threading.BoundedSemaphore(max_concurrent) if max_concurrent > 0 else None
 
     class Handler(BaseHTTPRequestHandler):
-        server_version = "charles-agent"
+        server_version = "charles-sonda"
         sys_version = ""
         timeout = 5
 
@@ -313,10 +313,10 @@ def make_handler(agent: Agent, max_concurrent: int = MAX_CONCURRENT_REQUESTS) ->
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             if nonce is not None:
-                # Só assinamos respostas a requisições já autenticadas: o agente não vira um
+                # Só assinamos respostas a requisições já autenticadas: a sonda não vira um
                 # "assinador" para quem não tem a chave.
                 ts = int(time.time())
-                sig = sign_response(agent.config.key, "GET", SNAPSHOT_PATH, nonce, status, ts, body)
+                sig = sign_response(sonda.config.key, "GET", SNAPSHOT_PATH, nonce, status, ts, body)
                 self.send_header("X-Charles-Response-Timestamp", str(ts))
                 self.send_header("X-Charles-Response-Signature", sig)
             self.end_headers()
@@ -337,7 +337,7 @@ def make_handler(agent: Agent, max_concurrent: int = MAX_CONCURRENT_REQUESTS) ->
 
         def _handle_get(self) -> None:
             peer = self.client_address[0]
-            if agent.config.allowed_peers and peer not in agent.config.allowed_peers:
+            if sonda.config.allowed_peers and peer not in sonda.config.allowed_peers:
                 self._deny(403, "origem não autorizada")
                 return
             if self.path == "/healthz":
@@ -346,14 +346,14 @@ def make_handler(agent: Agent, max_concurrent: int = MAX_CONCURRENT_REQUESTS) ->
             if self.path != SNAPSHOT_PATH:
                 self._send(404, b'{"error":"not found"}')
                 return
-            reason = verify_request(agent.config.key, "GET", SNAPSHOT_PATH, self.headers, time.time(), agent.guard)
+            reason = verify_request(sonda.config.key, "GET", SNAPSHOT_PATH, self.headers, time.time(), sonda.guard)
             if reason is not None:
                 self._deny(401, reason)
                 return
             nonce = self.headers.get("X-Charles-Nonce", "")
             try:
-                body = json.dumps(agent.snapshot(), separators=(",", ":")).encode()
-            except Exception:  # pragma: no cover - nunca derrubar o agente
+                body = json.dumps(sonda.snapshot(), separators=(",", ":")).encode()
+            except Exception:  # pragma: no cover - nunca derrubar a sonda
                 log.exception("falha ao coletar dados")
                 self._send(500, b'{"error":"falha interna"}', nonce=nonce)
                 return
@@ -367,36 +367,36 @@ def make_handler(agent: Agent, max_concurrent: int = MAX_CONCURRENT_REQUESTS) ->
     return Handler
 
 
-def load_config(env: dict[str, str]) -> AgentConfig:
-    node = env.get("CHARLES_AGENT_NODE", "")
+def load_config(env: dict[str, str]) -> SondaConfig:
+    node = env.get("CHARLES_SONDA_NODE", "")
     if not NODE_RE.fullmatch(node):
-        raise SystemExit("CHARLES_AGENT_NODE inválido ou ausente (ex.: backend)")
+        raise SystemExit("CHARLES_SONDA_NODE inválido ou ausente (ex.: backend)")
     credentials = env.get("CREDENTIALS_DIRECTORY", "")
-    key_file = Path(env.get("CHARLES_AGENT_KEY_FILE") or (Path(credentials) / "agent-key" if credentials else ""))
+    key_file = Path(env.get("CHARLES_SONDA_KEY_FILE") or (Path(credentials) / "sonda-key" if credentials else ""))
     try:
         key = key_file.read_text(encoding="utf-8").strip().encode()
     except OSError as exc:
-        raise SystemExit(f"não consegui ler a chave do agente em {key_file}: {exc}") from exc
+        raise SystemExit(f"não consegui ler a chave da sonda em {key_file}: {exc}") from exc
     if len(key) < 32:
-        raise SystemExit("chave do agente curta demais (use: openssl rand -hex 32)")
+        raise SystemExit("chave da sonda curta demais (use: openssl rand -hex 32)")
 
     uid = None
-    user = env.get("CHARLES_AGENT_ASSISTANT_USER", "").strip()
+    user = env.get("CHARLES_SONDA_ASSISTANT_USER", "").strip()
     if user:
         try:
             uid = pwd.getpwnam(user).pw_uid
         except KeyError as exc:
             raise SystemExit(f"usuário do assistente não existe: {user}") from exc
 
-    peers = frozenset(p.strip() for p in env.get("CHARLES_AGENT_ALLOWED_PEERS", "").split(",") if p.strip())
+    peers = frozenset(p.strip() for p in env.get("CHARLES_SONDA_ALLOWED_PEERS", "").split(",") if p.strip())
     for peer in peers:
         ipaddress.ip_address(peer)
-    bans = env.get("CHARLES_AGENT_BANS_FILE", "/var/lib/charles-security/bans.log").strip()
-    return AgentConfig(
+    bans = env.get("CHARLES_SONDA_BANS_FILE", "/var/lib/charles-security/bans.log").strip()
+    return SondaConfig(
         node=node,
         key=key,
-        bind=env.get("CHARLES_AGENT_BIND", "127.0.0.1"),
-        port=int(env.get("CHARLES_AGENT_PORT", "9101")),
+        bind=env.get("CHARLES_SONDA_BIND", "127.0.0.1"),
+        port=int(env.get("CHARLES_SONDA_PORT", "9101")),
         bans_file=Path(bans) if bans else None,
         assistant_uid=uid,
         allowed_peers=peers,
@@ -406,10 +406,10 @@ def load_config(env: dict[str, str]) -> AgentConfig:
 def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s", stream=sys.stdout)
     config = load_config(dict(os.environ))
-    agent = Agent(config)
-    server = ThreadingHTTPServer((config.bind, config.port), make_handler(agent))
+    sonda = Sonda(config)
+    server = ThreadingHTTPServer((config.bind, config.port), make_handler(sonda))
     server.daemon_threads = True
-    log.info("agente '%s' ouvindo em %s:%d", config.node, config.bind, config.port)
+    log.info("sonda '%s' ouvindo em %s:%d", config.node, config.bind, config.port)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

@@ -9,6 +9,7 @@ from typing import NoReturn
 from ..domain.auth import (
     ALL_SCOPES,
     LOCKED_SCOPES,
+    SESSION_SCOPES,
     ApiToken,
     Principal,
     Scope,
@@ -36,7 +37,7 @@ from .ratelimit import FailureLimiter
 from .tokens import API_TOKEN_PREFIX, CHALLENGE_PREFIX, SESSION_PREFIX, hash_token, new_token
 
 GENERIC_LOGIN_ERROR = "Usuário ou senha incorretos."
-TOTP_ISSUER = "Charles V1"
+TOTP_ISSUER = "Charles V2"
 TOTP_MAX_ATTEMPTS = 3
 
 
@@ -215,7 +216,7 @@ class AuthService:
         return Principal(
             kind="session",
             subject=f"user:{session.user_id}",
-            scopes=LOCKED_SCOPES if locked else ALL_SCOPES,
+            scopes=LOCKED_SCOPES if locked else SESSION_SCOPES,
             session_id=session.id,
             locked=locked,
         )

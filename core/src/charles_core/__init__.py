@@ -1,3 +1,3 @@
-"""Charles V1 — núcleo (API + regras de negócio) que roda no Pi Backend."""
+"""Charles V2 — núcleo (API + regras de negócio) que roda no Pi Backend."""
 
-__version__ = "1.0.0"
+__version__ = "2.0.0"

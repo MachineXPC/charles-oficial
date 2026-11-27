@@ -1,4 +1,4 @@
-# Charles V1 — Caddy no nó de storage: HTTPS para o Prometheus (só o backend acessa).
+# Charles V2 — Caddy no nó de storage: HTTPS para o Prometheus (só o backend acessa).
 {
 	# Sem API de administração: para aplicar mudanças, "docker compose restart caddy".
 	admin off
@@ -34,6 +34,6 @@
 	}
 
 	handle {
-		respond "Charles V1 · storage" 200
+		respond "Charles V2 · storage" 200
 	}
 }

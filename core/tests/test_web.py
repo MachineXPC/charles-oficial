@@ -39,7 +39,55 @@ def test_js_does_not_set_style_attribute() -> None:
 
 def test_static_is_served_with_hud_csp(client: Any) -> None:
     resp = client.get("/")
-    assert resp.status_code == 200 and "<title>Charles V1</title>" in resp.text
+    assert resp.status_code == 200 and "<title>Charles V2</title>" in resp.text
     csp = resp.headers["content-security-policy"]
     assert "script-src 'self'" in csp and "'unsafe-inline'" not in csp and "frame-ancestors 'none'" in csp
     assert client.get("/js/app.js").headers["content-type"].startswith(("text/javascript", "application/javascript"))
+
+
+# ------------------------------------------------------------------ bancada (/bancada/)
+BANCADA = WEB_DIR / "bancada"
+
+
+def test_bancada_paginas_servidas_com_csp(client: Any) -> None:
+    for path in ("/bancada/", "/bancada/painel.html"):
+        resp = client.get(path)
+        assert resp.status_code == 200, path
+        csp = resp.headers["content-security-policy"]
+        assert "script-src 'self'" in csp and "'unsafe-inline'" not in csp
+
+
+def test_bancada_imports_relativos_existem() -> None:
+    """Sem etapa de build: um import com caminho errado só quebraria no navegador."""
+    padrao = re.compile(r"^import\s[^;]*?from\s+\"(\.[^\"]+)\";", re.MULTILINE | re.DOTALL)
+    faltando = []
+    for js in sorted(BANCADA.rglob("*.js")):
+        for alvo in padrao.findall(js.read_text()):
+            if not (js.parent / alvo).resolve().is_file():
+                faltando.append(f"{js.relative_to(WEB_DIR)} → {alvo}")
+    assert not faltando, faltando
+
+
+def test_bancada_nao_tem_botao_de_aprovar_na_etapa_1() -> None:
+    """Etapa 1 é SOMENTE LEITURA: nenhum pedido de escrita sai da bancada além de bloquear a tela."""
+    codigo = "\n".join(p.read_text() for p in BANCADA.rglob("*.js"))
+    escritas = re.findall(r"method:\s*\"(POST|PUT|PATCH|DELETE)\"[^\n]*", codigo)
+    assert escritas == ["POST"]  # só o /auth/lock
+    assert "/api/v1/auth/lock" in codigo
+    assert "/agentes/eventos" not in codigo
+
+
+def test_redirecionamento_de_volta_so_para_a_bancada() -> None:
+    app = (WEB_DIR / "js" / "app.js").read_text()
+    regra = re.search(r"const VOLTAR_RE = /(.+)/;", app)
+    assert regra is not None
+    voltar = re.compile(regra.group(1).replace("\\/", "/"))
+    assert voltar.fullmatch("/bancada/") and voltar.fullmatch("/bancada/painel.html?p=decisoes")
+    for ruim in (
+        "//exemplo.com",
+        "https://exemplo.com/bancada/",
+        "/bancada/../api",
+        "/bancada//x",
+        "/bancada/?p=x&y=1",
+    ):
+        assert not voltar.fullmatch(ruim), ruim

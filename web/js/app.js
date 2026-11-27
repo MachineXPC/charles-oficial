@@ -9,6 +9,7 @@ import { clearNetwork, initGlobe, renderNetwork, setGlobeRunning } from "./panel
 import { renderStorage } from "./panels/storage.js";
 import { bindTaskForm, clearTasks, renderTasks } from "./panels/tasks.js";
 import { configureTerminal, mountTerminal, renderAssistantMeta, unmountTerminal } from "./panels/terminal.js";
+import { bindWorkspace, clearWorkspace } from "./panels/workspace.js";
 import { bindLock, prepareLock, tickLockClock } from "./views/lock.js";
 import { bindLogin, focusLogin } from "./views/login.js";
 
@@ -94,10 +95,24 @@ function handleError(err) {
   }
 }
 
+// A bancada (/bancada/) manda para cá quem precisa entrar ou desbloquear, com ?voltar=<caminho>.
+// Só caminhos da própria bancada são aceitos: nada de redirecionar para outro site.
+const VOLTAR_RE = /^\/bancada\/[A-Za-z0-9._-]*(\?p=[a-z]{1,20})?$/;
+
+function destinoVoltar() {
+  const v = new URLSearchParams(location.search).get("voltar");
+  return v && VOLTAR_RE.test(v) ? v : null;
+}
+
 // Telas: "login", "hud" (desbloqueado) e "locked" (modo vitrine: o HUD continua visível com
 // status/nós/alertas/backup; terminal, tarefas e rede ficam ocultos até o PIN).
 function setView(view) {
   if (state.view === view) return;
+  const voltar = view === "hud" ? destinoVoltar() : null;
+  if (voltar) {
+    location.replace(voltar);
+    return;
+  }
   state.view = view;
   $("boot").hidden = true;
   show($("view-login"), view === "login");
@@ -115,6 +130,7 @@ function setView(view) {
     disarmIdle();
     clearTasks();
     clearNetwork();
+    clearWorkspace();
   }
   if (view === "locked" && state.me) prepareLock(state.me);
   if (view === "login") focusLogin();
@@ -231,6 +247,7 @@ function init() {
     onLogout: logout,
   });
   bindTaskForm(() => poller.refresh("tasks"));
+  bindWorkspace(() => poller.refresh("tasks"), handleError);
   bindNodeDetail();
   bindInternet();
   $("btn-lock").addEventListener("click", lockNow);

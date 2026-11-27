@@ -1,5 +1,5 @@
 [Unit]
-Description=Charles V1 — atualização mensal da geolocalização
+Description=Charles V2 — atualização mensal da geolocalização
 
 [Timer]
 OnCalendar=*-*-05 04:30:00

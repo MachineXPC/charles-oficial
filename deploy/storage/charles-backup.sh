@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Charles V1 — backup diário (roda no nó de storage como root, via charles-backup.timer).
+# Charles V2 — backup diário (roda no nó de storage como root, via charles-backup.timer).
 #
 # 1. Puxa as cópias do banco do Charles Core do backend (rsync via SSH com chave restrita) para uma
 #    pasta NOVA e confere: o rsync terminou bem, há uma cópia, ela é recente e o SQLite está íntegro.

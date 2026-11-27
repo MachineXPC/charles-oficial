@@ -1,0 +1,72 @@
+# Novidades
+
+## Charles V2 — 2026-11-27
+
+A V2 transforma o Charles de um painel que só *mostra* o homelab numa **bancada** para trabalhar
+junto com vários agentes de IA. Esta é a **etapa 1** (somente leitura); as próximas estão no fim.
+
+### Novo
+
+- **Bancada** em `/bancada/`: grafite quente, verde como cor principal, âmbar só para atenção,
+  vermelho para risco. Cluster 3D isométrico dos Pis (cor pelo estado, brilho pela temperatura) e
+  globo de conexões.
+- **Agentes**: quem está trabalhando, no quê, em qual worktree/branch e o plano de cada um.
+- **Fila "Esperando você"**: pedidos de permissão e perguntas dos agentes, com o risco do comando
+  (normal, alto, irreversível). Somente leitura nesta etapa: você responde no terminal do agente.
+- **Atividade ao vivo** e **aviso no Telegram** quando um agente fica esperando você (sem o comando).
+- **Vários monitores**: cada painel abre sozinho numa janela (`/bancada/painel.html?p=<painel>`);
+  todas ficam em sincronia pelo servidor (SSE). Bloquear numa janela põe todas em modo vitrine.
+- **Hook dos agentes** (`scripts/agentes/charles_hook.py`): o Claude Code relata o que faz ao Core
+  com um token que só pode relatar. Guia: [docs/AGENTES.md](docs/AGENTES.md).
+- API: `/api/v1/agentes`, `/api/v1/agentes/decisoes`, `/api/v1/agentes/atividade`,
+  `/api/v1/agentes/resumo`, `/api/v1/agentes/eventos` (hook) e `/api/v1/eventos` (SSE).
+- `make bancada-smoke`: roteiro de 10 passos no Chromium.
+- **Workspace (Projetos)**: projetos de qualquer tipo com objetivos, contexto e situação; registros
+  tipados (anotação, decisão, pesquisa, referência, hipótese, experimento, resultado, problema,
+  etapa, ideia); tarefas ligadas ao projeto e subtarefas; histórico de atividade; indicadores; e o
+  resumo "continuar de onde parei", que o Claude lê antes de trabalhar num projeto. Módulo
+  **Projetos** no HUD, escopos `projects:read`/`projects:write` e 7 ferramentas novas no MCP.
+- **Plano de evolução** em [docs/ROADMAP.md](docs/ROADMAP.md), já com a bancada encaixada (seção 3.1).
+
+### Mudou
+
+- **"Agente" agora é a IA.** A coleta de cada nó passou a se chamar **sonda**: pasta `sonda/`,
+  serviço `charles-sonda`, usuário `charles-sonda`, `/etc/charles/sonda.env`, chaves `sonda-key*`,
+  `sonda_url`/`sonda_key_secret` no `core.toml` e o serviço reiniciável `sonda` (antes `agent`).
+- Nome do projeto: Charles V1 → **Charles V2**; versão dos pacotes `2.0.0`.
+- Caddy: o fluxo ao vivo (`/api/v1/eventos`) não é comprimido nem fica em buffer.
+- Dependências: Prometheus v3.16.0, blackbox-exporter v0.29.1, Caddy 2.11 (storage);
+  actions/checkout v7 e actions/setup-python v7 (CI); httpx ≥ 0.28.1 e setuptools ≥ 84.2.1 (MCP).
+- Banco: duas migrações novas, aplicadas sozinhas ao subir o Core — `005_agentes.sql` e
+  `006_workspace.sql` (só acrescentam tabelas e colunas; rótulos de projeto viram projetos).
+
+### Atualizar uma instalação da V1
+
+Faça uma cópia do banco antes (OPERATIONS.md → "Atualizar"). Os nomes antigos continuam aceitos onde
+importa, então não há passo manual obrigatório:
+
+- `agent_url` e `agent_key_secret` no `core.toml` ainda funcionam.
+- Ao rodar o bootstrap de novo (`sudo ./scripts/bootstrap.sh <papel>`), ele desliga e remove o
+  serviço antigo `charles-agent` (libera a porta 9101) e renomeia as chaves `agent-key*` para
+  `sonda-key*`, sem gerar chaves novas. Atualize primeiro display/storage e o backend por último
+  (OPERATIONS.md → "Atualizar").
+- O protocolo entre Core e sondas (`/v1/snapshot`, assinatura `charles-resp-v1`) **não mudou**:
+  Core V2 conversa com sondas da V1 e vice-versa.
+- O bootstrap do backend reemite o token do MCP se faltarem os escopos de projetos.
+- O 2FA continua valendo. Só quem cadastrar o código de novo verá "Charles V2" no app autenticador.
+- O usuário de sistema antigo `charles-agent` fica no nó (sem uso). Se quiser, remova com
+  `sudo userdel charles-agent` depois de conferir que o `charles-sonda` está rodando.
+
+### Próximas etapas
+
+1. ~~Painéis independentes, agentes e fila somente leitura~~ ✅
+2. Chat e Aprovar/Negar atrás de PIN/2FA (nunca no modo vitrine); trocar o modo pelo painel
+3. App em tela cheia (Electron) com hub e satélites por monitor
+4. Editor (code-server) e terminais
+5. Sessão dedicada no Linux / imagem própria
+
+## Charles V1
+
+Primeira versão: HUD estilo JARVIS com Core (FastAPI) no Pi Backend, sessão persistente do
+Claude Code (tmux + ttyd), MCP, monitoramento dos nós, monitor de internet, avisos no Telegram,
+kanban, backup com restic e segurança em camadas.

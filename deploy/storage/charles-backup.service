@@ -1,5 +1,5 @@
 [Unit]
-Description=Charles V1 — backup diário (banco do Core + configs → restic)
+Description=Charles V2 — backup diário (banco do Core + configs → restic)
 After=network-online.target
 Wants=network-online.target
 

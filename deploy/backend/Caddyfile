@@ -1,4 +1,4 @@
-# Charles V1 — Caddy no Pi Backend: única porta de entrada (HTTPS) do painel.
+# Charles V2 — Caddy no Pi Backend: única porta de entrada (HTTPS) do painel.
 # Variáveis vêm de /etc/charles/caddy.env (systemd drop-in).
 {
 	# API de administração só por socket local com permissão restrita: nenhum outro
@@ -18,7 +18,9 @@
 {$CHARLES_DOMAIN}, {$CHARLES_BACKEND_IP} {
 	tls internal
 	import lan_only
-	encode zstd gzip
+	# O fluxo ao vivo da bancada (SSE) não é comprimido: compressão segura os eventos num buffer.
+	@comprimir not path /api/v1/eventos
+	encode @comprimir zstd gzip
 
 	header {
 		Strict-Transport-Security "max-age=31536000"
@@ -37,6 +39,13 @@
 			uri /internal/auth/terminal
 		}
 		reverse_proxy unix//run/charles-ttyd/ttyd.sock
+	}
+
+	# Fluxo ao vivo da bancada (SSE): cada evento é repassado na hora, sem esperar encher buffer.
+	handle /api/v1/eventos {
+		reverse_proxy 127.0.0.1:8700 {
+			flush_interval -1
+		}
 	}
 
 	handle {

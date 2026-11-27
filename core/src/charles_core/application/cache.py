@@ -10,7 +10,7 @@ T = TypeVar("T")
 
 class AsyncTTLCache:
     """Cache em memória com expiração e 'single-flight': se vários clientes pedem o
-    mesmo dado ao mesmo tempo, só uma consulta vai ao Prometheus/agente."""
+    mesmo dado ao mesmo tempo, só uma consulta vai ao Prometheus/sonda."""
 
     def __init__(self, monotonic: Callable[[], float] = time.monotonic) -> None:
         self._now = monotonic

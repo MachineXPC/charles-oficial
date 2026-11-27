@@ -1,4 +1,4 @@
-# Charles V1 — configuração do Core (Pi Backend). Gerado por scripts/bootstrap.sh;
+# Charles V2 — configuração do Core (Pi Backend). Gerado por scripts/bootstrap.sh;
 # pode editar à vontade: o bootstrap não sobrescreve este arquivo (grava core.toml.new).
 # Segredos NÃO ficam aqui: são arquivos em /etc/charles/credentials (veja docs/SECURITY.md).
 
@@ -46,22 +46,22 @@ wip_limit = 3
 name = "backend"
 label = "Pi Backend"
 role = "backend"
-agent_url = "http://127.0.0.1:9101"
-agent_key_secret = "agent-key-backend"
+sonda_url = "http://127.0.0.1:9101"
+sonda_key_secret = "sonda-key-backend"
 
 [[nodes]]
 name = "display"
 label = "Pi Display"
 role = "display"
-agent_url = "http://{{CHARLES_DISPLAY_IP}}:9101"
-agent_key_secret = "agent-key-display"
+sonda_url = "http://{{CHARLES_DISPLAY_IP}}:9101"
+sonda_key_secret = "sonda-key-display"
 
 [[nodes]]
 name = "storage"
 label = "Storage"
 role = "storage"
-agent_url = "http://{{CHARLES_STORAGE_IP}}:9101"
-agent_key_secret = "agent-key-storage"
+sonda_url = "http://{{CHARLES_STORAGE_IP}}:9101"
+sonda_key_secret = "sonda-key-storage"
 
 [[volumes]]
 name = "Sistema (storage)"

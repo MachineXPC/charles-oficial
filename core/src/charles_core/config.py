@@ -13,6 +13,7 @@ from typing import Annotated, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import (
+    AliasChoices,
     BaseModel,
     ConfigDict,
     Field,
@@ -102,13 +103,16 @@ class NodeConfig(_Model):
     name: Annotated[str, Field(pattern=NAME_RE)]
     label: Annotated[str, Field(min_length=1, max_length=40)]
     role: Annotated[str, Field(pattern=r"^(backend|display|storage)$")]
-    agent_url: str | None = None
-    agent_key_secret: str | None = None
+    # Antes se chamavam agent_url/agent_key_secret: os nomes antigos continuam aceitos.
+    sonda_url: Annotated[str | None, Field(validation_alias=AliasChoices("sonda_url", "agent_url"))] = None
+    sonda_key_secret: Annotated[
+        str | None, Field(validation_alias=AliasChoices("sonda_key_secret", "agent_key_secret"))
+    ] = None
 
     @model_validator(mode="after")
-    def _agent(self) -> NodeConfig:
-        if self.agent_url and not self.agent_key_secret:
-            raise ValueError(f"nó {self.name}: agent_url exige agent_key_secret")
+    def _sonda(self) -> NodeConfig:
+        if self.sonda_url and not self.sonda_key_secret:
+            raise ValueError(f"nó {self.name}: sonda_url exige sonda_key_secret")
         return self
 
 
@@ -134,12 +138,21 @@ class ThresholdsConfig(_Model):
 
 class DemoConfig(_Model):
     enabled: bool = False
+    simulate_agents: bool = True  # agentes de demonstração se mexendo (dá para ver o "ao vivo")
 
 
 class ActionsConfig(_Model):
     """Reinício dos serviços do Charles pelo painel/Claude (lista fechada + regra do polkit)."""
 
     enabled: bool = True
+
+
+class AgentesConfig(_Model):
+    """Agentes (IAs do Claude Code). Na etapa 1 o painel só mostra; trocar de modo vem depois."""
+
+    modo: Literal["autonomo", "copiloto", "manual"] = "copiloto"
+    aviso_telegram: bool = True  # avisa no celular quando um agente fica esperando você
+    max_janelas: Annotated[int, Field(ge=1, le=64)] = 16  # conexões de atualização ao vivo (SSE)
 
 
 class TelegramConfig(_Model):
@@ -184,6 +197,7 @@ class Settings(_Model):
     demo: DemoConfig = DemoConfig()
     actions: ActionsConfig = ActionsConfig()
     telegram: TelegramConfig | None = None
+    agentes: AgentesConfig = AgentesConfig()
     assistant_node: str | None = "backend"
     drive_configured: bool = False
     secrets_dir: Path = Path("/etc/charles/credentials")

@@ -1,5 +1,5 @@
 [Unit]
-Description=Charles V1 — terminal web (ttyd) da sessão do Claude
+Description=Charles V2 — terminal web (ttyd) da sessão do Claude
 Requires=charles-claude.service
 After=charles-claude.service
 

@@ -13,9 +13,10 @@ const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".
   let expected = 0;
   page.on("console", (m) => {
     if (!["error", "warning"].includes(m.type())) return;
-    // 401 (sem login / senha errada), 409 (limite de foco) e 429 (reinício repetido em menos de
-    // 1 min, se o roteiro rodar duas vezes seguidas) são provocados de propósito pelo teste.
-    if (/Failed to load resource.*status of (401|409|429)/.test(m.text())) {
+    // 401 (sem login / senha errada), 409 (limite de foco), 422 (link javascript: recusado no
+    // Workspace) e 429 (reinício repetido em menos de 1 min, se o roteiro rodar duas vezes seguidas)
+    // são provocados de propósito pelo teste.
+    if (/Failed to load resource.*status of (401|409|422|429)/.test(m.text())) {
       expected += 1;
       return;
     }
@@ -120,6 +121,58 @@ const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".
     await page.screenshot({ path: `${out}/07-kanban.png`, clip: { x: 1488, y: 60, width: 432, height: 570 } });
   });
 
+  await step("workspace: projeto, contexto, tarefa, subtarefa, registros e cronograma", async () => {
+    const dlg = "#projects-dialog[open]";
+    await page.click("#btn-projects");
+    await page.waitForSelector(`${dlg} .ws__item`, { timeout: 5000 });
+    const name = `Computador Ternário ${Date.now() % 100000}`;
+    await page.fill("#ws-new-name", name);
+    await page.click("#ws-new button[type=submit]");
+    await page.waitForFunction((n) => document.querySelector(".ws__name")?.textContent === n, name, { timeout: 5000 });
+    // Projeto novo e vazio: "Sobre o projeto" já vem aberto para preencher.
+    await page.fill("#ws-f-objectives", "ULA ternária funcionando no simulador");
+    await page.fill("#ws-f-context", "Simular antes de montar qualquer hardware.");
+    await page.locator("form:has(#ws-f-context) button[type=submit]").click();
+    await page.waitForFunction(() => [...document.querySelectorAll(".ws__box li")].some((li) => li.textContent.includes("editou")), null, { timeout: 5000 });
+
+    await page.fill("#ws-task-title", "Escrever o simulador");
+    await page.locator("form:has(#ws-task-title) button[type=submit]").click();
+    await page.waitForSelector(".ws__task", { timeout: 5000 });
+    await page.selectOption("#ws-task-parent", { index: 1 });
+    await page.fill("#ws-task-title", "Tabela verdade da soma");
+    await page.locator("form:has(#ws-task-title) button[type=submit]").click();
+    await page.waitForSelector(".ws__subtasks li", { timeout: 5000 });
+    await page.locator(".ws__subtasks input[type=checkbox]").first().check();
+    await page.waitForFunction(() => document.querySelector(".ws__task")?.textContent.includes("1/1 subtarefas"), null, { timeout: 5000 });
+
+    await page.click(".ws__add summary");
+    await page.selectOption("#ws-entry-kind", "milestone");
+    await page.fill("#ws-entry-title", "Simulador da ULA pronto");
+    await page.fill("#ws-entry-date", "2027-03-01");
+    await page.locator("form:has(#ws-entry-title) button[type=submit]").click();
+    await page.waitForSelector(".ws__timeline li", { timeout: 5000 });
+    if (!(await page.$eval(".ws__add", (d) => d.open))) throw new Error("'Novo registro' fechou depois de registrar");
+    await page.selectOption("#ws-entry-kind", "hypothesis");
+    const labels = await page.$$eval("#ws-entry-status option", (os) => os.map((o) => o.textContent));
+    if (!labels.includes("a testar") || !labels.includes("refutada")) throw new Error(`situações da hipótese: ${labels}`);
+    await page.fill("#ws-entry-title", "Base 3 economiza dígitos");
+    await page.fill("#ws-entry-url", "javascript:alert(1)");
+    await page.locator("form:has(#ws-entry-title) button[type=submit]").click();
+    await page.waitForFunction(() => document.getElementById("ws-msg").textContent.includes("http"), null, { timeout: 5000 });
+    if ((await page.inputValue("#ws-entry-title")) !== "Base 3 economiza dígitos") throw new Error("erro apagou o que foi digitado");
+    await page.fill("#ws-entry-url", "https://en.wikipedia.org/wiki/Ternary_computer");
+    await page.locator("form:has(#ws-entry-title) button[type=submit]").click();
+    await page.waitForSelector(".ws__entry a[href^='https://en.wikipedia.org']", { timeout: 5000 });
+    const sel = page.locator(".ws__entry select").first();
+    await sel.selectOption("dropped");
+    await page.waitForFunction(() => document.querySelector(".ws__entry select")?.selectedOptions[0]?.textContent === "refutada", null, { timeout: 5000 });
+    const text = await page.$eval("#projects-dialog", (d) => d.innerText);
+    if (/\b(null|undefined|NaN)\b/.test(text)) throw new Error("'null/undefined/NaN' no Workspace");
+    await page.screenshot({ path: `${out}/03b-workspace.png` });
+    await page.click("#projects-close");
+    await page.waitForFunction(() => [...document.querySelectorAll("#kanban .tag")].some((t) => t.textContent === "☑ 1/1"), null, { timeout: 35000 });
+  });
+
   await step("histórico do nó (gráficos, dica, 7 dias, tabela)", async () => {
     await page.click("#nodes .node__name:has-text('Pi Display')");
     await page.waitForSelector("#node-dialog[open]", { timeout: 3000 });
@@ -204,6 +257,16 @@ const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".
     await page.screenshot({ path: `${out}/04-lock.png` });
   });
 
+  await step("bloqueado: Projetos some da tela e da página", async () => {
+    const info = await page.evaluate(() => ({
+      button: getComputedStyle(document.getElementById("btn-projects")).display,
+      dialog: document.getElementById("projects-dialog").open,
+      detail: document.getElementById("ws-detail").childElementCount,
+      list: document.getElementById("ws-list").childElementCount,
+    }));
+    if (info.button !== "none" || info.dialog || info.detail || info.list) throw new Error(JSON.stringify(info));
+  });
+
   await step("desbloquear com a senha (sem PIN cadastrado)", async () => {
     await page.fill("#unlock-secret", "errada");
     await page.click("#unlock-form > button.btn--primary");
@@ -234,6 +297,18 @@ const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".
       );
       throw new Error(`rolagem horizontal no celular (${w}px): ${culprits.join(" | ")}`);
     }
+  });
+
+  await step("workspace no celular (sem rolagem horizontal)", async () => {
+    await page.click("#btn-projects");
+    await page.waitForSelector("#projects-dialog[open] .ws__name", { timeout: 5000 });
+    const over = await page.evaluate(() => {
+      const d = document.getElementById("projects-dialog");
+      return d.scrollWidth - d.clientWidth;
+    });
+    await page.screenshot({ path: `${out}/06b-workspace-mobile.png` });
+    await page.click("#projects-close");
+    if (over > 1) throw new Error(`diálogo de projetos rola na horizontal (${over}px a mais)`);
   });
 
   await step("sair", async () => {

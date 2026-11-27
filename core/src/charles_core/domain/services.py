@@ -47,7 +47,7 @@ CATALOG: tuple[ManagedService, ...] = (
         allow_token=False,  # o próprio Claude não derruba a sessão em que está conversando
     ),
     ManagedService("terminal", "charles-ttyd.service", "Terminal web", "Reconecta o terminal do painel.", True),
-    ManagedService("agent", "charles-agent.service", "Agente do backend", "Coleta de conexões e bloqueios.", True),
+    ManagedService("sonda", "charles-sonda.service", "Sonda do backend", "Coleta de conexões e bloqueios.", True),
     ManagedService(
         "core", "charles-core.service", "Charles Core", "API e painel (fica alguns segundos fora do ar).", True
     ),

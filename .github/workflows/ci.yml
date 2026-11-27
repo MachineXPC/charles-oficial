@@ -17,8 +17,8 @@ jobs:
         # 3.11 = Raspberry Pi OS atual (Debian 12); 3.13 = Debian 13
         python: ["3.11", "3.13"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
       - name: Ferramentas dos testes de backup (restic e sqlite3 reais, sem simulação)
@@ -35,9 +35,9 @@ jobs:
         run: make shellcheck
 
   deploy:
-    name: configs do mini PC (promtool, blackbox, compose)
+    name: configs de deploy (promtool, blackbox, compose, caddy)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Validar com os binários oficiais
         run: make deploy-check
