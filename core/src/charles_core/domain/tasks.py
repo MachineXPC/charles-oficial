@@ -57,6 +57,12 @@ class Task:
     completed_at: datetime | None
     project: str | None = None
     due_date: date | None = None
+    project_id: int | None = None
+    parent_id: int | None = None  # subtarefa: aponta para a tarefa principal (1 nível só)
+
+    @property
+    def is_subtask(self) -> bool:
+        return self.parent_id is not None
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,6 +73,7 @@ class TaskDraft:
     priority: Priority = Priority.NORMAL
     project: str | None = None
     due_date: date | None = None
+    parent_id: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -136,7 +143,8 @@ def due_state(task: Task, today: date) -> DueState | None:
 
 
 def ensure_wip_capacity(target: Column, tasks_in_doing: int, wip_limit: int) -> None:
-    """Limite de trabalho em andamento: força foco em poucas coisas por vez."""
+    """Limite de trabalho em andamento: força foco em poucas coisas por vez.
+    Conta só tarefas principais: subtarefas são o checklist de uma tarefa que já está ali."""
     if target is Column.DOING and wip_limit > 0 and tasks_in_doing >= wip_limit:
         raise WipLimitExceededError(
             f"Você já tem {tasks_in_doing} tarefa(s) em 'Fazendo' (limite {wip_limit}). "

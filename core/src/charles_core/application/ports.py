@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
 from typing import Protocol
 
@@ -14,6 +14,7 @@ from ..domain.internet import InternetSeries, ProbeReading
 from ..domain.monitoring import Alert, NodeHistory, NodeInfo, NodeMetrics
 from ..domain.network import GeoLocation, SondaSnapshot
 from ..domain.notify import TrackedAlert
+from ..domain.projects import Activity, Entry, EntryDraft, EntryKind, EntryStatus, Progress, Project, ProjectDraft
 from ..domain.services import ServiceStatus
 from ..domain.storage import BackupStatus, Volume
 from ..domain.tasks import Column, Task, TaskDraft
@@ -39,6 +40,41 @@ class TaskRepository(Protocol):
     def save_details(self, task: Task) -> Task: ...
     def delete(self, task_id: int) -> None: ...
     def count(self, column: Column) -> int: ...
+
+
+class ProjectRepository(Protocol):
+    """Projetos do Workspace. Nome único sem diferenciar maiúsculas; renomear atualiza o rótulo das
+    tarefas na mesma transação."""
+
+    def list(self, include_archived: bool = False) -> list[Project]: ...
+    def get(self, project_id: int) -> Project: ...
+    def find(self, name: str) -> Project | None: ...
+    def create(self, draft: ProjectDraft, now: datetime) -> Project: ...
+    def save(self, project: Project) -> Project: ...
+    def progress(self, today: date) -> dict[int, Progress]: ...
+
+
+class EntryRepository(Protocol):
+    """Registros do projeto. add()/save() conferem, na mesma transação, que o projeto não está
+    arquivado e que o registro "pai" é do mesmo projeto."""
+
+    def list(
+        self,
+        project_id: int,
+        kinds: frozenset[EntryKind] | None = None,
+        statuses: frozenset[EntryStatus] | None = None,
+        limit: int = 200,
+    ) -> list[Entry]: ...
+    def get(self, entry_id: int) -> Entry: ...
+    def add(self, project_id: int, draft: EntryDraft, author: str, now: datetime) -> Entry: ...
+    def save(self, entry: Entry) -> Entry: ...
+    def delete(self, entry_id: int) -> None: ...
+    def counts(self, project_id: int) -> dict[EntryKind, int]: ...
+
+
+class ActivityLog(Protocol):
+    def record(self, project_id: int, at: datetime, actor: str, action: str, detail: str = "") -> None: ...
+    def recent(self, project_id: int, limit: int) -> list[Activity]: ...
 
 
 class MetricsSource(Protocol):

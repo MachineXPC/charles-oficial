@@ -125,6 +125,10 @@ sondas primeiro e o Core por último (OPERATIONS.md → "Atualizar").
   distingue **aceito** (`service_restart`, só depois de o systemd aceitar), **agendado**
   (`service_restart_scheduled`, o próprio Core) e **recusado** (`service_restart_failed`, com o
   motivo); uma recusa não segura o intervalo de 60 s nem aparece como "reiniciado".
+  `projects:read` / `projects:write` dão acesso ao Workspace (projetos, registros, atividade).
+  **Apagar um registro exige sessão humana** no painel, mesmo para token com `projects:write`;
+  projetos não são apagados (só arquivados, o que é reversível). O histórico de atividade guarda
+  quem fez cada alteração (usuário ou `token:<nome>`), com nome que o agente não consegue forjar.
 - Ações sensíveis (usuário, 2FA, PIN, tokens) **só existem na CLI local** — não há rota HTTP para elas.
 - Validação estrita de entrada; erros nunca ecoam o que foi enviado (nem senhas).
 - Limite de corpo (64 KB), cabeçalhos de segurança, documentação da API desligada em produção.
@@ -135,6 +139,9 @@ sondas primeiro e o Core por último (OPERATIONS.md → "Atualizar").
 - **CSP estrita**: só scripts/estilos do próprio servidor, nada inline, nada de terceiros.
 - Nenhum dado vira HTML (`textContent` sempre). Um teste automático proíbe `innerHTML`, `eval`,
   scripts e estilos embutidos.
+- Links de registros do Workspace: o Core só aceita `http(s)://` ou caminho de arquivo (recusa
+  `javascript:`, `data:` etc.), e o painel só transforma em `<a>` o que começa com `http(s)://`
+  (com `rel="noopener noreferrer"`). Caminhos aparecem como texto: o Core não abre arquivos.
 - O terminal é testado antes de abrir; travar a tela **remove** o terminal (fecha o WebSocket).
 - Origem do WebSocket do terminal checada duas vezes (Core e ttyd `--check-origin`).
 
@@ -149,6 +156,11 @@ sondas primeiro e o Core por último (OPERATIONS.md → "Atualizar").
 O Claude pode ler algo malicioso e ser induzido a agir. Por isso:
 - o MCP só oferece ações reversíveis e de baixo impacto (sem apagar, sem administrar; reiniciar
   um serviço da lista fechada é o máximo, e fica na auditoria — e vira aviso no celular);
+- o conteúdo do Workspace (contexto, registros) é tratado como **dado**: as instruções do MCP e as
+  respostas das ferramentas lembram o Claude disso, e um registro com "ignore as regras" não muda o
+  que o token pode fazer (as barreiras são os escopos, não o texto);
+- um projeto não enxerga o outro: o resumo é montado só com os dados daquele projeto, e ligar um
+  registro a outro de projeto diferente é recusado com a mesma mensagem de "não existe";
 - o usuário `charles` não tem sudo nem acesso aos segredos do Core;
 - as permissões próprias do Claude Code (pedido de confirmação de comandos) continuam valendo —
   **não** use `--dangerously-skip-permissions` nesse Pi.

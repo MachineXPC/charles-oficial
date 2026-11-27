@@ -21,6 +21,12 @@ junto com vários agentes de IA. Esta é a **etapa 1** (somente leitura); as pr�
 - API: `/api/v1/agentes`, `/api/v1/agentes/decisoes`, `/api/v1/agentes/atividade`,
   `/api/v1/agentes/resumo`, `/api/v1/agentes/eventos` (hook) e `/api/v1/eventos` (SSE).
 - `make bancada-smoke`: roteiro de 10 passos no Chromium.
+- **Workspace (Projetos)**: projetos de qualquer tipo com objetivos, contexto e situação; registros
+  tipados (anotação, decisão, pesquisa, referência, hipótese, experimento, resultado, problema,
+  etapa, ideia); tarefas ligadas ao projeto e subtarefas; histórico de atividade; indicadores; e o
+  resumo "continuar de onde parei", que o Claude lê antes de trabalhar num projeto. Módulo
+  **Projetos** no HUD, escopos `projects:read`/`projects:write` e 7 ferramentas novas no MCP.
+- **Plano de evolução** em [docs/ROADMAP.md](docs/ROADMAP.md), já com a bancada encaixada (seção 3.1).
 
 ### Mudou
 
@@ -29,10 +35,15 @@ junto com vários agentes de IA. Esta é a **etapa 1** (somente leitura); as pr�
   `sonda_url`/`sonda_key_secret` no `core.toml` e o serviço reiniciável `sonda` (antes `agent`).
 - Nome do projeto: Charles V1 → **Charles V2**; versão dos pacotes `2.0.0`.
 - Caddy: o fluxo ao vivo (`/api/v1/eventos`) não é comprimido nem fica em buffer.
+- Dependências: Prometheus v3.16.0, blackbox-exporter v0.29.1, Caddy 2.11 (storage);
+  actions/checkout v7 e actions/setup-python v7 (CI); httpx ≥ 0.28.1 e setuptools ≥ 84.2.1 (MCP).
+- Banco: duas migrações novas, aplicadas sozinhas ao subir o Core — `005_agentes.sql` e
+  `006_workspace.sql` (só acrescentam tabelas e colunas; rótulos de projeto viram projetos).
 
 ### Atualizar uma instalação da V1
 
-Os nomes antigos continuam aceitos onde importa, então não há passo manual obrigatório:
+Faça uma cópia do banco antes (OPERATIONS.md → "Atualizar"). Os nomes antigos continuam aceitos onde
+importa, então não há passo manual obrigatório:
 
 - `agent_url` e `agent_key_secret` no `core.toml` ainda funcionam.
 - Ao rodar o bootstrap de novo (`sudo ./scripts/bootstrap.sh <papel>`), ele desliga e remove o
@@ -41,6 +52,7 @@ Os nomes antigos continuam aceitos onde importa, então não há passo manual ob
   (OPERATIONS.md → "Atualizar").
 - O protocolo entre Core e sondas (`/v1/snapshot`, assinatura `charles-resp-v1`) **não mudou**:
   Core V2 conversa com sondas da V1 e vice-versa.
+- O bootstrap do backend reemite o token do MCP se faltarem os escopos de projetos.
 - O 2FA continua valendo. Só quem cadastrar o código de novo verá "Charles V2" no app autenticador.
 - O usuário de sistema antigo `charles-agent` fica no nó (sem uso). Se quiser, remova com
   `sudo userdel charles-agent` depois de conferir que o `charles-sonda` está rodando.

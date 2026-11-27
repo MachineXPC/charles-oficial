@@ -22,6 +22,8 @@ class Scope(StrEnum):
     TASKS_READ = "tasks:read"
     TASKS_WRITE = "tasks:write"
     SERVICES_RESTART = "services:restart"
+    PROJECTS_READ = "projects:read"
+    PROJECTS_WRITE = "projects:write"
     TERMINAL = "terminal"
     AGENTES_READ = "agentes:read"  # ver agentes (IAs), plano, atividade e a fila de decisões
     AGENTES_REPORT = "agentes:report"  # só para o hook dos agentes relatar o que fazem

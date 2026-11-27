@@ -103,6 +103,13 @@ function taskRow(task) {
   const meta = [
     PRIO[task.priority] ? h("span", { class: `prio prio--${task.priority}`, text: PRIO[task.priority] }) : null,
     task.project ? h("span", { class: "proj", text: task.project }) : null,
+    task.subtasks?.total
+      ? h("span", {
+          class: "tag tag--plain",
+          text: `☑ ${task.subtasks.done}/${task.subtasks.total}`,
+          title: "Subtarefas concluídas (veja em Projetos)",
+        })
+      : null,
     dueTag(task),
   ].filter(Boolean);
 

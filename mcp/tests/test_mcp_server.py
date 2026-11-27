@@ -12,7 +12,15 @@ from charles_core.config import Settings
 from charles_core.infrastructure.security import Argon2Hasher
 from charles_mcp.server import CharlesApi, build_server
 
-ALL = ["status:read", "network:read", "tasks:read", "tasks:write", "services:restart"]
+ALL = [
+    "status:read",
+    "network:read",
+    "tasks:read",
+    "tasks:write",
+    "services:restart",
+    "projects:read",
+    "projects:write",
+]
 
 
 @pytest.fixture
@@ -62,7 +70,16 @@ async def test_tool_catalog_has_no_dangerous_tools(container: bootstrap.Containe
         "charles_complete_task",
         "charles_services",
         "charles_restart_service",
+        "charles_projects",
+        "charles_project_resume",
+        "charles_project_create",
+        "charles_project_update",
+        "charles_project_record",
+        "charles_project_entries",
+        "charles_update_entry",
     }
+    # Nada de apagar: nem tarefas, nem registros, nem projetos.
+    assert not [name for name in tools if "delete" in name or "remove" in name]
     assert tools["charles_status"].annotations.read_only_hint is True
     assert tools["charles_create_task"].annotations.destructive_hint is False
 
@@ -164,3 +181,64 @@ async def test_internet_tool(container: bootstrap.Container) -> None:
     assert "Últimos 7 dias:" in week and "4 queda(s)" in week
     with pytest.raises(ToolError):
         await server.call_tool("charles_internet", {"hours": 3})
+
+
+async def test_project_workflow(container: bootstrap.Container) -> None:
+    server = server_for(container, ALL)
+    created = await text(
+        server,
+        "charles_project_create",
+        {"name": "Computador Ternário", "objectives": "ULA ternária simulada", "context": "Simular antes de montar"},
+    )
+    assert "Computador Ternário" in created
+    hyp = await text(
+        server, "charles_project_record", {"project": "computador ternário", "kind": "hypothesis", "title": "Base 3"}
+    )
+    hyp_id = int(hyp.split("[#")[1].split("]")[0])
+    await text(
+        server,
+        "charles_project_record",
+        {"project": "Computador Ternário", "kind": "experiment", "title": "Somador", "parent_id": hyp_id},
+    )
+    await text(
+        server,
+        "charles_project_record",
+        {"project": "Computador Ternário", "kind": "milestone", "title": "Simulador", "date": "2027-01-10"},
+    )
+    task = await text(server, "charles_create_task", {"title": "Escrever simulador", "project": "Computador Ternário"})
+    task_id = int(task.split("#")[1].split(" ")[0])
+    sub = await text(server, "charles_create_task", {"title": "Tabela verdade", "parent_id": task_id})
+    assert sub.startswith(f"Subtarefa de #{task_id}") and "Computador Ternário" in sub
+
+    resume = await text(server, "charles_project_resume", {"project": "Computador Ternário"})
+    assert "Simular antes de montar" in resume and "Escrever simulador" in resume and "[0/1 subtarefas]" in resume
+    assert "Hipótese: Base 3" in resume and "Etapa: Simulador" in resume and "2027-01-10" in resume
+    assert "Homelab" not in resume  # o projeto de exemplo do demo não vaza para este
+
+    updated = await text(server, "charles_update_entry", {"entry_id": hyp_id, "status": "dropped"})
+    assert "refutada" in updated
+    entries = await text(server, "charles_project_entries", {"project": "Computador Ternário", "kind": "hypothesis"})
+    assert "Base 3" in entries and "Somador" not in entries
+    listing = await text(server, "charles_projects")
+    assert "Computador Ternário" in listing and "0% (0/1 tarefas)" in listing
+
+    paused = await text(server, "charles_project_update", {"project": "Computador Ternário", "status": "paused"})
+    assert "pausado" in paused
+
+
+async def test_project_errors_are_clear(container: bootstrap.Container) -> None:
+    server = server_for(container, ALL)
+    with pytest.raises(ToolError, match=r"não encontrado\. Existentes: .*Homelab"):
+        await server.call_tool("charles_project_resume", {"project": "Não existe"})
+    with pytest.raises(ToolError, match="http"):
+        await server.call_tool(
+            "charles_project_record", {"project": "Homelab", "kind": "reference", "title": "x", "url": "javascript:x"}
+        )
+
+
+async def test_old_token_without_project_scopes_gets_403(container: bootstrap.Container) -> None:
+    old = ["status:read", "network:read", "tasks:read", "tasks:write", "services:restart"]
+    server = server_for(container, old, name="antigo")
+    # Token emitido antes desta versão: erro claro (o bootstrap reemite o token com os escopos novos).
+    with pytest.raises(ToolError, match="403"):
+        await server.call_tool("charles_projects", {})

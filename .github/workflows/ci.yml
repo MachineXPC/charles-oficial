@@ -35,7 +35,7 @@ jobs:
         run: make shellcheck
 
   deploy:
-    name: configs do mini PC (promtool, blackbox, compose)
+    name: configs de deploy (promtool, blackbox, compose, caddy)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

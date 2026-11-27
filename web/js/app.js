@@ -9,6 +9,7 @@ import { clearNetwork, initGlobe, renderNetwork, setGlobeRunning } from "./panel
 import { renderStorage } from "./panels/storage.js";
 import { bindTaskForm, clearTasks, renderTasks } from "./panels/tasks.js";
 import { configureTerminal, mountTerminal, renderAssistantMeta, unmountTerminal } from "./panels/terminal.js";
+import { bindWorkspace, clearWorkspace } from "./panels/workspace.js";
 import { bindLock, prepareLock, tickLockClock } from "./views/lock.js";
 import { bindLogin, focusLogin } from "./views/login.js";
 
@@ -129,6 +130,7 @@ function setView(view) {
     disarmIdle();
     clearTasks();
     clearNetwork();
+    clearWorkspace();
   }
   if (view === "locked" && state.me) prepareLock(state.me);
   if (view === "login") focusLogin();
@@ -245,6 +247,7 @@ function init() {
     onLogout: logout,
   });
   bindTaskForm(() => poller.refresh("tasks"));
+  bindWorkspace(() => poller.refresh("tasks"), handleError);
   bindNodeDetail();
   bindInternet();
   $("btn-lock").addEventListener("click", lockNow);

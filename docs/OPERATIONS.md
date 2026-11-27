@@ -21,6 +21,18 @@ Pedidos que usam as ferramentas do Charles (MCP):
 - "O terminal travou, reinicie" (o Claude pode reiniciar terminal, sonda e Core — nunca a própria
   sessão; tudo fica na auditoria e, com Telegram, chega aviso no celular)
 
+Projetos (Workspace) — funciona para qualquer assunto:
+- "Charles, quero desenvolver um computador ternário" → o Claude confere se o projeto existe,
+  propõe criar com objetivos e contexto, e registra as primeiras tarefas e etapas.
+- "Vamos continuar o projeto MicroAI" → ele lê o resumo do projeto (`charles_project_resume`):
+  contexto, o que está em andamento, problemas abertos, decisões e próximas etapas — só daquele
+  projeto.
+- "Registre a decisão de usar SQLite e o porquê" · "Anote como problema: o ESP32 reinicia sozinho" ·
+  "Hipótese: base 3 economiza transistores; crie um experimento ligado a ela" ·
+  "Quebre a tarefa 12 em subtarefas".
+- O Claude **não apaga** nada do Workspace (nem tarefas, nem registros, nem projetos) e pergunta
+  antes de arquivar. Apagar um registro é só pelo painel.
+
 ## Usar o painel
 
 - **Histórico de um nó:** clique no nome do nó (ex.: "Pi Display ›"). Gráficos de CPU, RAM,
@@ -43,8 +55,23 @@ Pedidos que usam as ferramentas do Charles (MCP):
     agendado) e `service_restart_failed` (recusado/sem resposta, com o motivo).
 - **Tarefas:** projeto e prazo são opcionais; os chips filtram por projeto; ✎ edita. "Vence hoje"
   fica âmbar e "Atrasada", vermelha.
+- **Projetos (Workspace):** botão **Projetos** no topo. À esquerda, os projetos (ativos primeiro;
+  "Mostrar arquivados" traz os arquivados); à direita, o projeto escolhido:
+  - **Sobre o projeto:** descrição, objetivos, contexto (o que o Charles precisa saber antes de
+    trabalhar ali) e link do repositório. A situação (ativo, pausado, concluído, arquivado) fica no
+    seletor ao lado do nome. **Arquivado** congela o projeto: nada novo entra até reativar.
+  - **Tarefas:** as do projeto, com **subtarefas** (escolha "subtarefa de: …" ao adicionar). Marcar
+    a caixa conclui. Subtarefas não contam no limite de "Fazendo"; no kanban aparecem como "☑ 1/3".
+  - **Cronograma:** etapas com data + prazos das tarefas, em ordem; datas passadas e não
+    concluídas ficam em destaque.
+  - **Registros:** anotação, decisão, pesquisa, referência (link https ou caminho de arquivo),
+    hipótese, experimento, resultado, problema, etapa e ideia. Cada tipo tem situações com nome
+    próprio (problema: aberto/investigando/resolvido; hipótese: a testar/confirmada/refutada…).
+    ✕ apaga (pede confirmação).
+  - **Atividade recente:** quem fez o quê (você ou `token:claude-mcp`).
+  - Um rótulo de projeto digitado numa tarefa (no kanban) cria o projeto, se ele não existir.
 - **Bloquear (modo vitrine):** a tela continua mostrando status, nós, alertas, internet e
-  armazenamento; terminal, tarefas e rede somem até o PIN.
+  armazenamento; terminal, tarefas, rede e projetos somem até o PIN.
 
 ## Avisos no celular (Telegram)
 
@@ -112,9 +139,16 @@ O banco é migrado sozinho quando o Core sobe (migração `004_totp_challenges.s
 tabela; nenhum dado existente é alterado). Mesmo assim, faça uma cópia antes:
 `sudo -u charles-core charles-admin --config /etc/charles/core.toml backup-db /var/backups/charles --keep 7 --group-readable`.
 
-**Token do MCP:** se uma versão nova der ferramentas novas ao Claude que precisem de outro escopo,
-recrie o token: `$ADMIN token-revoke claude-mcp`, `sudo rm /home/charles/.config/charles/mcp.token`
-e rode o bootstrap do backend (ele cria um novo com os escopos atuais).
+**Versão com Projetos (Workspace):** o banco é migrado sozinho (`006_workspace.sql`: só
+**acrescenta** tabelas e colunas). Cada rótulo de projeto que já existia nas tarefas vira um projeto
+(rótulos que só diferem em maiúsculas, como "ADS" e "ads", viram um só). Faça a cópia do banco antes,
+como acima. O bootstrap do backend **reemite o token do MCP** se faltarem os escopos novos
+(`projects:read`, `projects:write`); até lá, as ferramentas de projeto respondem "403". Para
+conferir: `$ADMIN token-has claude-mcp --scopes projects:read,projects:write && echo ok`.
+
+**Token do MCP:** o bootstrap do backend recria o token sozinho quando faltam escopos
+(`MCP_SCOPES` em `scripts/roles/backend.sh`). Para forçar: `$ADMIN token-revoke claude-mcp`,
+`sudo rm /home/charles/.config/charles/mcp.token` e rode o bootstrap do backend.
 
 ## Senhas, PIN, 2FA e tokens
 
