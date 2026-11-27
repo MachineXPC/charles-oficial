@@ -17,6 +17,7 @@ from .. import __version__
 from ..bootstrap import Container
 from ..domain.errors import (
     AuthenticationFailedError,
+    ConflictError,
     DomainError,
     NotFoundError,
     PermissionDeniedError,
@@ -38,6 +39,7 @@ _STATUS: dict[type[DomainError], int] = {
     PermissionDeniedError: 403,
     NotFoundError: 404,
     WipLimitExceededError: 409,
+    ConflictError: 409,
     SessionLockedError: 423,
     ValidationFailedError: 422,
     RateLimitedError: 429,

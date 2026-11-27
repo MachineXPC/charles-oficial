@@ -66,17 +66,19 @@ Uma página só, em `/`, com uma barra de ícones que troca o centro entre cinco
 | **Projetos** | o Workspace: contexto, objetivos, tarefas e subtarefas, registros e cronograma |
 | **Infra** | os nós (com histórico e reinício dos serviços), internet, armazenamento e backup, alertas e conexões |
 
-- **Agentes, somente leitura nesta etapa:** a fila mostra pedidos de permissão e perguntas, com o
-  risco do comando; aprovar/negar ainda é no terminal do agente. Avisa no Telegram quando alguém
-  espera você. Guia: [docs/AGENTES.md](docs/AGENTES.md).
+- **Você decide pela bancada:** a fila mostra pedidos de permissão e perguntas dos agentes, com o
+  risco do comando; você aprova, nega ou responde ali, **com o PIN a cada decisão** (ou no terminal
+  do agente — o primeiro vence). O seletor **Autônomo / Co-piloto / Manual** muda o que os agentes
+  fazem sozinhos (irreversível nunca). E um **chat** manda instruções para cada agente. Avisa no
+  Telegram quando alguém espera você. Guia: [docs/AGENTES.md](docs/AGENTES.md).
 - **Vários monitores:** cada painel da bancada abre sozinho numa janela (`/painel.html?p=decisoes`,
-  `agentes`, `atividade`, `cluster`, `globo`) e cada visão tem endereço próprio (`/#tarefas`,
+  `chat`, `agentes`, `atividade`, `cluster`, `globo`) e cada visão tem endereço próprio (`/#tarefas`,
   `/#infra`...). Todas as janelas ficam em sincronia pelo servidor (SSE).
 - **Modo vitrine (bloqueado):** o teclado do PIN aparece no lugar das visões e só a Infra fica
   visível; o que é sensível (agentes, terminal, tarefas, projetos, conexões) sai da página — em
   todas as janelas abertas. É o que o Pi Display mostra em tela cheia.
-- **Próximas etapas:** 2) Aprovar/Negar pela bancada atrás de PIN/2FA; 3) app em tela cheia
-  (Electron) com hub e satélites; 4) editor (code-server). Plano: [docs/ROADMAP.md](docs/ROADMAP.md).
+- **Próximas etapas:** 3) app em tela cheia (Electron) com hub e satélites; 4) editor
+  (code-server). Plano: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ![Visão Infra da V2 em modo demonstração](docs/img/infra.png)
 
@@ -142,11 +144,11 @@ make smoke      # testa a V2 inteira no Chromium (precisa do Playwright e do dem
 
 ## Estado do projeto
 
-Testado neste repositório: 383 testes automatizados (Python 3.11 e 3.13), incluindo testes de
+Testado neste repositório: 401 testes automatizados (Python 3.11 e 3.13), incluindo testes de
 concorrência (2FA, limite de tarefas, reinícios, criação simultânea de projetos, decisões resolvidas
 ao mesmo tempo) e do script de backup real com restic e sqlite3, migração de bancos antigos,
 isolamento entre projetos, 10 cenários de teste das regras de alerta (`promtool test rules`: internet
-e backup), um roteiro de 24 passos no Chromium cobrindo todas as funções (`make smoke`), validação
+e backup), um roteiro de 27 passos no Chromium cobrindo todas as funções (`make smoke`), validação
 das configurações com as ferramentas oficiais (`caddy validate`,
 `promtool`, blackbox `--config.check`, `docker compose config`, `systemd-analyze`, ShellCheck) e
 testes de ponta a ponta com Prometheus, blackbox e Caddy reais em Docker, sonda real e backup real.

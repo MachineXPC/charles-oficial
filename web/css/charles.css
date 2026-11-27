@@ -491,7 +491,8 @@ button.rack__node:hover { background: rgba(255, 255, 255, 0.05); }
 /* ------------------------------------------------------------ diálogos (histórico, internet, tarefa) */
 .dialog {
   background: var(--panel); color: var(--text); border: 1px solid var(--line2); border-radius: var(--radius);
-  padding: 18px; width: min(560px, calc(100% - 32px));
+  padding: 18px; width: min(560px, calc(100% - 32px)); max-height: calc(100% - 32px);
+  margin: auto; /* o "* { margin: 0 }" lá de cima tirava a centralização padrão dos diálogos */
 }
 .dialog::backdrop { background: rgba(5, 6, 4, 0.72); }
 .dialog--wide { width: min(1100px, calc(100% - 32px)); }
@@ -526,6 +527,39 @@ button.rack__node:hover { background: rgba(255, 255, 255, 0.05); }
 .services li.service { align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .services .tag { min-width: 92px; }
 #node-services { margin-top: 12px; }
+
+/* ------------------------------------------------------------ etapa 2: decidir, modo e chat */
+.seg button { padding: 4px 13px; border-radius: 7px; font-size: 12px; color: var(--muted); font-weight: 500; background: none; border: 0; cursor: pointer; }
+.seg button:hover:not([disabled]) { color: var(--text); background: rgba(255, 255, 255, 0.05); }
+.seg button.on { background: var(--green); color: var(--green-ink); font-weight: 700; cursor: default; }
+.seg button[disabled]:not(.on) { cursor: default; }
+.dec__acoes { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+.btn--negar { color: var(--red); border-color: var(--red-line); }
+.btn--perigo { background: var(--red); border-color: var(--red); color: #1d0905; font-weight: 700; }
+.btn--opcao { color: var(--amber); border-color: var(--amber-line); }
+.dialog--pin { width: min(460px, calc(100% - 32px)); border-color: var(--amber-line); }
+.dialog--perigo { border-color: var(--red-line); }
+.pin__detalhe {
+  font: 11.5px/1.5 var(--mono); color: var(--text2); background: var(--sunk); border: 1px solid var(--line);
+  border-radius: 8px; padding: 8px 10px; white-space: pre-wrap; word-break: break-word; max-height: 12em; overflow: auto;
+}
+.pin__aviso { color: var(--amber); font-size: 12.5px; }
+.dialog--perigo .pin__aviso { color: var(--red); font-weight: 600; }
+.col--right [data-painel="chat"] { flex: 0 0 320px; }
+.chat { padding-bottom: 6px; }
+.chat__lista { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.chat__msg { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 8px; align-items: start; font-size: 12px; padding: 6px 8px; border-radius: 9px; background: var(--panel2); border: 1px solid var(--line); }
+.chat__msg b { font-size: 11px; color: var(--muted); font-weight: 600; }
+.chat__msg p { overflow-wrap: anywhere; }
+.chat__msg time { font: 10.5px var(--mono); color: var(--dim); white-space: nowrap; }
+.chat__msg--esperando { border-color: var(--green-line); }
+.chat__form { flex: none; display: grid; gap: 6px; padding: 8px 12px 12px; border-top: 1px solid var(--line); }
+.chat__linha { display: flex; gap: 6px; align-items: center; min-width: 0; }
+.chat__linha select { width: auto; min-height: 28px; padding: 2px 8px; font-size: 12px; }
+.chat__linha .form__msg { flex: 1; }
+.chat__atalhos { display: flex; gap: 4px; flex-wrap: wrap; }
+.chat__atalhos .chip { min-height: 24px; padding: 1px 8px; font: 11px var(--mono); }
+.chat__form textarea { min-height: 52px; font-size: 12.5px; }
 
 /* ------------------------------------------------------------ rodapé */
 .sb {

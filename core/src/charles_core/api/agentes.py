@@ -10,7 +10,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from enum import StrEnum
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Query, Request, Response, status
+from fastapi import APIRouter, Depends, Path, Query, Request, Response, status
 from fastapi.responses import StreamingResponse
 
 from ..application.barramento import Assinatura
@@ -30,11 +30,12 @@ from ..domain.auth import Principal, Scope
 from ..domain.errors import AuthenticationFailedError, ServiceUnavailableError
 from . import presenters
 from .deps import ContainerDep, client_ip, cookie_name, require
-from .schemas import EventoAgenteRequest
+from .schemas import DecidirRequest, EventoAgenteRequest, MensagemRequest, ModoRequest, RetirarRequest
 
 StatusRead = Annotated[Principal, Depends(require(Scope.STATUS_READ))]
 AgentesRead = Annotated[Principal, Depends(require(Scope.AGENTES_READ))]
 AgentesReport = Annotated[Principal, Depends(require(Scope.AGENTES_REPORT))]
+AgentesDecide = Annotated[Principal, Depends(require(Scope.AGENTES_DECIDE))]
 
 agentes_router = APIRouter(prefix="/api/v1", tags=["agentes"])
 
@@ -74,10 +75,76 @@ def atividade(
     return {"itens": [presenters.atividade(a) for a in container.agentes.atividade(limite, agente)]}
 
 
-@agentes_router.post("/agentes/eventos", status_code=status.HTTP_204_NO_CONTENT)
-def receber_evento(body: EventoAgenteRequest, _: AgentesReport, container: ContainerDep) -> Response:
-    container.agentes.registrar(_evento(body))
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
+@agentes_router.post("/agentes/eventos", response_model=None)
+def receber_evento(body: EventoAgenteRequest, _: AgentesReport, container: ContainerDep) -> Response | dict[str, Any]:
+    acao = container.agentes.registrar(_evento(body))
+    if acao is None:
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+    # Pedido de permissão/pergunta: o hook fica sabendo se espera você ou se o modo já decidiu.
+    return {"acao": acao.value, "modo": container.agentes.modo.value}
+
+
+@agentes_router.get("/agentes/decisoes/resposta")
+def resposta_da_decisao(
+    _: AgentesReport,
+    container: ContainerDep,
+    agente: Annotated[str, Query(min_length=1, max_length=40)],
+    chave: Annotated[str, Query(pattern=r"^[0-9a-f]{16,64}$")],
+) -> dict[str, Any]:
+    """O hook do agente pergunta aqui, enquanto espera, se você já decidiu na bancada."""
+    d = container.agentes.resposta_para(agente, chave)
+    if d is None:
+        return {"status": "desconhecida"}
+    return {"status": d.status.value, "resolvida_por": d.resolvida_por, "resposta": d.resposta}
+
+
+@agentes_router.post("/agentes/decisoes/{decisao_id}/decidir")
+def decidir(
+    decisao_id: Annotated[int, Path(ge=1, le=2**31)],
+    body: DecidirRequest,
+    principal: AgentesDecide,
+    request: Request,
+    container: ContainerDep,
+) -> dict[str, Any]:
+    """Aprovar, negar ou responder pela bancada. Exige o PIN a cada decisão; só sessão do painel,
+    desbloqueada (o escopo agentes:decide não existe em token nem no modo vitrine)."""
+    quem = _confirmar(principal, body.segredo, request, container)
+    d = container.agentes.decidir(decisao_id, body.escolha, body.resposta, quem)
+    return presenters.decisao(d)
+
+
+@agentes_router.put("/agentes/modo")
+def trocar_modo(
+    body: ModoRequest, principal: AgentesDecide, request: Request, container: ContainerDep
+) -> dict[str, Any]:
+    quem = _confirmar(principal, body.segredo, request, container)
+    container.agentes.trocar_modo(body.modo, quem)
+    return {"modo": container.agentes.modo.value}
+
+
+@agentes_router.get("/agentes/mensagens")
+def listar_mensagens(
+    _: AgentesRead, container: ContainerDep, limite: Annotated[int, Query(ge=1, le=200)] = 50
+) -> dict[str, Any]:
+    return {"mensagens": [presenters.mensagem(m) for m in container.agentes.mensagens(limite)]}
+
+
+@agentes_router.post("/agentes/mensagens", status_code=status.HTTP_201_CREATED)
+def enviar_mensagem(body: MensagemRequest, principal: AgentesDecide, container: ContainerDep) -> dict[str, Any]:
+    quem = container.auth.describe(principal)[0]
+    return presenters.mensagem(container.agentes.enviar_mensagem(body.agente, body.texto, quem))
+
+
+@agentes_router.post("/agentes/mensagens/retirar")
+def retirar_mensagens(body: RetirarRequest, _: AgentesReport, container: ContainerDep) -> dict[str, Any]:
+    """O hook entrega ao agente, quando ele termina a vez, as mensagens que você mandou."""
+    return {"mensagens": [presenters.mensagem(m) for m in container.agentes.retirar_mensagens(body.agente)]}
+
+
+def _confirmar(principal: Principal, segredo: str, request: Request, container: ContainerDep) -> str:
+    if principal.session_id is None:  # pragma: no cover - o escopo já impede tokens
+        raise AuthenticationFailedError("Disponível apenas para sessões do painel.")
+    return container.auth.confirmar(principal.session_id, segredo, client_ip(request))
 
 
 def _evento(body: EventoAgenteRequest) -> Evento:

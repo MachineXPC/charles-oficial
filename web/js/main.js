@@ -7,7 +7,9 @@ import { ApiError, api } from "./api.js";
 import { $, h, show, svg } from "./dom.js";
 import { clock } from "./format.js";
 import agentes from "./paineis/agentes.js";
+import { confirmarComPin } from "./decidir.js";
 import atividade from "./paineis/atividade.js";
+import chat from "./paineis/chat.js";
 import cluster from "./paineis/cluster.js";
 import decisoes from "./paineis/decisoes.js";
 import globo from "./paineis/globo.js";
@@ -24,13 +26,18 @@ import { LOGO, chip, plural } from "./ui.js";
 import { bindLock, prepareLock, tickLockClock } from "./views/lock.js";
 import { bindLogin, focusLogin } from "./views/login.js";
 
-const PAINEIS = { decisoes, agentes, atividade, cluster, globo };
+const PAINEIS = { decisoes, chat, agentes, atividade, cluster, globo };
 const MODOS = [
   ["autonomo", "Autônomo"],
   ["copiloto", "Co-piloto"],
   ["manual", "Manual"],
 ];
 const MODO_TEXTO = { autonomo: "autônomo", copiloto: "co-piloto", manual: "manual" };
+const MODO_EXPLICA = {
+  autonomo: "Os agentes fazem sozinhos o que é de risco normal. Risco alto e irreversível continuam vindo para a fila.",
+  copiloto: "Tudo que pede permissão vem para a fila: você aprova aqui ou no terminal.",
+  manual: "Você está dirigindo: os pedidos de permissão dos agentes são negados na hora.",
+};
 const ICONES = {
   bancada: "M3 3h8v8H3zM13 3h8v5h-8zM13 10h8v11h-8zM3 13h8v8H3z",
   terminal: "M4 17l6-6-6-6M12 19h8",
@@ -135,18 +142,44 @@ function montarHub(me) {
   show($("view-app"), true);
 
   // ---------------------------------------------------------------- topo
-  const seg = h("div", {
-    class: "seg",
-    role: "group",
-    "aria-label": "Quem dirige (só exibição nesta etapa)",
-    title: "Trocar de modo pelo painel chega na etapa 2. Hoje vem do core.toml ([agentes] modo).",
-  });
+  // Quem dirige: trocar pede o PIN (o modo muda o que os agentes podem fazer sozinhos).
+  const seg = h("div", { class: "seg", role: "group", "aria-label": "Quem dirige" });
+  let modoAtual = null;
+  const desenharModo = () => {
+    const pode = !store.bloqueada && Boolean(store.me?.scopes?.includes("agentes:decide"));
+    seg.replaceChildren(
+      ...MODOS.map(([v, t]) =>
+        h("button", {
+          type: "button",
+          class: v === modoAtual ? "on" : "",
+          text: t,
+          title: MODO_EXPLICA[v],
+          disabled: !pode || v === modoAtual,
+          "aria-pressed": String(v === modoAtual),
+          on: {
+            click: () =>
+              confirmarComPin({
+                titulo: `Trocar para o modo ${t}?`,
+                aviso: MODO_EXPLICA[v],
+                perigo: v === "autonomo",
+                temPin: Boolean(store.me?.has_pin),
+                botao: "Trocar",
+                executar: async (segredo) => {
+                  await api("/api/v1/agentes/modo", { method: "PUT", body: { modo: v, segredo } });
+                  store.agendar("agentes", 0);
+                },
+              }),
+          },
+        }),
+      ),
+    );
+  };
   store.on("agentes", (d) => {
     if (!d) return;
-    seg.replaceChildren(
-      ...MODOS.map(([v, t]) => h("span", { class: v === d.modo ? "on" : "", text: t, "aria-current": v === d.modo ? "true" : null })),
-    );
+    modoAtual = d.modo;
+    desenharModo();
   });
+  store.on("me", desenharModo);
   const btnBloquear = h("button", { id: "btn-lock", class: "btn", type: "button", text: "Bloquear", on: { click: bloquear } });
   const btnSair = h("button", { id: "btn-logout", class: "btn btn--ghost", type: "button", text: "Sair", on: { click: sair } });
   $("top").replaceChildren(
@@ -187,7 +220,7 @@ function montarHub(me) {
   // ---------------------------------------------------------------- painéis
   $("col-left").append(cluster.montar(store, { popout: true }), globo.montar(store, { popout: true }));
   $("v-bancada").append(agentes.montar(store, { popout: true }), atividade.montar(store, { popout: true }));
-  $("col-right").append(decisoes.montar(store, { popout: true }));
+  $("col-right").append(decisoes.montar(store, { popout: true }), chat.montar(store, { popout: true }));
 
   bindInternet();
   bindNodeDetail();
@@ -257,7 +290,7 @@ function montarHub(me) {
     net,
     backup,
     h("span", { class: "sp" }),
-    h("span", { text: "Charles V2 · aprovar/negar ainda no terminal" }),
+    h("span", { text: "Charles V2 · decida aqui (PIN) ou no terminal" }),
     modo,
   );
 

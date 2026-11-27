@@ -72,13 +72,7 @@ def _pedir_push(agentes: AgentesService) -> None:
     )
 
 
-def seed_demo_agentes(agentes: AgentesService) -> None:
-    if agentes.painel().agentes:
-        return
-    for nome in ("refactor-api", "homelab-docs", "ads-estudo", "web-hud", "tests-core", "backup-check"):
-        agentes.registrar(_ev(nome, TipoEvento.INICIO))
-        agentes.registrar(_ev(nome, TipoEvento.PEDIDO, resumo=f"tarefa de demonstração para {nome}"))
-    _pedir_push(agentes)
+def _perguntar_proxy(agentes: AgentesService, ciclo: int) -> None:
     agentes.registrar(
         _ev(
             "homelab-docs",
@@ -86,9 +80,12 @@ def seed_demo_agentes(agentes: AgentesService) -> None:
             ferramenta="AskUserQuestion",
             resumo="Proxy do storage: Caddy ou nginx?",
             opcoes=("Caddy", "nginx", "Depois"),
-            chave=_chave("homelab-docs", "proxy"),
+            chave=_chave("homelab-docs", "proxy", str(ciclo)),
         )
     )
+
+
+def _pedir_rm(agentes: AgentesService, ciclo: int) -> None:
     agentes.registrar(
         _ev(
             "ads-estudo",
@@ -96,9 +93,20 @@ def seed_demo_agentes(agentes: AgentesService) -> None:
             ferramenta="Bash",
             resumo="Bash: rm -r ~/atividades/antigas/",
             detalhe="rm -r ~/atividades/antigas/   # apaga 14 arquivos",
-            chave=_chave("ads-estudo", "rm"),
+            chave=_chave("ads-estudo", "rm", str(ciclo)),
         )
     )
+
+
+def seed_demo_agentes(agentes: AgentesService) -> None:
+    if agentes.painel().agentes:
+        return
+    for nome in ("refactor-api", "homelab-docs", "ads-estudo", "web-hud", "tests-core", "backup-check"):
+        agentes.registrar(_ev(nome, TipoEvento.INICIO))
+        agentes.registrar(_ev(nome, TipoEvento.PEDIDO, resumo=f"tarefa de demonstração para {nome}"))
+    _pedir_push(agentes)
+    _perguntar_proxy(agentes, 0)
+    _pedir_rm(agentes, 0)
     agentes.registrar(_ev("web-hud", TipoEvento.PLANO, plano=_plano(2)))
     agentes.registrar(_ev("web-hud", TipoEvento.ACAO, ferramenta="Write", resumo=ACOES_WEB[0]))
     agentes.registrar(_ev("tests-core", TipoEvento.ACAO, ferramenta="Bash", resumo="Bash: pytest core/tests -q"))
@@ -141,5 +149,15 @@ async def simular(agentes: AgentesService, intervalo: float = 6.0) -> None:
                 )
             if tick % 12 == 9:
                 _pedir_push(agentes)
+            # Agentes "terminando a vez": recebem as mensagens que você mandou pelo chat.
+            if tick % 3 == 0:
+                for nome in ("web-hud", "tests-core", "refactor-api", "homelab-docs", "ads-estudo", "backup-check"):
+                    agentes.retirar_mensagens(nome)
+            # Você respondeu pela bancada? A demo pergunta de novo depois de ~10 s (para dar para testar).
+            pendentes = {d.agente for d in agentes.pendentes()}
+            if "homelab-docs" not in pendentes and tick % 2 == 1:
+                _perguntar_proxy(agentes, tick)
+            if "ads-estudo" not in pendentes and tick % 2 == 1:
+                _pedir_rm(agentes, tick)
         except Exception:  # pragma: no cover - a demo nunca derruba o Core
             log.exception("falha na simulação dos agentes")

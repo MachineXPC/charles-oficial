@@ -7,7 +7,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..domain.agentes import TipoEvento
+from ..domain.agentes import Escolha, Modo, TipoEvento
 from ..domain.projects import (
     CONTEXT_MAX,
     DESCRIPTION_MAX,
@@ -133,3 +133,26 @@ class EntryUpdateRequest(_LongIn):
     status: EntryStatus | None = None
     url: Annotated[str | None, Field(max_length=URL_MAX * 2)] = None
     happens_on: date | None = None
+
+
+# ------------------------------------------------------------------ agentes (painel → Core, etapa 2)
+class DecidirRequest(_In):
+    """Aprovar/negar/responder pela bancada. Sempre com o PIN (ou a senha, sem PIN)."""
+
+    escolha: Escolha
+    resposta: Annotated[str | None, Field(max_length=1000)] = None
+    segredo: Annotated[str, Field(min_length=1, max_length=256)]
+
+
+class ModoRequest(_In):
+    modo: Modo
+    segredo: Annotated[str, Field(min_length=1, max_length=256)]
+
+
+class MensagemRequest(_In):
+    agente: Annotated[str, Field(min_length=1, max_length=40)]
+    texto: Annotated[str, Field(min_length=1, max_length=4000)]
+
+
+class RetirarRequest(_In):
+    agente: Annotated[str, Field(min_length=1, max_length=40)]

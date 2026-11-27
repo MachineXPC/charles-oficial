@@ -97,7 +97,7 @@ plano vão aparecer. Ela tem a própria sequência, sempre da mais segura para a
 | Bancada | O quê | Ligação com este plano | Estado |
 |---|---|---|---|
 | B1 | Ver agentes (sessões do Claude Code via hooks), plano, atividade e a fila "Esperando você" — **somente leitura** | primeira peça concreta das Etapas 4 e 8 (agentes reais e a fila de aprovações), sem `charles-runner` ainda | ✅ |
-| B2 | Chat e Aprovar/Negar atrás de PIN/2FA (nunca no modo vitrine) | a "fila de aprovações no painel" da Etapa 8 e o nível 5 da seção 4 | 📋 |
+| B2 | Chat, Aprovar/Negar com PIN (nunca no modo vitrine) e modos Autônomo/Co-piloto/Manual | a "fila de aprovações no painel" da Etapa 8 e o nível 5 da seção 4 | ✅ |
 | B3 | App em tela cheia (Electron) com hub e satélites por monitor | — | 📋 |
 | B4 | Editor (code-server) e terminais | Etapa 7 (ambiente de desenvolvimento) | 📋 |
 | B5 | Sessão dedicada no Linux / imagem própria | — | algum dia |

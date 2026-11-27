@@ -12,12 +12,17 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 
 from ..domain.agentes import (
+    MENSAGEM_MAX,
+    RESPOSTA_MAX,
+    Acao,
     Agente,
     Atividade,
     Decisao,
+    Escolha,
     Estado,
     EstadoPasso,
     Evento,
+    Mensagem,
     Modo,
     Resumo,
     Risco,
@@ -25,10 +30,15 @@ from ..domain.agentes import (
     TipoDecisao,
     TipoEvento,
     classificar_risco,
+    limpar_texto,
+    politica,
+    validar_nome,
 )
-from ..domain.errors import ValidationFailedError
+from ..domain.errors import ConflictError, NotFoundError, ValidationFailedError
 from .barramento import Barramento
-from .ports import AgentesRepository, Clock
+from .ports import AgentesRepository, AuditLog, Clock
+
+MOTIVO_MANUAL = "Modo manual: o Daniel está dirigindo agora. Não execute; espere instruções."
 
 # Só para a ordem da lista: quem espera você primeiro.
 _ORDEM = {
@@ -68,11 +78,14 @@ class AgentesService:
         modo: Modo = Modo.COPILOTO,
         avisar: Callable[[Decisao], None] | None = None,
         aviso_intervalo: timedelta = timedelta(minutes=10),
+        auditoria: AuditLog | None = None,
     ) -> None:
+        self._auditoria = auditoria
         self._repo = repo
         self._clock = clock
         self._barramento = barramento
-        self.modo = modo
+        self._modo_padrao = modo
+        self._acao_hook: Acao | None = None
         self._avisar = avisar
         self._aviso_intervalo = aviso_intervalo
         self._ultimo_aviso: dict[str, datetime] = {}
@@ -83,11 +96,34 @@ class AgentesService:
         # não podem se atropelar. Os hooks mandam poucos eventos por segundo: uma trava basta.
         self._trava = threading.Lock()
 
+    # ------------------------------------------------------------ modo
+    @property
+    def modo(self) -> Modo:
+        salvo = self._repo.config("modo")
+        try:
+            return Modo(salvo) if salvo else self._modo_padrao
+        except ValueError:
+            return self._modo_padrao
+
+    def trocar_modo(self, modo: Modo, quem: str) -> None:
+        anterior = self.modo
+        self._repo.salvar_config("modo", modo.value)
+        if self._auditoria is not None and anterior is not modo:
+            self._auditoria.record("agentes_modo", self._clock.now(), None, f"{quem}: {anterior.value} -> {modo.value}")
+        if anterior is not modo:
+            self._anotar("charles", TipoEvento.AVISO, f"{quem} trocou o modo: {anterior.value} → {modo.value}")
+        self._barramento.publicar("agentes", "atividade")
+
     # ------------------------------------------------------------ escrita (hooks)
-    def registrar(self, ev: Evento) -> None:
+    def registrar(self, ev: Evento) -> Acao | None:
+        """Registra o relato do hook. Para pedidos de permissão/pergunta, devolve o que o hook deve
+        fazer (esperar você, ou aprovado/negado sozinho pelo modo); para o resto, None."""
         with self._trava:
+            self._acao_hook = None
             topicos = self._registrar(ev)
+            acao = self._acao_hook
         self._barramento.publicar(*topicos)
+        return acao
 
     def _registrar(self, ev: Evento) -> set[str]:
         agora = self._clock.now()
@@ -191,23 +227,25 @@ class AgentesService:
             raise ValidationFailedError("Pedido de decisão sem chave ou sem resumo.")
         pergunta = ev.tipo is TipoEvento.PERGUNTA
         risco = Risco.NORMAL if pergunta else classificar_risco(ev.ferramenta, ev.detalhe or ev.resumo)
+        tipo = TipoDecisao.PERGUNTA if pergunta else TipoDecisao.PERMISSAO
         decisao = self._repo.abrir(
-            ev.agente,
-            ev.chave,
-            TipoDecisao.PERGUNTA if pergunta else TipoDecisao.PERMISSAO,
-            ev.ferramenta,
-            ev.resumo,
-            ev.detalhe,
-            risco,
-            ev.opcoes,
-            agora,
+            ev.agente, ev.chave, tipo, ev.ferramenta, ev.resumo, ev.detalhe, risco, ev.opcoes, agora
         )
-        if decisao is not None:
-            topicos.add("decisoes")
-            self._talvez_avisar(decisao, agora)
-        return replace(a, estado=Estado.AGUARDANDO), _com_prefixo(
-            "pergunta" if pergunta else "pede permissão", ev.resumo
-        )
+        if decisao is None:  # o hook relatou a mesma ação de novo: continua esperando
+            self._acao_hook = Acao.ESPERAR
+            return replace(a, estado=Estado.AGUARDANDO), None
+        topicos.add("decisoes")
+        acao = politica(self.modo, tipo, risco)
+        self._acao_hook = acao
+        if acao is Acao.APROVAR:
+            self._repo.resolver(ev.agente, ev.chave, StatusDecisao.APROVADA, "modo autônomo", agora)
+            return replace(a, estado=Estado.TRABALHANDO), _com_prefixo("aprovado sozinho (modo autônomo)", ev.resumo)
+        if acao is Acao.NEGAR:
+            self._repo.resolver(ev.agente, ev.chave, StatusDecisao.NEGADA, "modo manual", agora, MOTIVO_MANUAL)
+            return replace(a, estado=Estado.TRABALHANDO), _com_prefixo("negado sozinho (modo manual)", ev.resumo)
+        self._talvez_avisar(decisao, agora)
+        texto = _com_prefixo("pergunta" if pergunta else "pede permissão", ev.resumo)
+        return replace(a, estado=Estado.AGUARDANDO), texto
 
     def _negada(self, ev: Evento, a: Agente, agora: datetime, topicos: set[str]) -> tuple[Agente, str | None]:
         if ev.chave and self._repo.resolver(ev.agente, ev.chave, StatusDecisao.NEGADA, "terminal", agora):
@@ -224,6 +262,72 @@ class AgentesService:
     def _fim(self, ev: Evento, a: Agente, agora: datetime, topicos: set[str]) -> tuple[Agente, str | None]:
         self._expirar(ev.agente, agora, "sessão encerrada", topicos)
         return replace(a, estado=Estado.ENCERRADO, ultima_acao="Sessão encerrada"), "sessão encerrada"
+
+    # ------------------------------------------------------------ decisões pelo painel (etapa 2)
+    def decidir(self, decisao_id: int, escolha: Escolha, resposta: str | None, quem: str) -> Decisao:
+        """Você decidiu na bancada. O primeiro a decidir vence (painel, outro monitor ou terminal):
+        quem chega depois recebe ConflictError. O hook do agente, que está esperando, lê o resultado."""
+        d = self._repo.decisao(decisao_id)
+        if d is None:
+            raise NotFoundError("Decisão não encontrada.")
+        texto = limpar_texto(resposta, RESPOSTA_MAX, uma_linha=True)
+        if escolha is Escolha.RESPONDER:
+            if d.tipo is not TipoDecisao.PERGUNTA:
+                raise ValidationFailedError("Só perguntas recebem resposta; use aprovar ou negar.")
+            if not texto:
+                raise ValidationFailedError("Escreva ou escolha uma resposta.")
+            status = StatusDecisao.APROVADA
+        else:
+            if d.tipo is TipoDecisao.PERGUNTA and escolha is Escolha.APROVAR:
+                raise ValidationFailedError("Pergunta se responde; não se aprova.")
+            status = StatusDecisao.APROVADA if escolha is Escolha.APROVAR else StatusDecisao.NEGADA
+        agora = self._clock.now()
+        with self._trava:
+            feita = self._repo.resolver(d.agente, d.chave, status, f"painel ({quem})", agora, texto)
+            if feita is None:
+                atual = self._repo.decisao(decisao_id)
+                quem_foi = atual.resolvida_por if atual else "outra tela"
+                raise ConflictError(f"Essa decisão já foi resolvida ({quem_foi}).")
+            verbo = {Escolha.APROVAR: "aprovou", Escolha.NEGAR: "negou", Escolha.RESPONDER: "respondeu"}[escolha]
+            if self._auditoria is not None:
+                self._auditoria.record("agente_decisao", agora, None, f"{quem} {verbo} {d.agente}: {d.resumo}"[:300])
+            self._anotar(d.agente, TipoEvento.AVISO, f"{quem} {verbo} pela bancada: {texto or d.resumo}")
+        self._barramento.publicar("decisoes", "agentes", "atividade")
+        return feita
+
+    def resposta_para(self, agente: str, chave: str) -> Decisao | None:
+        """O que o hook consulta enquanto espera: a decisão mais recente daquela ação."""
+        return self._repo.ultima(validar_nome(agente), chave)
+
+    # ------------------------------------------------------------ chat
+    def enviar_mensagem(self, agente: str, texto: str, quem: str) -> Mensagem:
+        nome = validar_nome(agente)
+        limpo = limpar_texto(texto, MENSAGEM_MAX)
+        if not limpo:
+            raise ValidationFailedError("A mensagem está vazia.")
+        if self._repo.agente(nome) is None:
+            raise NotFoundError(f"Agente '{nome}' não encontrado.")
+        msg = self._repo.enviar(nome, limpo, quem, self._clock.now())
+        with self._trava:
+            self._anotar(nome, TipoEvento.AVISO, f"mensagem de {quem}: {limpo}")
+        self._barramento.publicar("atividade", "mensagens")
+        return msg
+
+    def retirar_mensagens(self, agente: str) -> list[Mensagem]:
+        nome = validar_nome(agente)
+        msgs = self._repo.retirar(nome, self._clock.now())
+        if msgs:
+            with self._trava:
+                self._anotar(nome, TipoEvento.AVISO, f"recebeu {len(msgs)} mensagem(ns) da bancada")
+            self._barramento.publicar("atividade", "mensagens")
+        return msgs
+
+    def mensagens(self, limite: int = 50) -> list[Mensagem]:
+        return self._repo.mensagens(limite)
+
+    def _anotar(self, agente: str, tipo: TipoEvento, texto: str) -> None:
+        self._seq += 1
+        self._atividade.append(Atividade(self._seq, agente, self._clock.now(), tipo, texto[:300]))
 
     def _talvez_avisar(self, decisao: Decisao, agora: datetime) -> None:
         if self._avisar is None:

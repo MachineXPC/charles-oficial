@@ -95,9 +95,47 @@ const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".
     if (info.agentes < 3 || info.decisoes < 1) throw new Error("bancada sem agentes ou sem fila");
     if (info.scrollW > 1920) throw new Error(`rolagem horizontal (${info.scrollW}px)`);
   });
-  await step("a fila não tem Aprovar/Negar enquanto só lê (etapa 1)", async () => {
-    const n = await page.locator(".dec button:has-text('Aprovar'), .dec button:has-text('Negar')").count();
-    if (n) throw new Error(`${n} botão(ões) de decisão sem PIN`);
+  // ---------------------------------------------------------------- etapa 2: decidir pela bancada
+  await step("aprovar pela bancada pede o PIN e o primeiro clique vence", async () => {
+    // Qualquer pedido de permissão pendente (a demo aprova e pede de novo em ciclos).
+    const card = page.locator(".dec:has(.dec__acoes button:has-text('Aprovar'))").first();
+    const id = await card.getAttribute("data-decisao", { timeout: 10000 });
+    await card.locator("button:has-text('Aprovar')").click();
+    await page.waitForSelector("#pin-dialog[open]", { timeout: 3000 });
+    await page.fill("#pin-segredo", "errada-123");
+    await page.click("#pin-dialog button[type=submit]");
+    await page.waitForFunction(() => /incorret/.test(document.querySelector("#pin-dialog .form__msg").textContent), null, { timeout: 5000 });
+    await page.fill("#pin-segredo", password);
+    await page.click("#pin-dialog button[type=submit]");
+    await page.waitForSelector("#pin-dialog:not([open])", { state: "attached", timeout: 5000 });
+    await page.waitForSelector(`.dec[data-decisao='${id}']`, { state: "detached", timeout: 10000 });
+    await page.waitForFunction(() => /aprovada · painel/.test(document.querySelector(".rlist")?.textContent ?? ""), null, { timeout: 10000 });
+  });
+  await step("responder uma pergunta do agente pela bancada", async () => {
+    // A demo refaz a pergunta ~10 s depois de respondida (para o roteiro poder rodar de novo).
+    const card = page.locator(".dec:has-text('homelab-docs')").first();
+    await card.locator("button:has-text('Caddy')").click({ timeout: 30000 });
+    await page.waitForSelector("#pin-dialog[open]", { timeout: 3000 });
+    if ((await page.inputValue("#pin-resposta")) !== "Caddy") throw new Error("resposta não veio preenchida");
+    await page.fill("#pin-segredo", password);
+    await page.click("#pin-dialog button[type=submit]");
+    await page.waitForFunction(() => /→ Caddy/.test(document.querySelector(".rlist")?.textContent ?? ""), null, { timeout: 10000 });
+    await page.screenshot({ path: `${out}/02b-decidir.png` });
+  });
+  await step("trocar o modo pede o PIN (autônomo e volta para co-piloto)", async () => {
+    for (const modo of ["Autônomo", "Co-piloto"]) {
+      await page.click(`.seg button:has-text('${modo}')`);
+      await page.waitForSelector("#pin-dialog[open]", { timeout: 3000 });
+      await page.fill("#pin-segredo", password);
+      await page.click("#pin-dialog button[type=submit]");
+      await page.waitForSelector(`.seg button.on:has-text('${modo}')`, { timeout: 10000 });
+    }
+  });
+  await step("chat: mandar mensagem para um agente", async () => {
+    await page.selectOption("#chat-agente", "web-hud");
+    await page.click(".chat__atalhos .chip:has-text('/testar')");
+    await page.click(".chat__form button[type=submit]");
+    await page.waitForFunction(() => /rode os testes/i.test(document.querySelector(".chat__lista").textContent), null, { timeout: 10000 });
   });
 
   // ---------------------------------------------------------------- tarefas
@@ -267,13 +305,16 @@ const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".
       dests: document.getElementById("dest-rows").childElementCount,
       ws: document.getElementById("ws-detail").childElementCount + document.getElementById("ws-list").childElementCount,
       agentes: document.querySelectorAll(".arow").length,
+      decidir: document.querySelectorAll(".dec__acoes, .chat__form:not([hidden])").length,
       nodes: document.querySelectorAll("#nodes .node").length,
       internet: document.querySelectorAll("#internet-probes .dot").length,
       infraVisivel: !document.getElementById("v-infra").hidden,
       tarefasVisivel: !document.getElementById("v-tarefas").hidden,
     }));
     console.log("     ", JSON.stringify(info));
-    if (info.terminal || info.tasks || info.dests || info.ws || info.agentes) throw new Error("conteúdo sensível continuou na página bloqueada");
+    if (info.terminal || info.tasks || info.dests || info.ws || info.agentes || info.decidir) {
+      throw new Error("conteúdo sensível (ou botões de decisão) continuou na página bloqueada");
+    }
     if (info.nodes !== 3 || !(info.internet >= 5) || !info.infraVisivel || info.tarefasVisivel) throw new Error("vitrine não mostra o status");
     if (await sat.locator(".dec").count()) throw new Error("satélite continuou mostrando a fila");
     await page.screenshot({ path: `${out}/08-vitrine.png` });

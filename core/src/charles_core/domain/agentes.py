@@ -17,6 +17,8 @@ NOME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,39}$")
 CHAVE_RE = re.compile(r"^[0-9a-f]{16,64}$")
 RESUMO_MAX = 300
 DETALHE_MAX = 2000
+MENSAGEM_MAX = 2000
+RESPOSTA_MAX = 500
 PLANO_MAX = 30
 OPCOES_MAX = 8
 # Sem evento há mais que isto, um agente "trabalhando" aparece como "sem sinal" (a sessão pode ter
@@ -72,11 +74,39 @@ class StatusDecisao(StrEnum):
 
 
 class Modo(StrEnum):
-    """Quem dirige. Na etapa 1 só é exibido (vem do core.toml); trocar pelo painel vem depois."""
+    """Quem dirige. Muda pelo painel (com PIN); o padrão vem do core.toml ([agentes] modo)."""
 
     AUTONOMO = "autonomo"
     COPILOTO = "copiloto"
     MANUAL = "manual"
+
+
+class Acao(StrEnum):
+    """O que o hook deve fazer com um pedido do agente."""
+
+    ESPERAR = "esperar"  # vai para a fila "Esperando você" (painel ou terminal)
+    APROVAR = "aprovar"  # aprovado sozinho (modo autônomo, risco normal)
+    NEGAR = "negar"  # negado sozinho (modo manual)
+
+
+class Escolha(StrEnum):
+    """O que você escolheu no painel."""
+
+    APROVAR = "aprovar"
+    NEGAR = "negar"
+    RESPONDER = "responder"  # resposta a uma pergunta do agente
+
+
+def politica(modo: Modo, tipo: TipoDecisao, risco: Risco) -> Acao:
+    """A regra de cada modo. Irreversível NUNCA é aprovado sozinho, em modo nenhum.
+    Perguntas sempre esperam você (só você sabe a resposta)."""
+    if tipo is TipoDecisao.PERGUNTA:
+        return Acao.ESPERAR
+    if modo is Modo.MANUAL:
+        return Acao.NEGAR
+    if modo is Modo.AUTONOMO and risco is Risco.NORMAL:
+        return Acao.APROVAR
+    return Acao.ESPERAR
 
 
 class EstadoPasso(StrEnum):
@@ -125,6 +155,19 @@ class Decisao:
     criada_em: datetime
     resolvida_em: datetime | None
     resolvida_por: str | None
+    resposta: str | None = None  # a opção escolhida (pergunta) ou o motivo (negada)
+
+
+@dataclass(frozen=True, slots=True)
+class Mensagem:
+    """Uma mensagem sua para um agente, pelo chat da bancada. Chega quando ele termina a vez."""
+
+    id: int
+    agente: str
+    texto: str
+    autor: str
+    criada_em: datetime
+    entregue_em: datetime | None
 
 
 @dataclass(frozen=True, slots=True)

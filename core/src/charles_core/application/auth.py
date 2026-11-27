@@ -21,7 +21,7 @@ from ..domain.auth import (
     validate_pin,
     validate_username,
 )
-from ..domain.errors import AuthenticationFailedError, NotFoundError, ValidationFailedError
+from ..domain.errors import AuthenticationFailedError, NotFoundError, SessionLockedError, ValidationFailedError
 from .ports import (
     AuditLog,
     Clock,
@@ -249,23 +249,39 @@ class AuthService:
 
     def unlock(self, session_id: str, secret: str, ip: str) -> None:
         session = self._require_session(session_id)
+        self._verificar_segredo(session, secret, ip, manter_bloqueio=True)
+        now = self._clock.now()
+        self._sessions.set_lock(session_id, False, 0)
+        self._sessions.touch(session_id, last_seen_at=now, last_activity_at=now)
+        self._audit.record("session_unlocked", now, ip, session.kind.value)
+
+    def confirmar(self, session_id: str, secret: str, ip: str) -> str:
+        """Confere o PIN (ou a senha, sem PIN) antes de uma ação sensível no painel, como aprovar
+        um comando de um agente. Os erros contam junto com os do desbloqueio: depois do limite, a
+        sessão é encerrada. Devolve o nome do usuário (para a auditoria)."""
+        session = self._require_session(session_id)
+        if session.locked:
+            raise SessionLockedError("Painel bloqueado. Desbloqueie com o PIN.")
+        user = self._verificar_segredo(session, secret, ip, manter_bloqueio=False)
+        if session.pin_failures:
+            self._sessions.set_lock(session_id, False, 0)
+        return user.username
+
+    def _verificar_segredo(self, session: Session, secret: str, ip: str, *, manter_bloqueio: bool) -> User:
         user = self._users.get(session.user_id)
         if user is None:
             raise AuthenticationFailedError("Sessão inválida.")
-        expected = user.pin_hash or user.password_hash  # sem PIN cadastrado, a senha desbloqueia
-        now = self._clock.now()
+        expected = user.pin_hash or user.password_hash  # sem PIN cadastrado, vale a senha
         if self._hasher.verify(expected, secret):
-            self._sessions.set_lock(session_id, False, 0)
-            self._sessions.touch(session_id, last_seen_at=now, last_activity_at=now)
-            self._audit.record("session_unlocked", now, ip, session.kind.value)
-            return
+            return user
+        now = self._clock.now()
         failures = session.pin_failures + 1
         if failures >= self.settings.pin_max_failures:
-            self._sessions.delete(session_id)
+            self._sessions.delete(session.id)
             self._audit.record("session_revoked", now, ip, "excesso de PIN incorreto")
             raise AuthenticationFailedError("Muitas tentativas. Sessão encerrada: entre novamente com sua senha.")
-        self._sessions.set_lock(session_id, True, failures)
-        self._audit.record("unlock_failed", now, ip, f"tentativa {failures}")
+        self._sessions.set_lock(session.id, True if manter_bloqueio else session.locked, failures)
+        self._audit.record("unlock_failed" if manter_bloqueio else "confirm_failed", now, ip, f"tentativa {failures}")
         restantes = self.settings.pin_max_failures - failures
         what = "PIN incorreto" if user.pin_hash else "Senha incorreta"
         raise AuthenticationFailedError(f"{what}. Restam {restantes} tentativa(s).")

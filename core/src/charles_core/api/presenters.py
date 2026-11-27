@@ -8,7 +8,7 @@ from typing import Any
 from ..application.agentes import AgenteVisto, Painel
 from ..application.tasks import TaskBoard
 from ..application.workspace import ProjectBriefing, ProjectDetail, ProjectView
-from ..domain.agentes import Atividade, Decisao, Resumo
+from ..domain.agentes import Atividade, Decisao, Mensagem, Resumo
 from ..domain.internet import InternetReport
 from ..domain.monitoring import Alert, AssistantStatus, Health, NodeHistory, NodeStatus, Overview
 from ..domain.network import Destination, GeoLocation, NetworkPicture, Threat
@@ -421,6 +421,18 @@ def decisao(d: Decisao) -> dict[str, Any]:
         "criada_em": iso(d.criada_em),
         "resolvida_em": iso(d.resolvida_em),
         "resolvida_por": d.resolvida_por,
+        "resposta": d.resposta,
+    }
+
+
+def mensagem(m: Mensagem) -> dict[str, Any]:
+    return {
+        "id": m.id,
+        "agente": m.agente,
+        "texto": m.texto,
+        "autor": m.autor,
+        "criada_em": iso(m.criada_em),
+        "entregue_em": iso(m.entregue_em),
     }
 
 

@@ -26,13 +26,23 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "*",
+        "matcher": "^(?!AskUserQuestion$).*",
         "hooks": [
           {
             "type": "command",
             "command": "python3 \"$HOME/.config/charles/charles_hook.py\"",
             "async": true,
             "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$HOME/.config/charles/charles_hook.py\"",
+            "timeout": 1900
           }
         ]
       }
@@ -44,8 +54,7 @@
           {
             "type": "command",
             "command": "python3 \"$HOME/.config/charles/charles_hook.py\"",
-            "async": true,
-            "timeout": 10
+            "timeout": 1900
           }
         ]
       }
@@ -107,8 +116,7 @@
           {
             "type": "command",
             "command": "python3 \"$HOME/.config/charles/charles_hook.py\"",
-            "async": true,
-            "timeout": 10
+            "timeout": 120
           }
         ]
       }

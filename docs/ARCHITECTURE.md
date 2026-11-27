@@ -81,7 +81,7 @@ bootstrap.py      ← raiz de composição: o ÚNICO lugar que liga contratos a 
 Por que isso importa na prática:
 
 - **Testável sem hardware.** As regras (domínio) e os casos de uso são testados com dublês; não é
-  preciso Pi, Prometheus nem rede. São 383 testes (cerca de 1 min; os de backup usam restic de verdade).
+  preciso Pi, Prometheus nem rede. São 401 testes (cerca de 1 min; os de backup usam restic de verdade).
 - **Trocar uma peça não espalha mudança.** O "modo demo" é só outro conjunto de adaptadores
   ligado no `bootstrap.py` — nenhuma regra de negócio sabe que ele existe.
 - **Falha parcial não derruba o painel.** Se o Prometheus ou uma sonda cair, o caso de uso
@@ -196,7 +196,7 @@ Por que SQLite com `BEGIN IMMEDIATE` e não locks em memória: o SQLite serializ
 entre threads **e** entre processos, então as garantias continuam valendo se um dia o Core rodar
 com mais de um processo — sem servidor extra (Redis etc.) num Pi de 1 GB.
 
-### 2.7 Agentes (IAs) na bancada — etapa 1
+### 2.7 Agentes (IAs) na bancada — etapas 1 e 2
 
 **Agente** = uma sessão do Claude Code trabalhando num worktree/branch próprio. **Sonda** = a coleta
 de monitoramento de cada nó (seção 2.2). Guia de uso: [AGENTES.md](AGENTES.md).
@@ -216,12 +216,20 @@ flowchart LR
     SAT -- GET --> CORE
 ```
 
-- **Etapa 1 é somente leitura.** A única escrita é o relato dos hooks, com um token que só tem
-  `agentes:report` (sessões do painel nunca recebem esse escopo). Aprovar/negar continua no terminal
-  de cada agente; o hook relata o resultado (`PostToolUse` = aprovada, `PermissionDenied` = negada).
+- **Relatar e decidir são separados.** O hook relata com um token que só tem `agentes:report`
+  (sessões do painel nunca recebem esse escopo). Decidir é o escopo `agentes:decide`: só a sessão do
+  painel desbloqueada tem, nenhum token pode ter, e cada decisão pede o PIN de novo
+  (`AuthService.confirmar`, com o mesmo limite de tentativas do desbloqueio).
+- **Etapa 2: o hook espera você.** `PermissionRequest`, `AskUserQuestion` e `Stop` são hooks
+  síncronos: o hook relata, o Core aplica a **política do modo** (`domain/agentes.politica`:
+  autônomo aprova o risco normal, manual nega, irreversível sempre espera) e, se for para esperar,
+  o hook consulta `/agentes/decisoes/resposta` até você decidir (padrão 30 min; depois, o terminal
+  pergunta). A resposta volta ao Claude Code no formato oficial (`decision.behavior` allow/deny;
+  para perguntas, a recusa com a resposta como motivo; no `Stop`, `"decision": "block"` com as
+  mensagens do chat). Se você responder no terminal, o hook relata o resultado como antes.
 - **Uma decisão vale uma vez.** `resolver()` é um `UPDATE … WHERE status = 'pendente'` numa
   transação `BEGIN IMMEDIATE`: entre o terminal, o hub e os satélites, a primeira resolução vence
-  e as outras recebem "já resolvida". Há teste com 8 threads resolvendo ao mesmo tempo.
+  e as outras recebem "já resolvida" (HTTP 409). Há teste com 8 threads resolvendo ao mesmo tempo.
 - **Segredos somem antes de gravar.** O domínio (`domain/agentes.py`) esconde tokens, senhas,
   chaves e `usuário:senha@` dos textos, tira caracteres de controle/bidi e corta tamanhos. O aviso
   do Telegram leva só o nome do agente e o tipo, nunca o comando.
@@ -412,6 +420,14 @@ Backend de 1 GB nem no Pi 3B do display. Eles rodam numa máquina própria e só
 HTTPS, o que é leve. O Pi Display continua como kiosk web somente leitura. Acesso de fora de casa
 só por VPN (o Caddy já recusa IPs fora das faixas privadas).
 
+**ADR-19 — Decidir pela bancada com o hook síncrono do Claude Code, PIN a cada decisão.**
+O Claude Code já tem o mecanismo oficial: um hook `PermissionRequest` pode responder allow/deny. Em
+vez de controlar o terminal do agente (tmux, injeção de teclas), o hook espera a decisão no Core.
+Nada de porta nova: o hook só faz HTTPS de saída. Cada decisão pede o PIN porque aprovar um comando
+de um agente é tão sensível quanto abrir o terminal; o escopo não existe em token, para que nenhum
+agente aprove a si mesmo. *Descartado:* aprovar pelo Telegram (o bot só envia, ADR-12) e aprovar
+sem PIN (uma tela destrancada num monitor qualquer aprovaria `rm -rf`).
+
 **ADR-18 — Etapas na ordem: ver → decidir → app → editor.**
 1) painéis independentes e fila somente leitura; 2) chat e Aprovar/Negar atrás de PIN/2FA (nunca no
 modo vitrine); 3) casca de app em tela cheia (Electron) com hub e satélites; 4) editor
@@ -429,7 +445,7 @@ escrever um editor ou um SO próprios.
 | API (TestClient) | cookies, CSRF, cabeçalhos, bloqueio de tela, terminal, tokens, limites, reinício de serviços |
 | Integração | sonda real ↔ cliente do Core (HMAC); MCP real ↔ API real; regra do polkit executada; ciclo de avisos dentro do app |
 | Regras de alerta | `promtool test rules`: operadora fora, roteador fora, só DNS, lenta + perda, perda sem falso "sem internet", blackbox parado |
-| Front-end | Playwright/Chromium (`make smoke`, 24 passos): endereço antigo redireciona, login (senha errada, painel fixo), bancada ao vivo, todos os painéis preenchidos, tarefas (limite de foco, prazo, filtro, edição), projetos (contexto, subtarefa, registros, cronograma, link perigoso recusado sem perder o digitado), terminal, histórico do nó e pelo cluster 3D, reinício de serviço com confirmação, internet (quedas, 7 dias), dica do globo, satélite, bloqueio propagado a todas as janelas, desbloqueio que volta para o satélite, `?voltar=` externo ignorado, notebook e celular em todas as visões sem rolagem lateral, nenhum "null/undefined/NaN", zero erros de console/CSP |
+| Front-end | Playwright/Chromium (`make smoke`, 27 passos: inclui aprovar com PIN errado e certo, responder pergunta, trocar o modo e o chat): endereço antigo redireciona, login (senha errada, painel fixo), bancada ao vivo, todos os painéis preenchidos, tarefas (limite de foco, prazo, filtro, edição), projetos (contexto, subtarefa, registros, cronograma, link perigoso recusado sem perder o digitado), terminal, histórico do nó e pelo cluster 3D, reinício de serviço com confirmação, internet (quedas, 7 dias), dica do globo, satélite, bloqueio propagado a todas as janelas, desbloqueio que volta para o satélite, `?voltar=` externo ignorado, notebook e celular em todas as visões sem rolagem lateral, nenhum "null/undefined/NaN", zero erros de console/CSP |
 | Deploy | ShellCheck, `systemd-analyze verify/security`, `caddy validate`, `make deploy-check` (`promtool`, blackbox `--config.check`, `docker compose config`) |
 | Ponta a ponta | Core em modo produção + Prometheus/Caddy/blackbox reais em Docker + sonda real + backup real com restic |
 

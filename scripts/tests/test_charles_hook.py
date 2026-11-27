@@ -211,3 +211,104 @@ def test_script_nunca_atrapalha_o_agente(stdin: str, tmp_path: Path) -> None:
     }
     r = _rodar(stdin, env)
     assert r.returncode == 0 and r.stdout == "" and r.stderr == ""
+
+
+# ------------------------------------------------------------------ etapa 2: esperar a bancada
+def test_saidas_no_formato_do_claude_code(hook: ModuleType) -> None:
+    allow = hook.saida_permissao("esperar", {"status": "aprovada"})
+    assert allow == {"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {"behavior": "allow"}}}
+    assert hook.saida_permissao("aprovar", None) == allow  # modo autônomo
+    deny = hook.saida_permissao("negar", {"status": "negada", "resposta": "Modo manual"})
+    assert deny["hookSpecificOutput"]["decision"] == {"behavior": "deny", "message": "Modo manual"}
+    assert hook.saida_permissao("esperar", None) is None  # sem decisão: o terminal pergunta
+    assert hook.saida_permissao("esperar", {"status": "expirada"}) is None
+    resp = hook.saida_pergunta({"status": "aprovada", "resposta": "Caddy"})
+    assert resp["hookSpecificOutput"]["permissionDecision"] == "deny"
+    assert "Caddy" in resp["hookSpecificOutput"]["permissionDecisionReason"]
+    assert hook.saida_mensagens([]) is None
+    bloco = hook.saida_mensagens([{"texto": "rode os testes"}])
+    assert bloco["decision"] == "block" and "rode os testes" in bloco["reason"]
+
+
+class _CoreFalso(BaseHTTPRequestHandler):
+    """Faz o papel do Core: o pedido fica pendente e é aprovado na 2ª consulta (você clicou)."""
+
+    consultas = 0
+    mensagens: ClassVar[list[dict[str, Any]]] = []
+
+    def _json(self, corpo: Any, status: int = 200) -> None:
+        bruto = json.dumps(corpo).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(bruto)))
+        self.end_headers()
+        self.wfile.write(bruto)
+
+    def do_POST(self) -> None:
+        corpo = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.path.endswith("/mensagens/retirar"):
+            msgs, _CoreFalso.mensagens = _CoreFalso.mensagens, []
+            self._json({"mensagens": msgs})
+        elif corpo.get("tipo") in ("permissao", "pergunta"):
+            self._json({"acao": "esperar", "modo": "copiloto"})
+        else:
+            self.send_response(204)
+            self.end_headers()
+
+    def do_GET(self) -> None:
+        _CoreFalso.consultas += 1
+        if _CoreFalso.consultas < 2:
+            self._json({"status": "pendente"})
+        else:
+            self._json({"status": "aprovada", "resolvida_por": "painel (daniel)", "resposta": "Caddy"})
+
+    def log_message(self, *args: Any) -> None:
+        pass
+
+
+@pytest.fixture
+def core_falso(tmp_path: Path) -> Iterator[dict[str, str]]:
+    _CoreFalso.consultas = 0
+    _CoreFalso.mensagens = []
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), _CoreFalso)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    token = tmp_path / "t"
+    token.write_text("charles_tok_teste")
+    yield {
+        "CHARLES_URL": f"http://127.0.0.1:{srv.server_address[1]}",
+        "CHARLES_TOKEN_FILE": str(token),
+        "CHARLES_AGENTE": "web-hud",
+        "CHARLES_HOOK_ENV": "/nao/existe",
+        "CHARLES_ESPERA": "20",
+        "PATH": "/usr/bin:/bin",
+    }
+    srv.shutdown()
+
+
+def test_script_espera_a_bancada_e_devolve_a_decisao(core_falso: dict[str, str]) -> None:
+    r = _rodar(json.dumps(payload("PermissionRequest", tool_name="Bash", tool_input=BASH)), core_falso)
+    assert r.returncode == 0 and r.stderr == ""
+    assert json.loads(r.stdout) == {
+        "hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {"behavior": "allow"}}
+    }
+    pergunta = {"questions": [{"question": "Caddy ou nginx?", "options": [{"label": "Caddy"}, {"label": "nginx"}]}]}
+    _CoreFalso.consultas = 0
+    r = _rodar(json.dumps(payload("PreToolUse", tool_name="AskUserQuestion", tool_input=pergunta)), core_falso)
+    assert "Caddy" in json.loads(r.stdout)["hookSpecificOutput"]["permissionDecisionReason"]
+
+
+def test_sem_espera_o_terminal_continua_perguntando(core_falso: dict[str, str]) -> None:
+    r = _rodar(
+        json.dumps(payload("PermissionRequest", tool_name="Bash", tool_input=BASH)),
+        {**core_falso, "CHARLES_ESPERA": "0"},
+    )
+    assert r.returncode == 0 and r.stdout == ""
+
+
+def test_mensagem_do_chat_faz_o_agente_continuar(core_falso: dict[str, str]) -> None:
+    _CoreFalso.mensagens = [{"texto": "agora rode os testes"}]
+    r = _rodar(json.dumps(payload("Stop", stop_hook_active=False)), core_falso)
+    saida = json.loads(r.stdout)
+    assert saida["decision"] == "block" and "agora rode os testes" in saida["reason"]
+    r = _rodar(json.dumps(payload("Stop", stop_hook_active=True)), core_falso)  # já entregue: para
+    assert r.stdout == ""

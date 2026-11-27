@@ -3,7 +3,7 @@
 ## Charles V2 — 2026-11-27
 
 A V2 transforma o Charles de um painel que só *mostra* o homelab numa **bancada** para trabalhar
-junto com vários agentes de IA. Esta é a **etapa 1** (somente leitura); as próximas estão no fim.
+junto com vários agentes de IA. Já estão prontas as etapas 1 (ver) e 2 (decidir); as próximas estão no fim.
 
 ### Novo
 
@@ -15,7 +15,12 @@ junto com vários agentes de IA. Esta é a **etapa 1** (somente leitura); as pr�
   internet, armazenamento, alertas, conexões).
 - **Agentes**: quem está trabalhando, no quê, em qual worktree/branch e o plano de cada um.
 - **Fila "Esperando você"**: pedidos de permissão e perguntas dos agentes, com o risco do comando
-  (normal, alto, irreversível). Somente leitura nesta etapa: você responde no terminal do agente.
+  (normal, alto, irreversível). **Você aprova, nega ou responde pela bancada, com o PIN a cada
+  decisão** (ou no terminal; o primeiro vence). O hook do agente espera a sua resposta.
+- **Modos Autônomo / Co-piloto / Manual** (troca com PIN): autônomo aprova sozinho o risco normal,
+  manual nega, irreversível sempre espera você. Decisões e trocas de modo vão para a auditoria.
+- **Chat com os agentes**: a mensagem chega quando o agente termina a vez e ele continua a partir
+  dela; atalhos `/plano`, `/revisar`, `/testar`, `/explicar`.
 - **Atividade ao vivo** e **aviso no Telegram** quando um agente fica esperando você (sem o comando).
 - **Vários monitores**: cada painel abre sozinho numa janela (`/painel.html?p=<painel>`) e cada visão tem endereço (`/#infra`);
   todas ficam em sincronia pelo servidor (SSE). Bloquear numa janela põe todas em modo vitrine.
@@ -23,7 +28,7 @@ junto com vários agentes de IA. Esta é a **etapa 1** (somente leitura); as pr�
   com um token que só pode relatar. Guia: [docs/AGENTES.md](docs/AGENTES.md).
 - API: `/api/v1/agentes`, `/api/v1/agentes/decisoes`, `/api/v1/agentes/atividade`,
   `/api/v1/agentes/resumo`, `/api/v1/agentes/eventos` (hook) e `/api/v1/eventos` (SSE).
-- `make smoke`: roteiro de 24 passos no Chromium cobrindo todas as funções.
+- `make smoke`: roteiro de 27 passos no Chromium cobrindo todas as funções.
 - **Workspace (Projetos)**: projetos de qualquer tipo com objetivos, contexto e situação; registros
   tipados (anotação, decisão, pesquisa, referência, hipótese, experimento, resultado, problema,
   etapa, ideia); tarefas ligadas ao projeto e subtarefas; histórico de atividade; indicadores; e o
@@ -44,8 +49,9 @@ junto com vários agentes de IA. Esta é a **etapa 1** (somente leitura); as pr�
 - Caddy: o fluxo ao vivo (`/api/v1/eventos`) não é comprimido nem fica em buffer.
 - Dependências: Prometheus v3.16.0, blackbox-exporter v0.29.1, Caddy 2.11 (storage);
   actions/checkout v7 e actions/setup-python v7 (CI); httpx ≥ 0.28.1 e setuptools ≥ 84.2.1 (MCP).
-- Banco: duas migrações novas, aplicadas sozinhas ao subir o Core — `005_agentes.sql` e
-  `006_workspace.sql` (só acrescentam tabelas e colunas; rótulos de projeto viram projetos).
+- Banco: três migrações novas, aplicadas sozinhas ao subir o Core — `005_agentes.sql`,
+  `006_workspace.sql` e `007_decisoes_pelo_painel.sql` (só acrescentam tabelas e colunas; rótulos de
+  projeto viram projetos).
 
 ### Atualizar uma instalação da V1
 
@@ -67,7 +73,7 @@ importa, então não há passo manual obrigatório:
 ### Próximas etapas
 
 1. ~~Painéis independentes, agentes e fila somente leitura~~ ✅
-2. Chat e Aprovar/Negar atrás de PIN/2FA (nunca no modo vitrine); trocar o modo pelo painel
+2. ~~Chat e Aprovar/Negar atrás de PIN (nunca no modo vitrine); trocar o modo pelo painel~~ ✅
 3. App em tela cheia (Electron) com hub e satélites por monitor
 4. Editor (code-server) e terminais
 5. Sessão dedicada no Linux / imagem própria
