@@ -81,7 +81,7 @@ bootstrap.py      ← raiz de composição: o ÚNICO lugar que liga contratos a 
 Por que isso importa na prática:
 
 - **Testável sem hardware.** As regras (domínio) e os casos de uso são testados com dublês; não é
-  preciso Pi, Prometheus nem rede. São 410 testes (cerca de 1 min; os de backup usam restic de verdade).
+  preciso Pi, Prometheus nem rede. São 415 testes (cerca de 1 min; os de backup usam restic de verdade).
 - **Trocar uma peça não espalha mudança.** O "modo demo" é só outro conjunto de adaptadores
   ligado no `bootstrap.py` — nenhuma regra de negócio sabe que ele existe.
 - **Falha parcial não derruba o painel.** Se o Prometheus ou uma sonda cair, o caso de uso
@@ -145,13 +145,15 @@ Cada requisição exige assinatura **HMAC-SHA256** de `método + caminho + carim
 
 ### 2.3 Servidor MCP (`mcp/`)
 
-Processo que o Claude Code inicia (stdio). Expõe 19 ferramentas: status, histórico de um nó,
+Processo que o Claude Code inicia (stdio). Expõe 22 ferramentas: status, histórico de um nó,
 internet, rede, armazenamento, listar/criar/editar/mover/concluir tarefa (e subtarefa), listar e
-reiniciar serviços, e 7 do Workspace (listar projetos, resumo do projeto, criar/editar projeto,
-registrar, listar e editar registros). Fala com o Core usando um token com escopos
-`status:read, network:read, tasks:read, tasks:write, services:restart, projects:read, projects:write`
+reiniciar serviços, 7 do Workspace (listar projetos, resumo do projeto, criar/editar projeto,
+registrar, listar e editar registros) e 3 dos agentes, **só leitura** (agentes e modo, a fila
+"Esperando você", atividade). Fala com o Core usando um token com escopos
+`status:read, network:read, tasks:read, tasks:write, services:restart, projects:read, projects:write, agentes:read`
 — **sem** terminal, sem administração e sem apagar tarefas, registros ou projetos. O Claude não pode reiniciar a própria sessão (só uma pessoa,
-pelo painel).
+pelo painel) nem decidir pelos agentes ou trocar o modo: `agentes:decide` não existe em token
+nenhum.
 
 ### 2.4 Painel — a bancada da V2 (`web/`)
 
