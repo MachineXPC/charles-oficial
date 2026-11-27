@@ -94,7 +94,7 @@ configure_core() {
 }
 
 # Escopos do token do MCP. Ao acrescentar um escopo aqui, rodar o bootstrap de novo reemite o token.
-MCP_SCOPES=status:read,network:read,tasks:read,tasks:write,services:restart,projects:read,projects:write
+MCP_SCOPES=status:read,network:read,tasks:read,tasks:write,services:restart,projects:read,projects:write,agentes:read
 
 configure_mcp() {
   step "MCP: ferramentas do Claude (token com escopo mínimo)"

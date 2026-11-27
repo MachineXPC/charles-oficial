@@ -19,7 +19,8 @@ O que mudou desde a V1: [CHANGELOG.md](CHANGELOG.md).
 - **Claude sempre disponível**: sessão persistente (tmux) no Pi Backend, acessível pelo painel ou por
   SSH, que reabre sozinha e continua a última conversa.
 - **O Claude age, não só conversa**: ferramentas MCP para consultar status, histórico, internet,
-  alertas, rede e backup, gerenciar suas tarefas e seus projetos e reiniciar serviços do Charles —
+  alertas, rede e backup, gerenciar suas tarefas e seus projetos, reiniciar serviços do Charles e
+  ver o que os agentes fazem e o que espera por você (só leitura: decidir é com você, com PIN) —
   com permissões mínimas.
 - **Bancada com agentes** (nova na V2): veja o que cada agente está fazendo e o que espera por você
   (detalhes logo abaixo).
@@ -148,7 +149,7 @@ make smoke      # testa a V2 inteira no Chromium (precisa do Playwright e do dem
 
 ## Estado do projeto
 
-Testado neste repositório: 410 testes automatizados (Python 3.11 e 3.13, mais os do app), incluindo testes de
+Testado neste repositório: 415 testes automatizados (Python 3.11 e 3.13, mais os do app), incluindo testes de
 concorrência (2FA, limite de tarefas, reinícios, criação simultânea de projetos, decisões resolvidas
 ao mesmo tempo) e do script de backup real com restic e sqlite3, migração de bancos antigos,
 isolamento entre projetos, 10 cenários de teste das regras de alerta (`promtool test rules`: internet

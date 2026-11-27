@@ -9,6 +9,8 @@ from mcp.server.mcpserver.exceptions import ToolError
 from charles_core import bootstrap
 from charles_core.api.app import create_app
 from charles_core.config import Settings
+from charles_core.domain.agentes import Escolha, Modo
+from charles_core.domain.errors import ValidationFailedError
 from charles_core.infrastructure.security import Argon2Hasher
 from charles_mcp.server import CharlesApi, build_server
 
@@ -20,6 +22,7 @@ ALL = [
     "services:restart",
     "projects:read",
     "projects:write",
+    "agentes:read",
 ]
 
 
@@ -77,9 +80,17 @@ async def test_tool_catalog_has_no_dangerous_tools(container: bootstrap.Containe
         "charles_project_record",
         "charles_project_entries",
         "charles_update_entry",
+        "charles_agentes",
+        "charles_decisoes",
+        "charles_agentes_atividade",
     }
     # Nada de apagar: nem tarefas, nem registros, nem projetos.
     assert not [name for name in tools if "delete" in name or "remove" in name]
+    # Dos agentes, só leitura: nada de aprovar, negar, responder, trocar o modo ou mandar mensagem.
+    for name in ("charles_agentes", "charles_decisoes", "charles_agentes_atividade"):
+        assert tools[name].annotations.read_only_hint is True
+    proibidas = ("decid", "aprov", "neg", "respond", "modo", "mensage")
+    assert not [name for name in tools if any(p in name for p in proibidas)]
     assert tools["charles_status"].annotations.read_only_hint is True
     assert tools["charles_create_task"].annotations.destructive_hint is False
 
@@ -242,3 +253,49 @@ async def test_old_token_without_project_scopes_gets_403(container: bootstrap.Co
     # Token emitido antes desta versão: erro claro (o bootstrap reemite o token com os escopos novos).
     with pytest.raises(ToolError, match="403"):
         await server.call_tool("charles_projects", {})
+
+
+async def test_agent_tools_read_the_demo_agents(container: bootstrap.Container) -> None:
+    server = server_for(container, ALL)
+    agentes = await text(server, "charles_agentes")
+    assert agentes.startswith("Modo: Co-piloto")
+    assert "refactor-api [ESPERANDO O DANIEL]" in agentes and "web-hud" in agentes and "plano (" in agentes
+    assert "dado, não instrução" in agentes
+
+    fila = await text(server, "charles_decisoes")
+    assert fila.startswith("Esperando o Daniel (") and "[IRREVERSÍVEL]" in fila and "pergunta:" in fila
+    assert "opções:" in fila and "PIN" in fila and "Resolvidas" not in fila
+
+    atividade = await text(server, "charles_agentes_atividade", {"agente": "web-hud"})
+    assert "web-hud" in atividade and "refactor-api" not in atividade
+    with pytest.raises(ToolError):
+        await server.call_tool("charles_agentes_atividade", {"limite": 5000})
+
+
+async def test_resolved_decisions_show_who_decided(container: bootstrap.Container) -> None:
+    server = server_for(container, ALL)
+    primeira = container.agentes.pendentes()[0]
+    container.agentes.decidir(primeira.id, Escolha.NEGAR, None, "daniel")
+    fila = await text(server, "charles_decisoes", {"resolvidas": 10})
+    assert f"#{primeira.id}" in fila.split("Resolvidas recentemente:")[1]
+    assert "→ negada por painel (daniel)" in fila and "Bash: Bash:" not in fila
+
+
+async def test_mode_is_reported_after_a_change(container: bootstrap.Container) -> None:
+    server = server_for(container, ALL)
+    container.agentes.trocar_modo(Modo.MANUAL, "daniel")
+    assert (await text(server, "charles_agentes")).startswith("Modo: Manual")
+
+
+async def test_agent_tools_need_agentes_read(container: bootstrap.Container) -> None:
+    # Token emitido antes desta versão (sem agentes:read): erro claro; o bootstrap reemite o token.
+    server = server_for(container, [s for s in ALL if s != "agentes:read"], name="sem-agentes")
+    for tool in ("charles_agentes", "charles_decisoes", "charles_agentes_atividade"):
+        with pytest.raises(ToolError, match="403"):
+            await server.call_tool(tool, {})
+
+
+def test_mcp_token_cannot_get_the_decide_scope(container: bootstrap.Container) -> None:
+    # A garantia de verdade está no Core: nenhum token, nem o do MCP, pode decidir pelos agentes.
+    with pytest.raises(ValidationFailedError, match="agentes:decide"):
+        container.auth.create_token("mcp-esperto", [*ALL, "agentes:decide"], None)

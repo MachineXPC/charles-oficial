@@ -146,6 +146,11 @@ como acima. O bootstrap do backend **reemite o token do MCP** se faltarem os esc
 (`projects:read`, `projects:write`); até lá, as ferramentas de projeto respondem "403". Para
 conferir: `$ADMIN token-has claude-mcp --scopes projects:read,projects:write && echo ok`.
 
+**Versão com as ferramentas dos agentes no MCP:** nenhuma migração. O bootstrap do backend
+reemite o token do MCP para acrescentar `agentes:read`; até lá, `charles_agentes`,
+`charles_decisoes` e `charles_agentes_atividade` respondem "403". Para conferir:
+`$ADMIN token-has claude-mcp --scopes agentes:read && echo ok`.
+
 **Token do MCP:** o bootstrap do backend recria o token sozinho quando faltam escopos
 (`MCP_SCOPES` em `scripts/roles/backend.sh`). Para forçar: `$ADMIN token-revoke claude-mcp`,
 `sudo rm /home/charles/.config/charles/mcp.token` e rode o bootstrap do backend.

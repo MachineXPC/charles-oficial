@@ -176,6 +176,10 @@ Conflito entre um agente e a sua edição manual vai virar uma decisão na fila 
 
 - O token do hook **só relata** (`agentes:report`): não lê agentes, não aprova, não vê o painel.
   Sessões do painel **nunca** têm esse escopo.
+- O **Claude principal** do Charles (o do terminal) **consulta** os agentes pelo MCP
+  (`charles_agentes`, `charles_decisoes`, `charles_agentes_atividade`, escopo `agentes:read`), mas
+  não decide nem troca o modo: pergunte a ele "o que os agentes estão fazendo?" ou "tem algo
+  esperando eu aprovar?". Para decidir, ele te manda para a bancada.
 - **Decidir** (aprovar, negar, responder, trocar o modo, mandar mensagem) exige a sessão do painel
   **desbloqueada** e, a cada decisão e troca de modo, o **PIN**. PIN errado conta junto com os do
   desbloqueio: depois do limite, a sessão é encerrada. Toda decisão e troca de modo vai para a

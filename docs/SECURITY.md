@@ -120,7 +120,8 @@ sondas primeiro e o Core por último (OPERATIONS.md → "Atualizar").
   atividade, a sessão só enxerga o status geral até o PIN.
 - **CSRF**: toda requisição que altera algo precisa vir da origem do painel.
 - **Escopos**: tokens de API nunca recebem `terminal` nem `agentes:decide`; o token do MCP não
-  administra nada; o token do hook dos agentes só relata (`agentes:report`).
+  administra nada e, dos agentes, só lê (`agentes:read`: agentes, modo, fila e atividade); o token
+  do hook dos agentes só relata (`agentes:report`).
 - **Decisões dos agentes** (aprovar/negar/responder, trocar o modo, chat): só a sessão do painel
   desbloqueada, com o **PIN a cada decisão** (erros contam junto com os do desbloqueio) e auditoria.
   Irreversível nunca é aprovado sozinho, em modo nenhum. O primeiro a decidir vence (HTTP 409 para

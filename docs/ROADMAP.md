@@ -100,6 +100,7 @@ plano vão aparecer. Ela tem a própria sequência, sempre da mais segura para a
 | B2 | Chat, Aprovar/Negar com PIN (nunca no modo vitrine) e modos Autônomo/Co-piloto/Manual | a "fila de aprovações no painel" da Etapa 8 e o nível 5 da seção 4 | ✅ |
 | B3 | App em tela cheia (Electron) com hub e satélites por monitor ([APP.md](APP.md)) | — | ✅ (validar no PC) |
 | B4 | Editor (code-server) e terminais ([EDITOR.md](EDITOR.md)) | Etapa 7 (ambiente de desenvolvimento) | ✅ (instalar na máquina dos agentes) |
+| B4+ | O Claude principal consulta agentes, modo e fila pelo MCP (só leitura, `agentes:read`) | Etapa 8 (o Claude acompanha os agentes) | ✅ |
 | B5 | Sessão dedicada no Linux / imagem própria | — | algum dia |
 
 Os agentes de hoje são sessões do Claude Code, cada uma num worktree/branch próprio, que **relatam**

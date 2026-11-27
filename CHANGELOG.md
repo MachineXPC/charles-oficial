@@ -34,6 +34,10 @@ junto com vários agentes de IA. Prontas as etapas 1 (ver), 2 (decidir), 3 (app 
 - **Editor** (visão nova): code-server da máquina dos agentes em `/editor/`, atrás da mesma checagem
   do terminal; "Abrir no editor" abre o worktree de cada agente. Guia: [docs/EDITOR.md](docs/EDITOR.md).
 - `make smoke`: roteiro de 28 passos no Chromium cobrindo todas as funções.
+- **O Claude principal enxerga os agentes** (MCP, só leitura): `charles_agentes` (modo, estado,
+  branch, plano), `charles_decisoes` (a fila "Esperando você", com o risco) e
+  `charles_agentes_atividade`. Escopo novo no token do MCP: `agentes:read` (o bootstrap reemite o
+  token). Aprovar, negar e trocar o modo continuam só seus, com PIN.
 - **Workspace (Projetos)**: projetos de qualquer tipo com objetivos, contexto e situação; registros
   tipados (anotação, decisão, pesquisa, referência, hipótese, experimento, resultado, problema,
   etapa, ideia); tarefas ligadas ao projeto e subtarefas; histórico de atividade; indicadores; e o
