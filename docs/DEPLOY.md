@@ -1,5 +1,9 @@
 # Instalação do Charles V2 — passo a passo
 
+> **Vai usar o Dell T110 II como servidor?** Siga **[PRINCIPAL.md](PRINCIPAL.md)**: uma máquina só
+> faz o papel do backend e do storage (e hospeda agentes e editor). Este guia descreve a topologia
+> de **3 aparelhos** (Pi Backend, Pi Display e nó de storage), que continua funcionando.
+
 Ordem: **nó de storage → Pi Backend → Pi Display**. Cada nó leva de 15 a 40 minutos (um Raspberry
 Pi é lento para instalar pacotes). Avisos de risco aparecem como ⚠️.
 

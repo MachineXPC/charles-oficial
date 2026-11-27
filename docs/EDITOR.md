@@ -15,7 +15,13 @@ bancada (/editor/) ──HTTPS──▶ Caddy do Pi Backend ──(confere sua s
   editor**: o editor abre direto na pasta dele. Você edita na mão ao lado dos agentes, cada um no
   seu branch, sem pisar um no outro.
 
-## Passo a passo
+> **Na máquina principal (T110 II)** o editor roda no próprio T110, no usuário `agentes`, escutando
+> só em `127.0.0.1:8443`: rode `sudo ./scripts/bootstrap.sh principal --install-editor` e **pule todo
+> o passo a passo abaixo** (o `cluster.principal.env.example` já traz `CHARLES_EDITOR_UPSTREAM=127.0.0.1:8443`).
+> A senha do code-server fica em `~agentes/.config/code-server/config.yaml`. Detalhes em
+> [PRINCIPAL.md](PRINCIPAL.md).
+
+## Passo a passo (máquina dos agentes separada)
 
 > Comandos na **máquina dos agentes**, menos o último bloco (no Pi Backend).
 

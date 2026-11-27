@@ -16,7 +16,7 @@ O que mudou desde a V1: [CHANGELOG.md](CHANGELOG.md).
 
 ## O que ele faz
 
-- **Claude sempre disponível**: sessão persistente (tmux) no Pi Backend, acessível pelo painel ou por
+- **Claude sempre disponível**: sessão persistente (tmux) na máquina principal (ou no Pi Backend), acessível pelo painel ou por
   SSH, que reabre sozinha e continua a última conversa.
 - **O Claude age, não só conversa**: ferramentas MCP para consultar status, histórico, internet,
   alertas, rede e backup, gerenciar suas tarefas e seus projetos, reiniciar serviços do Charles e
@@ -91,16 +91,29 @@ Mockup de referência: [docs/design/bancada/](docs/design/bancada/). Endereços 
 
 ## Como é montado
 
+**Topologia recomendada: máquina principal.** Um **Dell T110 II** (8 GB de RAM, SSD de 240 GB e HDD de
+4 TB) é o servidor do Charles: Core + painel, sessão do Claude, Prometheus + monitor de internet +
+backup, **agentes** e **editor**. O Pi Display só mostra o painel. Guia completo:
+**[docs/PRINCIPAL.md](docs/PRINCIPAL.md)** (`CHARLES_TOPOLOGY=principal`).
+
+| Máquina | Hardware | Papel |
+|---|---|---|
+| **Principal** | Dell T110 II (8 GB; até 32 GB) + SSD (sistema e dados) + HDD (backup) | tudo, menos a tela: Core, painel, Claude, Prometheus, backup, agentes, editor |
+| Pi Display | Raspberry Pi (1 GB basta) + monitor | painel em tela cheia (Chromium kiosk) |
+
+A topologia original, de **3 aparelhos** (`CHARLES_TOPOLOGY=tres-nos`, o padrão do `cluster.env.example`),
+continua funcionando:
+
 | Nó | Hardware | Papel |
 |---|---|---|
 | Pi Backend | Raspberry Pi (1 GB basta) | API + painel (Charles Core), Caddy, Claude Code, MCP |
 | Pi Display | Raspberry Pi (1 GB basta) + monitor | painel em tela cheia (Chromium kiosk) |
 | Nó de storage | em aberto (Pi 3B, Wyse 3040 ou mini PC) + 2 discos separados (dados e backup) | Prometheus, monitor de internet (blackbox), backup |
 
-Tudo roda com padrões seguros para 1 GB de RAM; retenção de métricas e tetos de memória são
-configuráveis no `cluster.env`.
+Nos 3 aparelhos tudo roda com padrões seguros para 1 GB de RAM; retenção de métricas e tetos de
+memória são configuráveis no `cluster.env` (o modelo da máquina principal já vem com valores de 8 GB).
 
-**Hardware de hoje: só os 2 Raspberry Pi 3B** (Backend e Display). O Charles funciona sem o nó de
+**Se você só tem os 2 Raspberry Pi 3B** (Backend e Display). O Charles funciona sem o nó de
 storage — métricas, monitor de internet e backup externo aparecem como "não configurado" até ele
 existir. Veja [docs/DEPLOY.md](docs/DEPLOY.md), "Hoje: só 2 Raspberry Pi 3B". No **Windows**, use o
 WSL (mesma página, "Windows: use o WSL").
@@ -119,8 +132,11 @@ se mexem sozinhos.
 
 ## Instalar nos aparelhos
 
-Guia passo a passo, com cada comando explicado: **[docs/DEPLOY.md](docs/DEPLOY.md)**.
-Resumo: `sudo ./scripts/bootstrap.sh storage`, depois `backend`, depois `display`.
+Máquina principal (T110 II): **[docs/PRINCIPAL.md](docs/PRINCIPAL.md)**. Resumo:
+`sudo ./scripts/bootstrap.sh principal --install-claude --install-editor`, depois `display`.
+
+Três aparelhos: **[docs/DEPLOY.md](docs/DEPLOY.md)**, com cada comando explicado. Resumo:
+`sudo ./scripts/bootstrap.sh storage`, depois `backend`, depois `display`.
 
 Dia a dia, atualizações, backup/restauração e solução de problemas: [docs/OPERATIONS.md](docs/OPERATIONS.md).
 

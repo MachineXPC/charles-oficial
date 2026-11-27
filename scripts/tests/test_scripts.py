@@ -13,6 +13,7 @@ from charles_core.config import Settings
 
 ROOT = Path(__file__).resolve().parents[2]
 EXAMPLE = ROOT / "deploy" / "cluster.env.example"
+PRINCIPAL = ROOT / "deploy" / "cluster.principal.env.example"
 
 
 def bash(script: str, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
@@ -47,6 +48,7 @@ def test_cluster_env_example_is_valid() -> None:
         ("LD_PRELOAD=/tmp/x.so", "chave desconhecida"),
         ("CHARLES_EDITOR_UPSTREAM=http://x; touch /tmp/charles-pwned", "CHARLES_EDITOR_UPSTREAM inválido"),
         ("CHARLES_EDITOR_UPSTREAM=192.168.1.20", "CHARLES_EDITOR_UPSTREAM inválido"),
+        ("CHARLES_TOPOLOGY=ninguem", "CHARLES_TOPOLOGY inválido"),
         ("isto não é uma linha válida", "linha inválida"),
     ],
 )
@@ -59,9 +61,9 @@ def test_cluster_env_rejects_bad_values(tmp_path: Path, line: str, message: str)
     assert not Path("/tmp/charles-pwned").exists()  # nada foi executado
 
 
-def _render(template: Path, out: Path, extra: dict[str, str] | None = None) -> None:
+def _render(template: Path, out: Path, extra: dict[str, str] | None = None, cluster: Path = EXAMPLE) -> None:
     env_exports = " ".join(f"{k}={v!r}" for k, v in (extra or {}).items())
-    result = bash(f"load_cluster_env {EXAMPLE}; {env_exports} render {template} {out} 0644 $(id -un):$(id -gn)")
+    result = bash(f"load_cluster_env {cluster}; {env_exports} render {template} {out} 0644 $(id -un):$(id -gn)")
     assert result.returncode == 0, result.stderr
     assert "{{" not in out.read_text()
 
@@ -186,3 +188,140 @@ def test_storage_detects_partitions_of_the_same_disk(data: str, backup: str, sam
     assert out.returncode == 0, out.stderr
     d, b = out.stdout.split()
     assert (d == b) is same, out.stdout
+
+
+# --------------------------------------------------------------------------- máquina principal (T110 II)
+def test_principal_example_is_valid_and_storage_lives_on_the_main_machine() -> None:
+    result = bash(
+        f"load_cluster_env {PRINCIPAL}; echo $CHARLES_TOPOLOGY $CHARLES_BACKEND_IP $CHARLES_STORAGE_IP "
+        "$CHARLES_STORAGE_DOMAIN $CHARLES_EDITOR_UPSTREAM"
+    )
+    assert result.returncode == 0, result.stderr
+    # O storage não aparece no arquivo: vale o IP e o nome da máquina principal.
+    assert result.stdout.split() == [
+        "principal",
+        "192.168.1.10",
+        "192.168.1.10",
+        "charles.home.arpa",
+        "127.0.0.1:8443",
+    ]
+
+
+def test_three_node_example_keeps_working_and_still_requires_the_storage_ip(tmp_path: Path) -> None:
+    ok = bash(f"load_cluster_env {EXAMPLE}; echo $CHARLES_TOPOLOGY $CHARLES_STORAGE_IP")
+    assert ok.returncode == 0 and ok.stdout.split() == ["tres-nos", "192.168.1.12"]
+    cluster = tmp_path / "cluster.env"
+    cluster.write_text("".join(ln + "\n" for ln in EXAMPLE.read_text().splitlines() if "CHARLES_STORAGE_IP" not in ln))
+    result = bash(f"load_cluster_env {cluster}")
+    assert result.returncode != 0 and "faltou CHARLES_STORAGE_IP" in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("line", "message"),
+    [
+        ("CHARLES_STORAGE_IP=192.168.1.12", "tem de ser igual a CHARLES_BACKEND_IP"),  # storage não é outro aparelho
+        ("CHARLES_ROUTER_IP=192.168.1.10", "IPs repetidos"),  # roteador não pode ser a máquina principal
+        ("CHARLES_DISPLAY_IP=192.168.1.10", "IPs repetidos"),  # o Display é outro aparelho
+        ("CHARLES_BACKEND_IP=10.0.0.1", "não está dentro"),
+    ],
+)
+def test_principal_topology_rejects_bad_ips(tmp_path: Path, line: str, message: str) -> None:
+    cluster = tmp_path / "cluster.env"
+    cluster.write_text(PRINCIPAL.read_text() + "\n" + line + "\n")
+    result = bash(f"load_cluster_env {cluster}")
+    assert result.returncode != 0
+    assert message in result.stderr
+
+
+def test_principal_may_repeat_the_storage_ip_when_it_equals_the_backend(tmp_path: Path) -> None:
+    cluster = tmp_path / "cluster.env"
+    cluster.write_text(PRINCIPAL.read_text() + "\nCHARLES_STORAGE_IP=192.168.1.10\n")
+    assert bash(f"load_cluster_env {cluster}").returncode == 0
+
+
+@pytest.mark.parametrize(
+    ("role", "topology", "allowed"),
+    [
+        ("principal", "principal", True),
+        ("display", "principal", True),
+        ("display", "tres-nos", True),
+        ("backend", "tres-nos", True),
+        ("storage", "tres-nos", True),
+        ("principal", "tres-nos", False),
+        ("backend", "principal", False),
+        ("storage", "principal", False),
+    ],
+)
+def test_role_must_match_the_topology(role: str, topology: str, allowed: bool) -> None:
+    result = bash(f"CHARLES_TOPOLOGY={topology}; check_role_topology {role}")
+    assert (result.returncode == 0) is allowed, result.stderr
+    if not allowed:
+        assert "CHARLES_TOPOLOGY" in result.stderr
+
+
+def test_principal_core_toml_renders_to_valid_settings(tmp_path: Path) -> None:
+    out = tmp_path / "core.toml"
+    _render(ROOT / "deploy/principal/core.toml.tmpl", out, cluster=PRINCIPAL)
+    settings = Settings.model_validate(tomllib.loads(out.read_text()))
+    assert [n.name for n in settings.nodes] == ["principal", "display"]
+    assert settings.assistant_node == "principal"
+    assert settings.nodes[0].sonda_url == "http://127.0.0.1:9101"  # a sonda da própria máquina
+    # O Prometheus é local: HTTP em 127.0.0.1, sem senha e sem certificado.
+    prom = settings.prometheus
+    assert prom is not None and prom.url == "http://127.0.0.1:9090/prometheus"
+    assert prom.username is None and prom.password_secret is None and prom.ca_file is None
+    assert {v.node for v in settings.volumes} == {"principal"}
+    assert [v.mountpoint for v in settings.volumes] == ["/", "/srv/data", "/srv/backup"]
+
+
+def test_principal_and_backend_core_toml_agree_on_everything_else(tmp_path: Path) -> None:
+    """Os dois modelos do core.toml não podem se afastar nas partes que não são de topologia."""
+    three = tmp_path / "three.toml"
+    one = tmp_path / "one.toml"
+    _render(ROOT / "deploy/backend/core.toml.tmpl", three)
+    _render(ROOT / "deploy/principal/core.toml.tmpl", one, cluster=PRINCIPAL)
+    a = Settings.model_validate(tomllib.loads(three.read_text()))
+    b = Settings.model_validate(tomllib.loads(one.read_text()))
+    for section in ("server", "database", "auth", "home", "geoip", "tasks", "thresholds", "agentes", "actions"):
+        assert getattr(a, section) == getattr(b, section), section
+    assert a.secrets_dir == b.secrets_dir and a.drive_configured == b.drive_configured
+
+
+def test_prometheus_nodes_follow_the_topology(tmp_path: Path) -> None:
+    three = tmp_path / "three.yml"
+    one = tmp_path / "one.yml"
+    _render(ROOT / "deploy/storage/prometheus.yml.tmpl", three)
+    _render(ROOT / "deploy/storage/prometheus.yml.tmpl", one, cluster=PRINCIPAL)
+    text3, text1 = three.read_text(), one.read_text()
+    assert all(f"node: {n}" in text3 for n in ("backend", "display", "storage"))
+    assert '"192.168.1.10:9100"' in text3 and '"127.0.0.1:9100"' in text3
+    # Máquina principal: ela mesma (127.0.0.1) e o Display; nada de backend/storage separados.
+    assert "node: principal" in text1 and "node: display" in text1
+    assert "node: backend" not in text1 and "node: storage" not in text1
+    assert '"192.168.1.11:9100"' in text1 and "192.168.1.10:9100" not in text1
+
+
+def test_principal_compose_services_leave_out_the_storage_caddy() -> None:
+    roles = ROOT / "scripts" / "roles"
+    three = bash(f"source {roles}/storage.sh; storage_services")
+    one = bash(f"CHARLES_TOPOLOGY=principal; source {roles}/storage.sh; storage_services")
+    assert three.stdout.split() == ["caddy", "prometheus", "blackbox"]
+    assert one.stdout.split() == ["prometheus", "blackbox"]  # a porta 443 é do Caddy do painel
+
+
+def test_principal_role_script_loads_and_defines_its_steps() -> None:
+    roles = ROOT / "scripts" / "roles"
+    result = bash(
+        f"source {roles}/common.sh; source {roles}/principal.sh; "
+        "declare -F principal_setup principal_summary agentes_setup agentes_install_editor storage_stack backend_users"
+    )
+    assert result.returncode == 0, result.stderr
+    defined = {line.split()[-1] for line in result.stdout.splitlines()}
+    assert defined == {
+        "principal_setup",
+        "principal_summary",
+        "agentes_setup",
+        "agentes_install_editor",
+        "storage_stack",
+        "backend_users",
+    }

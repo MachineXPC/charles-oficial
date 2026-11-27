@@ -5,6 +5,7 @@
 
 node_ip() {
   case $1 in
+    principal) echo "$CHARLES_BACKEND_IP" ;;
     backend) echo "$CHARLES_BACKEND_IP" ;;
     display) echo "$CHARLES_DISPLAY_IP" ;;
     storage) echo "$CHARLES_STORAGE_IP" ;;
@@ -25,9 +26,14 @@ common_setup() {
   ok "pacotes base instalados"
 
   step "Nomes internos (/etc/hosts)"
-  managed_block /etc/hosts "$CHARLES_BACKEND_IP $CHARLES_DOMAIN
+  if is_principal; then
+    managed_block /etc/hosts "$CHARLES_BACKEND_IP $CHARLES_DOMAIN"
+    ok "$CHARLES_DOMAIN → $CHARLES_BACKEND_IP (máquina principal)"
+  else
+    managed_block /etc/hosts "$CHARLES_BACKEND_IP $CHARLES_DOMAIN
 $CHARLES_STORAGE_IP $CHARLES_STORAGE_DOMAIN"
-  ok "$CHARLES_DOMAIN → $CHARLES_BACKEND_IP; $CHARLES_STORAGE_DOMAIN → $CHARLES_STORAGE_IP"
+    ok "$CHARLES_DOMAIN → $CHARLES_BACKEND_IP; $CHARLES_STORAGE_DOMAIN → $CHARLES_STORAGE_IP"
+  fi
 
   harden_ssh "$role"
   harden_kernel_and_logs
@@ -55,6 +61,8 @@ harden_ssh() {
        Teste o login por chave e rode o bootstrap de novo."
   fi
   allow=$CHARLES_ADMIN_USER
+  # Só o Pi Backend (3 aparelhos) tem a conta restrita que o storage usa para puxar o backup do banco;
+  # na máquina principal o backup lê o banco no próprio disco.
   [[ $role == backend ]] && allow+=" charles-backup"
   ALLOW_USERS=$allow render "$REPO_ROOT/deploy/common/sshd-charles.conf.tmpl" /etc/ssh/sshd_config.d/01-charles.conf 0644
   sshd -t || die "configuração do SSH inválida — nada foi aplicado"
@@ -113,6 +121,11 @@ setup_firewall() {
   ufw default allow outgoing >/dev/null
   ufw limit from "$CHARLES_LAN_CIDR" to any port 22 proto tcp comment 'charles: ssh (LAN)' >/dev/null
   case $role in
+    principal)
+      # Só o painel (HTTPS) e o SSH. Prometheus, sonda, Core e code-server escutam apenas em 127.0.0.1:
+      # nada disso é alcançável pela rede (o Display é quem consulta a sonda dele, não o contrário).
+      ufw allow from "$CHARLES_LAN_CIDR" to any port 80,443 proto tcp comment 'charles: painel' >/dev/null
+      ;;
     backend)
       ufw allow from "$CHARLES_LAN_CIDR" to any port 80,443 proto tcp comment 'charles: painel' >/dev/null
       ufw allow from "$CHARLES_STORAGE_IP" to any port 9100 proto tcp comment 'charles: metricas' >/dev/null
@@ -159,7 +172,7 @@ install_sonda() {
   install -d -m 0755 "$ETC"
   install -d -m 0750 -o root -g root "$CREDS"
   ensure_secret "$CREDS/sonda-key" root:root 0600
-  if [[ $role == backend ]]; then
+  if [[ $role == backend || $role == principal ]]; then
     ensure_assistant_user
     bind=127.0.0.1; peers=127.0.0.1; assistant=charles
   else

@@ -179,7 +179,8 @@ sudo fail2ban-client set sshd unbanip 192.168.1.50
 
 ## Backup
 
-Roda todo dia às 03:30 no storage (o backend copia o banco às 03:00). Cada execução termina em
+Roda todo dia às 03:30 no storage (o backend copia o banco às 03:00; na **máquina principal** os dois
+são a mesma máquina e o banco é lido do próprio disco, sem rsync nem SSH). Cada execução termina em
 **um de três resultados**, e o painel mostra qual:
 
 | Resultado | O que significa | Painel | Alerta |
@@ -288,7 +289,8 @@ o storage, copie de vez em quando para o seu PC:
 | `/etc/charles/pki/` | certificados raiz para distribuir |
 | `/opt/charles/` | código instalado (Core, MCP, painel, sonda, scripts) |
 | `/var/lib/charles/` | banco do Core e bases de geolocalização |
-| `/var/backups/charles/` | cópias diárias do banco (o storage puxa daqui) |
+| `/var/backups/charles/` | cópias diárias do banco (o storage puxa daqui; na máquina principal o backup lê daqui, no mesmo disco) |
+| `/home/agentes/` | (principal) worktrees dos agentes (`wt/`), hook (`.config/charles/`), code-server |
 | `/opt/charles/storage/` | (storage) compose, Caddyfile, Prometheus (+ regras), blackbox, senha do Prometheus |
 | `/etc/polkit-1/rules.d/50-charles.rules` | (backend) o que o Core pode reiniciar |
 | `/srv/data/prometheus/` | (storage) dados do Prometheus (no disco de dados, não no cartão SD) |

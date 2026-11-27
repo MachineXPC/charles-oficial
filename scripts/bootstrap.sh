@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 # Charles V2 — instalação de um nó.
 #
+# Máquina principal (CHARLES_TOPOLOGY=principal, ex.: Dell T110 II) — backend + storage + agentes + editor:
+#   sudo ./scripts/bootstrap.sh principal  # a máquina x86 (rode este primeiro)
+#   sudo ./scripts/bootstrap.sh display --backend-ca /caminho/backend-root.crt
+#
+# Três aparelhos (CHARLES_TOPOLOGY=tres-nos, o padrão):
 #   sudo ./scripts/bootstrap.sh storage    # mini PC (rode este primeiro)
 #   sudo ./scripts/bootstrap.sh backend    # Pi Backend
 #   sudo ./scripts/bootstrap.sh display --backend-ca /caminho/backend-root.crt
@@ -15,26 +20,28 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 source "$REPO_ROOT/scripts/roles/common.sh"
 
 usage() {
-  sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'
   cat <<'EOF'
 Opções:
   --cluster ARQUIVO        caminho do cluster.env (padrão: deploy/cluster.env)
   --backend-ca ARQUIVO     (display) certificado raiz do Caddy do backend
   --backup-pubkey ARQUIVO  (backend) chave pública SSH que o storage usa para puxar o backup
-  --install-claude         (backend) instala o Claude Code para o usuário "charles"
+  --install-claude         (backend, principal) instala o Claude Code (usuário "charles" e, no principal, "agentes")
+  --install-editor         (principal) instala o code-server (editor da bancada) para o usuário "agentes"
   --allow-unmounted        (storage) permite seguir sem os SSDs montados (só para testes)
   --force-firewall         ativa o firewall mesmo com sua sessão SSH vindo de fora da LAN
 EOF
 }
 
 ROLE=${1:-}
-[[ $ROLE =~ ^(backend|display|storage)$ ]] || { usage; exit 2; }
+[[ $ROLE =~ ^(principal|backend|display|storage)$ ]] || { usage; exit 2; }
 shift
 
 CLUSTER_FILE=$REPO_ROOT/deploy/cluster.env
 BACKEND_CA=""
 BACKUP_PUBKEY=""
 INSTALL_CLAUDE=0
+INSTALL_EDITOR=0
 ALLOW_UNMOUNTED=0
 FORCE_FIREWALL=0
 # As opções são lidas pelos scripts em scripts/roles/ (carregados mais adiante).
@@ -45,6 +52,7 @@ while [[ $# -gt 0 ]]; do
     --backend-ca) BACKEND_CA=$2; shift 2 ;;
     --backup-pubkey) BACKUP_PUBKEY=$2; shift 2 ;;
     --install-claude) INSTALL_CLAUDE=1; shift ;;
+    --install-editor) INSTALL_EDITOR=1; shift ;;
     --allow-unmounted) ALLOW_UNMOUNTED=1; shift ;;
     --force-firewall) FORCE_FIREWALL=1; shift ;;
     -h | --help) usage; exit 0 ;;
@@ -55,6 +63,8 @@ done
 require_root
 require_debian
 load_cluster_env "$CLUSTER_FILE"
+
+check_role_topology "$ROLE"
 
 # shellcheck source=/dev/null
 source "$REPO_ROOT/scripts/roles/$ROLE.sh"

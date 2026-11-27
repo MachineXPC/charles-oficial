@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # Charles V2 — backup diário (roda no nó de storage como root, via charles-backup.timer).
 #
-# 1. Puxa as cópias do banco do Charles Core do backend (rsync via SSH com chave restrita) para uma
-#    pasta NOVA e confere: o rsync terminou bem, há uma cópia, ela é recente e o SQLite está íntegro.
+# 1. Traz as cópias do banco do Charles Core para uma pasta NOVA e confere: a cópia terminou bem, há
+#    uma cópia, ela é recente e o SQLite está íntegro. De onde vêm:
+#      - 3 aparelhos: do backend, por rsync via SSH com chave restrita (BACKEND_HOST no backup.env);
+#      - máquina principal: de uma pasta local (LOCAL_DB_DIR no backup.env), sem rede nem SSH.
 # 2. Envia tudo para o repositório restic (criptografado, deduplicado) no disco de backup.
 # 3. Verifica o repositório e, SÓ se o backup foi completo, aplica a retenção.
 #
 # POLÍTICA (o que precisa estar no backup para ele contar como COMPLETO):
-#   obrigatório  banco do Charles Core (backend), cópia de até MAX_DB_AGE_HOURS horas, íntegra
+#   obrigatório  banco do Charles Core, cópia de até MAX_DB_AGE_HOURS horas, íntegra
 #   obrigatório  configurações locais (/etc/charles e a pasta do compose)
 #   opcional     /srv/data/drive (se existir)
 # Resultado de cada execução:
@@ -34,7 +36,7 @@ DRIVE_DIR=${CHARLES_DRIVE_DIR:-/srv/data/drive}
 METRICS_DIR=${CHARLES_METRICS_DIR:-/var/lib/prometheus/node-exporter}
 METRICS=$METRICS_DIR/charles_backup.prom
 SSH_KEY=${CHARLES_BACKUP_SSH_KEY:-/root/.ssh/charles-backup_ed25519}
-MAX_DB_AGE_HOURS=${MAX_DB_AGE_HOURS:-26} # o backend copia o banco às 03:00; o backup roda às 03:30
+MAX_DB_AGE_HOURS=${MAX_DB_AGE_HOURS:-26} # o Core copia o banco às 03:00; o backup roda às 03:30
 START=$(date +%s)
 CORE_DIR=$STAGING/charles-core
 problems=()
@@ -104,23 +106,38 @@ fetch_core_db() {
   local new=$STAGING/charles-core.new rc=0 newest age result
   rm -rf "$new"
   install -d -m 0700 "$new"
-  if [[ -z ${BACKEND_HOST:-} ]]; then
-    problems+=("banco do Core: BACKEND_HOST não configurado em $BACKUP_ENV")
-    rm -rf "$new"
-    return 1
-  fi
-  if [[ ! -f $SSH_KEY ]]; then
-    problems+=("banco do Core: chave SSH $SSH_KEY ausente (o backend ainda não autorizou o storage? veja docs/DEPLOY.md)")
-    rm -rf "$new"
-    return 1
-  fi
-  rsync -a \
-    -e "ssh -i $SSH_KEY -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15" \
-    "charles-backup@${BACKEND_HOST}:./" "$new/" || rc=$?
-  if [[ $rc -ne 0 ]]; then
-    problems+=("banco do Core: rsync com o backend ($BACKEND_HOST) falhou (código $rc: backend desligado, rede ou chave)")
-    rm -rf "$new"
-    return 1
+  if [[ -n ${LOCAL_DB_DIR:-} ]]; then
+    # Máquina principal: o Core roda NESTA máquina, então as cópias do banco já estão num disco local.
+    if [[ ! -d $LOCAL_DB_DIR ]]; then
+      problems+=("banco do Core: a pasta $LOCAL_DB_DIR não existe (charles-db-backup.timer rodou?)")
+      rm -rf "$new"
+      return 1
+    fi
+    cp -a "$LOCAL_DB_DIR"/. "$new"/ || rc=$?
+    if [[ $rc -ne 0 ]]; then
+      problems+=("banco do Core: não consegui copiar de $LOCAL_DB_DIR (código $rc)")
+      rm -rf "$new"
+      return 1
+    fi
+  else
+    if [[ -z ${BACKEND_HOST:-} ]]; then
+      problems+=("banco do Core: BACKEND_HOST não configurado em $BACKUP_ENV (nem LOCAL_DB_DIR, no caso da máquina principal)")
+      rm -rf "$new"
+      return 1
+    fi
+    if [[ ! -f $SSH_KEY ]]; then
+      problems+=("banco do Core: chave SSH $SSH_KEY ausente (o backend ainda não autorizou o storage? veja docs/DEPLOY.md)")
+      rm -rf "$new"
+      return 1
+    fi
+    rsync -a \
+      -e "ssh -i $SSH_KEY -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15" \
+      "charles-backup@${BACKEND_HOST}:./" "$new/" || rc=$?
+    if [[ $rc -ne 0 ]]; then
+      problems+=("banco do Core: rsync com o backend ($BACKEND_HOST) falhou (código $rc: backend desligado, rede ou chave)")
+      rm -rf "$new"
+      return 1
+    fi
   fi
   newest=$(find "$new" -maxdepth 1 -type f -name 'charles-*.db' -printf '%T@ %p\n' | sort -n | tail -n1 | cut -d' ' -f2-)
   if [[ -z $newest ]]; then

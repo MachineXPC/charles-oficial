@@ -1,0 +1,35 @@
+# Testes das regras de saúde dos discos (SMART): disco bom não alerta; falha dispara crítico.
+rule_files: [../charles.rules.yml]
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'smartmon_device_smart_healthy{node="principal",disk="/dev/sdb",type="sat"}'
+        values: '1x70'
+      - series: 'smartmon_current_pending_sector_raw_value{node="principal",disk="/dev/sdb",type="sat"}'
+        values: '0x70'
+    alert_rule_test:
+      - {eval_time: 65m, alertname: DiskSmartFailing, exp_alerts: []}
+      - {eval_time: 65m, alertname: DiskBadSectors, exp_alerts: []}
+  # O disco declara falha: alerta crítico.
+  - interval: 1m
+    input_series:
+      - series: 'smartmon_device_smart_healthy{node="principal",disk="/dev/sdb",type="sat"}'
+        values: '0x70'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: DiskSmartFailing
+        exp_alerts:
+          - exp_labels: {severity: critical, node: principal, disk: /dev/sdb, type: sat}
+            exp_annotations: {summary: "principal: o disco /dev/sdb declarou falha no SMART — troque-o e confira o backup"}
+  # Setores ilegíveis por mais de 1 hora: aviso.
+  - interval: 1m
+    input_series:
+      - series: 'smartmon_current_pending_sector_raw_value{node="principal",disk="/dev/sdb",type="sat"}'
+        values: '3x70'
+    alert_rule_test:
+      - eval_time: 65m
+        alertname: DiskBadSectors
+        exp_alerts:
+          - exp_labels: {severity: warning, node: principal, disk: /dev/sdb, type: sat}
+            exp_annotations: {summary: "principal: o disco /dev/sdb tem setores ilegíveis — confira com: sudo smartctl -a /dev/sdb"}

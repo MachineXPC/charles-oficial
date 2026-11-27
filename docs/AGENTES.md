@@ -71,10 +71,15 @@ depois de terminar a vez. Com 0, ele só recebe o que já estava na fila.
 ## Onde os agentes rodam
 
 **Não nos Raspberry Pi.** O Pi Backend (1 GB) já está no limite com o Core e uma sessão do Claude;
-o Pi Display (3B) só mostra o painel. Os agentes precisam de uma máquina própria (um "servidor dos
-agentes": mini PC, PC reaproveitado ou nuvem — ainda em aberto). O Core pode continuar no Pi
-Backend: guardar o estado dos agentes é leve (algumas escritas pequenas por minuto; a atividade
-fica só na memória).
+o Pi Display (3B) só mostra o painel. Os agentes precisam de uma máquina com mais folga.
+
+**Hoje: a máquina principal (Dell T110 II).** Os agentes rodam nela, no usuário **`agentes`** (sem
+`sudo`, sem acesso aos segredos do Core nem ao disco de backup), e o bootstrap já faz os passos 1 a 6
+e 8 abaixo: token do hook, pasta de configuração, hook, `hook.env` e `settings.json`. Faltam só o
+login do Claude Code (`sudo -iu agentes claude`) e conferir com o passo 7, como `agentes`. Veja
+[PRINCIPAL.md](PRINCIPAL.md). Os passos abaixo valem para quem usa uma máquina de agentes separada
+(topologia de 3 aparelhos); guardar o estado dos agentes é leve (algumas escritas pequenas por
+minuto; a atividade fica só na memória).
 
 ## Passo a passo para ligar um agente
 

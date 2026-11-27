@@ -36,6 +36,21 @@ require_debian() {
   [[ -n $OS_CODENAME ]] || die "não consegui descobrir a versão do Debian (VERSION_CODENAME)"
 }
 
+# Topologia "principal": uma máquina x86 (Dell T110 II) no lugar de Pi Backend + nó de storage.
+is_principal() {
+  [[ ${CHARLES_TOPOLOGY:-tres-nos} == principal ]]
+}
+
+# O papel pedido ao bootstrap tem de combinar com a topologia do cluster.env; senão metade da
+# instalação iria para o lugar errado.
+check_role_topology() {
+  case $1:$CHARLES_TOPOLOGY in
+    principal:principal | display:* | backend:tres-nos | storage:tres-nos) ;;
+    principal:*) die "o papel 'principal' pede CHARLES_TOPOLOGY=principal no cluster.env (modelo: deploy/cluster.principal.env.example)" ;;
+    *) die "com CHARLES_TOPOLOGY=principal a instalação é só 'principal' (a máquina x86) e 'display' (o Pi); o papel '$1' é da topologia de 3 aparelhos" ;;
+  esac
+}
+
 is_raspberry_pi() {
   grep -qa "Raspberry Pi" /proc/device-tree/model 2>/dev/null
 }
@@ -53,6 +68,9 @@ CLUSTER_KEYS=(CHARLES_ADMIN_USER CHARLES_LAN_CIDR CHARLES_BACKEND_IP CHARLES_DIS
 # Opcionais (nó de storage): se faltarem no cluster.env, valem estes padrões, pensados para um
 # nó de 1 GB de RAM. Um cluster.env antigo, sem elas, continua funcionando.
 declare -gA CLUSTER_DEFAULTS=(
+  # tres-nos: Pi Backend + Pi Display + nó de storage (o desenho original).
+  # principal: UMA máquina x86 (ex.: Dell T110 II) faz backend + storage + agentes + editor; o Pi Display só mostra.
+  [CHARLES_TOPOLOGY]=tres-nos
   [CHARLES_PROM_DATA]=/srv/data/prometheus
   [CHARLES_PROM_RETENTION_TIME]=15d
   [CHARLES_PROM_RETENTION_SIZE]=2GB
@@ -87,6 +105,18 @@ load_cluster_env() {
     printf -v "$key" '%s' "$value"
     export "${key?}"
   done < "$file"
+  # Topologia "principal": o storage mora na mesma máquina do backend, então o IP e o nome do
+  # storage não precisam ser escritos (valem os do backend).
+  if [[ ${CHARLES_TOPOLOGY:-tres-nos} == principal ]]; then
+    if [[ -z ${CHARLES_STORAGE_IP:-} ]]; then
+      CHARLES_STORAGE_IP=${CHARLES_BACKEND_IP:-}
+      export CHARLES_STORAGE_IP
+    fi
+    if [[ -z ${CHARLES_STORAGE_DOMAIN:-} ]]; then
+      CHARLES_STORAGE_DOMAIN=${CHARLES_DOMAIN:-}
+      export CHARLES_STORAGE_DOMAIN
+    fi
+  fi
   for key in "${CLUSTER_KEYS[@]}"; do
     [[ -n ${!key:-} ]] || die "faltou $key em $file"
   done
@@ -98,6 +128,8 @@ load_cluster_env() {
 }
 
 validate_cluster() {
+  [[ $CHARLES_TOPOLOGY =~ ^(tres-nos|principal)$ ]] ||
+    die "CHARLES_TOPOLOGY inválido: '$CHARLES_TOPOLOGY' (use 'tres-nos' ou 'principal')"
   [[ $CHARLES_ADMIN_USER =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || die "CHARLES_ADMIN_USER inválido"
   local d
   for d in CHARLES_DOMAIN CHARLES_STORAGE_DOMAIN; do
@@ -118,19 +150,53 @@ validate_cluster() {
   for m in CHARLES_MEM_PROMETHEUS CHARLES_MEM_CADDY CHARLES_MEM_BLACKBOX; do
     [[ ${!m} =~ ^[1-9][0-9]{1,4}m$ ]] || die "$m inválido (em megabytes, ex.: 320m)"
   done
-  python3 - "$CHARLES_LAN_CIDR" "$CHARLES_BACKEND_IP" "$CHARLES_DISPLAY_IP" "$CHARLES_STORAGE_IP" \
-    "$CHARLES_ROUTER_IP" "$CHARLES_HOME_LAT" "$CHARLES_HOME_LON" <<'PY' || die "IPs/coordenadas inválidos no cluster.env"
+  python3 - "$CHARLES_LAN_CIDR" "$CHARLES_TOPOLOGY" "$CHARLES_BACKEND_IP" "$CHARLES_DISPLAY_IP" \
+    "$CHARLES_STORAGE_IP" "$CHARLES_ROUTER_IP" "$CHARLES_HOME_LAT" "$CHARLES_HOME_LON" <<'PY' || die "IPs/coordenadas inválidos no cluster.env"
 import ipaddress, sys
-cidr, *ips, lat, lon = sys.argv[1:]
+cidr, topology, backend, display, storage, router, lat, lon = sys.argv[1:]
 net = ipaddress.ip_network(cidr, strict=False)
-for ip in ips:
+# Na topologia "principal" o storage é a própria máquina principal (mesmo IP); nos outros casos
+# cada aparelho tem o seu e nenhum IP pode se repetir.
+ips = [backend, display, router] if topology == "principal" else [backend, display, storage, router]
+for ip in [*ips, storage]:
     if ipaddress.ip_address(ip) not in net:
         sys.exit(f"{ip} não está dentro de {cidr}")
+if topology == "principal" and storage != backend:
+    sys.exit("na topologia 'principal' o storage é a máquina principal: CHARLES_STORAGE_IP tem de ser igual a CHARLES_BACKEND_IP (ou ficar vazio)")
 if len(set(ips)) != len(ips):
     sys.exit("IPs repetidos")
 if not (-90 <= float(lat) <= 90 and -180 <= float(lon) <= 180):
     sys.exit("latitude/longitude fora da faixa")
 PY
+  CHARLES_PROM_NODES=$(prom_nodes_block)
+  export CHARLES_PROM_NODES
+}
+
+# Alvos do node_exporter no prometheus.yml (entram no lugar de {{CHARLES_PROM_NODES}}).
+# tres-nos: os 3 aparelhos. principal: a própria máquina (127.0.0.1) e o Display.
+prom_nodes_block() {
+  if [[ $CHARLES_TOPOLOGY == principal ]]; then
+    cat <<EOF
+      - targets: ["127.0.0.1:9100"]
+        labels:
+          node: principal
+      - targets: ["$CHARLES_DISPLAY_IP:9100"]
+        labels:
+          node: display
+EOF
+  else
+    cat <<EOF
+      - targets: ["$CHARLES_BACKEND_IP:9100"]
+        labels:
+          node: backend
+      - targets: ["$CHARLES_DISPLAY_IP:9100"]
+        labels:
+          node: display
+      - targets: ["127.0.0.1:9100"]
+        labels:
+          node: storage
+EOF
+  fi
 }
 
 # GOMEMLIMIT ≈ 80% do teto do container ("320m" → "256MiB"): o coletor de lixo do Go aperta

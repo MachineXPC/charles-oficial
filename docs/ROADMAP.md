@@ -214,6 +214,11 @@ Regras que valem desde já:
 | Prometheus, backup | nó de storage | mini PC pode assumir o papel de storage |
 | Modelos locais | — | só modelos pequenos, se o mini PC tiver RAM (≥ 16 GB) |
 
+**Atualização (2026-11-27):** o mini PC x86 virou o **Dell T110 II** e é a **máquina principal**:
+assume Core, Claude, Prometheus, backup, agentes e editor (veja [PRINCIPAL.md](PRINCIPAL.md) e ADR-22);
+o Pi Display continua só mostrando o painel. A coluna "Com o mini PC x86" vale para ele. Modelos
+locais continuam fora de questão nessa máquina (sem AVX2 nem GPU).
+
 Migrar um componente = mudar uma URL/config e o token dele. Nada do Core precisa ser reescrito,
 porque ele só fala com o resto por HTTP e contratos (`ports.py`).
 

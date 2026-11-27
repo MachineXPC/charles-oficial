@@ -11,20 +11,46 @@ storage_config_hash() {
     "$STORAGE_DIR"/prometheus/rules/*.yml "$STORAGE_DIR/secrets/prometheus-auth.caddy" 2>/dev/null | sha256sum
 }
 
+# Containers do stack. Na máquina principal o Caddy do storage NÃO sobe: a porta 443 é do Caddy do
+# painel (nativo), e o Core fala com o Prometheus direto em 127.0.0.1.
+storage_services() {
+  if is_principal; then
+    echo "prometheus blackbox"
+  else
+    echo "caddy prometheus blackbox"
+  fi
+}
+
 storage_setup() {
   check_disks
   install_docker
-  step "Pacotes de backup"
-  apt_install restic apache2-utils sqlite3
-  ok "restic e htpasswd instalados"
+  storage_packages
+  storage_stack
+}
 
+storage_packages() {
+  step "Pacotes de backup"
+  if is_principal; then
+    apt_install restic sqlite3
+    ok "restic instalado"
+  else
+    apt_install restic apache2-utils sqlite3
+    ok "restic e htpasswd instalados"
+  fi
+}
+
+storage_stack() {
   step "Arquivos do stack em $STORAGE_DIR"
-  local before after
+  local before after services
+  # shellcheck disable=SC2207  # lista de nomes de serviço simples, sem espaços nem curingas
+  services=($(storage_services))
   before=$(storage_config_hash)
   install -d -m 0755 "$STORAGE_DIR" "$STORAGE_DIR/prometheus" "$STORAGE_DIR/prometheus/rules" "$STORAGE_DIR/pki"
   install -d -m 0700 "$STORAGE_DIR/secrets"
   put "$REPO_ROOT/deploy/storage/compose.yaml" "$STORAGE_DIR/compose.yaml"
-  put "$REPO_ROOT/deploy/storage/Caddyfile" "$STORAGE_DIR/Caddyfile"
+  if ! is_principal; then
+    put "$REPO_ROOT/deploy/storage/Caddyfile" "$STORAGE_DIR/Caddyfile"
+  fi
   put "$REPO_ROOT/deploy/storage/blackbox.yml" "$STORAGE_DIR/blackbox.yml"
   put "$REPO_ROOT/deploy/storage/rules/charles.rules.yml" "$STORAGE_DIR/prometheus/rules/charles.rules.yml"
   render "$REPO_ROOT/deploy/storage/prometheus.yml.tmpl" "$STORAGE_DIR/prometheus/prometheus.yml" 0644
@@ -53,16 +79,18 @@ EOF
 
   after=$(storage_config_hash)
 
-  step "Subindo Caddy, Prometheus e blackbox"
-  docker compose --project-directory "$STORAGE_DIR" pull -q
-  docker compose --project-directory "$STORAGE_DIR" up -d --remove-orphans
+  step "Subindo ${services[*]}"
+  docker compose --project-directory "$STORAGE_DIR" pull -q "${services[@]}"
+  docker compose --project-directory "$STORAGE_DIR" up -d --remove-orphans "${services[@]}"
   # O Docker monta ARQUIVOS pelo inode: um arquivo reescrito (install/render) não aparece no
   # container até ele reiniciar. Sem isto, rodar o bootstrap de novo não aplicaria config nova.
   if [[ $before != "$after" ]]; then
-    docker compose --project-directory "$STORAGE_DIR" restart caddy prometheus blackbox
-    ok "configuração nova aplicada (Caddy, Prometheus e blackbox reiniciados)"
+    docker compose --project-directory "$STORAGE_DIR" restart "${services[@]}"
+    ok "configuração nova aplicada (${services[*]} reiniciados)"
   fi
-  export_storage_ca
+  if ! is_principal; then
+    export_storage_ca
+  fi
   setup_backup
 }
 
@@ -128,6 +156,11 @@ EOF
 storage_secrets() {
   step "Segredos do storage"
   install -d -m 0750 "$CREDS"
+  if is_principal; then
+    # Sem Caddy do storage não há senha do Prometheus: ele só escuta em 127.0.0.1.
+    ensure_secret "$CREDS/restic-password" root:root 0600
+    return
+  fi
   ensure_secret "$CREDS/prometheus-password" root:root 0600
   if [[ ! -s $STORAGE_DIR/secrets/prometheus-auth.caddy ]] ||
     [[ $CREDS/prometheus-password -nt $STORAGE_DIR/secrets/prometheus-auth.caddy ]]; then
@@ -164,16 +197,24 @@ setup_backup() {
     restic init --quiet
     ok "repositório restic criado (criptografado)"
   fi
-  if [[ ! -f /root/.ssh/charles-backup_ed25519 ]]; then
-    install -d -m 0700 /root/.ssh
-    ssh-keygen -q -t ed25519 -N "" -C "charles-backup@$(hostname)" -f /root/.ssh/charles-backup_ed25519
-    ok "chave SSH do backup criada"
-  fi
-  install -m 0644 /root/.ssh/charles-backup_ed25519.pub "$STORAGE_DIR/pki/backup-pubkey.pub"
-  cat > "$ETC/backup.env" <<EOF
+  if is_principal; then
+    # O Core roda nesta máquina: o backup lê as cópias do banco direto do disco, sem SSH nem rsync.
+    cat > "$ETC/backup.env" <<EOF
+LOCAL_DB_DIR=/var/backups/charles
+COMPOSE_DIR=$STORAGE_DIR
+EOF
+  else
+    if [[ ! -f /root/.ssh/charles-backup_ed25519 ]]; then
+      install -d -m 0700 /root/.ssh
+      ssh-keygen -q -t ed25519 -N "" -C "charles-backup@$(hostname)" -f /root/.ssh/charles-backup_ed25519
+      ok "chave SSH do backup criada"
+    fi
+    install -m 0644 /root/.ssh/charles-backup_ed25519.pub "$STORAGE_DIR/pki/backup-pubkey.pub"
+    cat > "$ETC/backup.env" <<EOF
 BACKEND_HOST=$CHARLES_BACKEND_IP
 COMPOSE_DIR=$STORAGE_DIR
 EOF
+  fi
   put "$REPO_ROOT/deploy/storage/charles-backup.sh" "$OPT/bin/charles-backup" 0755
   put "$REPO_ROOT/deploy/storage/charles-backup.service" /etc/systemd/system/charles-backup.service
   put "$REPO_ROOT/deploy/storage/charles-backup.timer" /etc/systemd/system/charles-backup.timer

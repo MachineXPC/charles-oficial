@@ -91,6 +91,24 @@ groups:
         annotations:
           summary: "{{ $labels.node }}: {{ $value }} atualização(ões) aguardando há 3 dias"
 
+      # Saúde dos discos: vem do coletor SMART do node_exporter (smartmontools), ligado pelo
+      # bootstrap da máquina principal. Sem essas métricas (ex.: Raspberry Pi), as regras não disparam.
+      - alert: DiskSmartFailing
+        expr: smartmon_device_smart_healthy == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.node }}: o disco {{ $labels.disk }} declarou falha no SMART — troque-o e confira o backup"
+
+      - alert: DiskBadSectors
+        expr: smartmon_current_pending_sector_raw_value > 0 or smartmon_offline_uncorrectable_raw_value > 0
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.node }}: o disco {{ $labels.disk }} tem setores ilegíveis — confira com: sudo smartctl -a {{ $labels.disk }}"
+
   - name: charles-backup
     rules:
       # "unless ... partial == 1": parcial tem alerta próprio (abaixo). Métricas de um script

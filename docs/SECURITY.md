@@ -244,6 +244,15 @@ O Claude pode ler algo malicioso e ser induzido a agir. Por isso:
    um único processo de propósito (`uvicorn.run(app)` não permite vários workers); os desafios do 2FA
    e o limite WIP já são atômicos no banco, então funcionariam com mais processos.
 10. **Só 2 Pis (sem storage)**: não há backup fora do cartão SD do backend (veja DEPLOY.md).
+11. **Máquina principal (T110 II) = ponto único de falha e de comprometimento.** Painel, banco,
+    métricas, backup local e agentes moram no mesmo computador. Mitigações: os agentes rodam no
+    usuário `agentes` (sem `sudo`, sem `/etc/charles/credentials`, sem o banco e sem `/srv/backup`,
+    que é só do root); Core, Prometheus, sonda, node_exporter e code-server escutam só em
+    `127.0.0.1` (o firewall abre apenas o painel e o SSH); o token do hook só relata. O que **não**
+    muda: um agente com permissão ampla pode apagar o que o usuário `agentes` possui (worktrees e
+    o próprio `~/.claude`) e usar o que ele alcança na rede, como o GitHub. Por isso a chave dele no
+    GitHub deve ser uma *deploy key* por repositório, nunca a sua chave pessoal. Se a máquina cair, os
+    avisos caem junto: o resumo das 8 h é o sinal de vida (veja PRINCIPAL.md, seção 9).
 
 ## 6. Se algo der errado (resposta a incidentes)
 

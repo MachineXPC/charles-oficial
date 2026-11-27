@@ -14,8 +14,8 @@ const PRETO = { t: "#2b2e29", l: "#1b1d1a", r: "#121411" };
 const USB = { t: "#a9aea4", l: "#7b7f76", r: "#5a5e56" };
 const ETH = { t: "#9ea39a", l: "#71756c", r: "#545850" };
 const CHIP = { t: "#d6d8d1", l: "#9a9d95", r: "#7a7d75" };
-// De baixo para cima: o backend na base, o display no meio, o storage em cima (como no mockup).
-const ORDEM = { backend: 0, display: 1, storage: 2 };
+// De baixo para cima: a base (a máquina principal ou o backend), o display no meio, o storage em cima.
+const ORDEM = { principal: 0, backend: 0, display: 1, storage: 2 };
 
 function nivel(n) {
   if (!n.online) return "unknown";
