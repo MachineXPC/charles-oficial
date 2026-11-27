@@ -156,7 +156,7 @@ agentes_check_hook() {
 }
 
 principal_summary() {
-  local fp="(ainda não gerado)"
+  local fp="(ainda não gerado)" n=3
   [[ -f $ETC/pki/backend-root.crt ]] && fp=$(fingerprint "$ETC/pki/backend-root.crt")
   step "Máquina principal pronta. Próximos passos"
   cat <<EOF
@@ -173,14 +173,27 @@ principal_summary() {
        (no Display) sudo ./scripts/bootstrap.sh display --backend-ca ./backend-root.crt
        (aqui) sudo charles-secret sonda-key-display     # cole: sudo cat $CREDS/sonda-key, no Display
        sudo systemctl restart charles-core
+EOF
+  if [[ -n ${CHARLES_SENTINELA_IP:-} ]]; then
+    n=4
+    cat <<EOF
 
-  4. Faça login no Claude Code uma vez em cada usuário (e, se faltou, rode de novo com --install-claude):
+  4. Instale a SENTINELA (o Pi que vigia esta máquina e avisa no Telegram se ela cair):
+       (no Pi) sudo ./scripts/bootstrap.sh sentinela --backend-ca ./backend-root.crt
+       (aqui) sudo charles-secret sonda-key-sentinela   # cole: sudo cat $CREDS/sonda-key, na sentinela
+       sudo systemctl restart charles-core
+     O resumo do bootstrap da sentinela diz como gravar o token do bot e testar o aviso.
+EOF
+  fi
+  cat <<EOF
+
+  $((n + 1)). Faça login no Claude Code uma vez em cada usuário (e, se faltou, rode de novo com --install-claude):
        sudo -iu charles claude        # a sessão do painel (terminal)
        sudo -iu $AGENTES_USER claude  # os agentes (um worktree por agente: docs/AGENTES.md)
 
-  5. Confira tudo:  sudo -u charles-core charles-admin --config $ETC/core.toml check
+  $((n + 2)). Confira tudo:  sudo -u charles-core charles-admin --config $ETC/core.toml check
 
-  Certificado do painel (confira esta impressão digital ao instalar no Display e no seu PC):
+  Certificado do painel (confira esta impressão digital ao instalar no Display e na sentinela):
      SHA-256 $fp
   Painel: https://${CHARLES_DOMAIN}
   Discos: dados em /srv/data (SSD), backup em /srv/backup (HDD)

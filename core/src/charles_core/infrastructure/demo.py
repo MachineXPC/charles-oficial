@@ -27,11 +27,16 @@ from ..domain.storage import BackupStatus, Volume
 
 _BOOT = time.time() - 3 * 86400 - 5 * 3600
 
+# A demo mostra a topologia de hoje: a máquina principal (T110 II, x86), o Pi Display e a sentinela
+# (o antigo Pi Backend). Os perfis "backend" e "storage" valem para quem montar a de 3 aparelhos.
 _PROFILE = {
-    "backend": {"cpu": 28, "mem": 74, "temp": 58, "disk": 41, "mem_total": 0.91e9},
+    "principal": {"cpu": 24, "mem": 52, "temp": 51, "disk": 38, "mem_total": 8.0e9},
     "display": {"cpu": 46, "mem": 69, "temp": 63, "disk": 52, "mem_total": 0.91e9},
+    "sentinela": {"cpu": 3, "mem": 24, "temp": 47, "disk": 29, "mem_total": 0.91e9},
+    "backend": {"cpu": 28, "mem": 74, "temp": 58, "disk": 41, "mem_total": 0.91e9},
     "storage": {"cpu": 9, "mem": 38, "temp": 44, "disk": 23, "mem_total": 7.7e9},
 }
+_X86 = ("principal", "storage")  # sem as métricas de subtensão/limitação do Raspberry Pi
 
 
 def _wave(base: float, amplitude: float, period: float, phase: float = 0.0) -> float:
@@ -43,7 +48,8 @@ class DemoMetricsSource:
     async def node_metrics(self, nodes: Sequence[NodeInfo]) -> dict[str, NodeMetrics]:
         out = {}
         for i, info in enumerate(nodes):
-            p = _PROFILE.get(info.name, _PROFILE["storage"])
+            p = _PROFILE.get(info.name, _PROFILE["principal"])
+            pi = info.role not in _X86
             out[info.name] = NodeMetrics(
                 online=True,
                 cpu_percent=max(1.0, _wave(p["cpu"], p["cpu"] * 0.4, 47, i)),
@@ -53,12 +59,12 @@ class DemoMetricsSource:
                 disk_percent=p["disk"],
                 uptime_seconds=time.time() - _BOOT + i * 3600,
                 load1=max(0.05, _wave(p["cpu"] / 30, 0.3, 60, i)),
-                net_rx_bytes_per_second=max(0.0, _wave(180_000 if info.name == "storage" else 40_000, 30_000, 20, i)),
+                net_rx_bytes_per_second=max(0.0, _wave(180_000 if not pi else 40_000, 30_000, 20, i)),
                 net_tx_bytes_per_second=max(0.0, _wave(60_000, 20_000, 25, i)),
-                under_voltage_now=False if info.role != "storage" else None,
-                under_voltage_since_boot=(info.name == "display") if info.role != "storage" else None,
-                throttled_now=False if info.role != "storage" else None,
-                upgrades_pending=3 if info.name == "storage" else 0,
+                under_voltage_now=False if pi else None,
+                under_voltage_since_boot=(info.name == "display") if pi else None,
+                throttled_now=False if pi else None,
+                upgrades_pending=0 if pi else 3,
                 reboot_required=False,
             )
         return out
@@ -68,17 +74,24 @@ class DemoMetricsSource:
             Alert(
                 name="UpdatesPending",
                 severity=AlertSeverity.INFO,
-                summary="storage: 3 atualizações aguardando instalação",
-                node="storage",
+                summary="principal: 3 atualizações aguardando instalação",
+                node="principal",
                 active_since=datetime.now(UTC) - timedelta(hours=7),
             )
         ]
 
     async def volumes(self, specs: Sequence[VolumeSpec]) -> list[Volume]:
-        sizes = {"/": (120e9, 0.77), "/srv/data": (480e9, 0.82), "/srv/backup": (240e9, 0.91)}
+        # (nó, ponto de montagem) → (tamanho, fração livre): SSD de 240 GB e HDD de 4 TB da máquina
+        # principal; o cartão SD de 16 GB da sentinela.
+        sizes = {
+            ("principal", "/"): (60e9, 0.62),
+            ("principal", "/srv/data"): (160e9, 0.88),
+            ("principal", "/srv/backup"): (4e12, 0.93),
+            ("sentinela", "/"): (16e9, 0.74),
+        }
         out = []
         for s in specs:
-            size, free = sizes.get(s.mountpoint, (100e9, 0.5))
+            size, free = sizes.get((s.node, s.mountpoint), (100e9, 0.5))
             out.append(Volume(s.name, s.node, s.mountpoint, size, size * free))
         return out
 
@@ -86,7 +99,7 @@ class DemoMetricsSource:
         return BackupStatus(last_success_at=datetime.now(UTC) - timedelta(hours=5, minutes=12), last_run_ok=True)
 
     async def node_history(self, node: str, hours: int) -> NodeHistory:
-        p = _PROFILE.get(node, _PROFILE["storage"])
+        p = _PROFILE.get(node, _PROFILE["principal"])
         step = history_step(hours)
         end = datetime.now(UTC)
         count = hours * 3600 // step
@@ -173,6 +186,7 @@ _DESTINATIONS = {
     "200.160.7.186": GeoLocation(-23.55, -46.63, "BR", "Brasil", "São Paulo", "NIC.br (NTP)"),
     "1.1.1.1": GeoLocation(-23.5, -46.6, "BR", "Brasil", "São Paulo", "Cloudflare (DNS)"),
     "185.199.108.133": GeoLocation(50.11, 8.68, "DE", "Alemanha", "Frankfurt", "Fastly (GitHub)"),
+    "149.154.167.220": GeoLocation(52.37, 4.9, "NL", "Holanda", "Amsterdã", "Telegram"),
 }
 _THREATS = {
     "45.155.205.233": GeoLocation(52.37, 4.9, "NL", "Holanda", "Amsterdã", "Scanner (exemplo)"),
@@ -180,11 +194,14 @@ _THREATS = {
 
 
 _LAYOUT = {
-    "backend": ["160.79.104.10", "160.79.104.10", "140.82.112.3", "151.101.2.132", "200.160.7.186"],
+    "principal": [
+        "160.79.104.10", "160.79.104.10", "140.82.112.3", "151.101.2.132", "200.160.7.186",
+        "54.236.113.205", "185.199.108.133", "1.1.1.1",
+    ],
     "display": ["46.235.231.111", "200.160.7.186", "1.1.1.1"],
-    "storage": ["54.236.113.205", "54.236.113.205", "185.199.108.133", "151.101.2.132", "1.1.1.1"],
-}
-_LAN = {"backend": "192.168.1.10", "display": "192.168.1.11", "storage": "192.168.1.12"}
+    "sentinela": ["149.154.167.220", "1.1.1.1"],
+}  # fmt: skip
+_LAN = {"principal": "192.168.1.10", "display": "192.168.1.11", "sentinela": "192.168.1.12"}
 _ALWAYS_ON = "160.79.104.10"  # Anthropic
 
 
@@ -201,19 +218,20 @@ class DemoSondaGateway:
             for ip in _LAYOUT[node]
             if ip == _ALWAYS_ON or random.random() > 0.15
         ]
-        if node == "backend":
+        if node == "principal":
             conns.append(Connection(node, _LAN["display"], 50433, 443, Direction.INBOUND))
-            conns.append(Connection(node, _LAN["storage"], 443, 51012, Direction.OUTBOUND))
-        if node == "storage":
-            conns.append(Connection(node, _LAN["backend"], 9100, 48211, Direction.OUTBOUND))
+            conns.append(Connection(node, _LAN["sentinela"], 51012, 9101, Direction.OUTBOUND))
+            conns.append(Connection(node, _LAN["sentinela"], 51013, 9100, Direction.OUTBOUND))
+        if node == "sentinela":
+            conns.append(Connection(node, _LAN["principal"], 48211, 443, Direction.OUTBOUND))  # o /healthz
         bans: list[Ban] = []
-        if node == "backend":
+        if node == "principal":
             bans = [
                 Ban(node, "192.168.1.73", "sshd", now - timedelta(hours=2, minutes=8)),
                 Ban(node, "45.155.205.233", "sshd", now - timedelta(minutes=41)),
             ]
         assistant = None
-        if node == "backend":
+        if node == "principal":
             assistant = AssistantStatus(running=True, since=now - timedelta(hours=3, minutes=20))
         return SondaSnapshot(
             node=node, collected_at=now, connections=tuple(conns), bans=tuple(bans), assistant=assistant

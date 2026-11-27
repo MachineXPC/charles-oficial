@@ -45,9 +45,10 @@ is_principal() {
 # instalação iria para o lugar errado.
 check_role_topology() {
   case $1:$CHARLES_TOPOLOGY in
-    principal:principal | display:* | backend:tres-nos | storage:tres-nos) ;;
+    principal:principal | display:* | sentinela:principal | backend:tres-nos | storage:tres-nos) ;;
+    sentinela:*) die "o papel 'sentinela' só existe na topologia 'principal' (CHARLES_TOPOLOGY=principal)" ;;
     principal:*) die "o papel 'principal' pede CHARLES_TOPOLOGY=principal no cluster.env (modelo: deploy/cluster.principal.env.example)" ;;
-    *) die "com CHARLES_TOPOLOGY=principal a instalação é só 'principal' (a máquina x86) e 'display' (o Pi); o papel '$1' é da topologia de 3 aparelhos" ;;
+    *) die "com CHARLES_TOPOLOGY=principal a instalação é 'principal' (a máquina x86), 'display' e 'sentinela' (os Pis); o papel '$1' é da topologia de 3 aparelhos" ;;
   esac
 }
 
@@ -79,6 +80,10 @@ declare -gA CLUSTER_DEFAULTS=(
   [CHARLES_MEM_BLACKBOX]=64m
   # Editor da bancada (code-server na máquina dos agentes). Padrão: porta fechada (não ligado).
   [CHARLES_EDITOR_UPSTREAM]=127.0.0.1:9
+  # Sentinela (topologia principal): um Pi que vigia a máquina principal e avisa no Telegram se ela cair.
+  # Vazio = sem sentinela. O chat_id do Telegram é o mesmo do [telegram] do core.toml.
+  [CHARLES_SENTINELA_IP]=""
+  [CHARLES_SENTINELA_CHAT_ID]=""
 )
 # Chaves que já existiram e saíram: erro com instrução, em vez de "chave desconhecida".
 declare -gA CLUSTER_REMOVED=(
@@ -146,18 +151,26 @@ validate_cluster() {
   # Só IP:porta (vai parar na config do Caddy): nada de esquema, caminho ou espaço.
   [[ $CHARLES_EDITOR_UPSTREAM =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}:[0-9]{1,5}$ ]] ||
     die "CHARLES_EDITOR_UPSTREAM inválido (IP:porta da máquina dos agentes, ex.: 192.168.1.20:8443)"
+  if [[ -n $CHARLES_SENTINELA_IP ]]; then
+    [[ $CHARLES_TOPOLOGY == principal ]] ||
+      die "CHARLES_SENTINELA_IP só vale na topologia 'principal' (na de 3 aparelhos o Pi Backend já é o backend)"
+  fi
+  [[ -z $CHARLES_SENTINELA_CHAT_ID || $CHARLES_SENTINELA_CHAT_ID =~ ^-?[0-9]{1,20}$ ]] ||
+    die "CHARLES_SENTINELA_CHAT_ID inválido (o número do chat; veja docs/PRINCIPAL.md)"
   local m
   for m in CHARLES_MEM_PROMETHEUS CHARLES_MEM_CADDY CHARLES_MEM_BLACKBOX; do
     [[ ${!m} =~ ^[1-9][0-9]{1,4}m$ ]] || die "$m inválido (em megabytes, ex.: 320m)"
   done
   python3 - "$CHARLES_LAN_CIDR" "$CHARLES_TOPOLOGY" "$CHARLES_BACKEND_IP" "$CHARLES_DISPLAY_IP" \
-    "$CHARLES_STORAGE_IP" "$CHARLES_ROUTER_IP" "$CHARLES_HOME_LAT" "$CHARLES_HOME_LON" <<'PY' || die "IPs/coordenadas inválidos no cluster.env"
+    "$CHARLES_STORAGE_IP" "$CHARLES_ROUTER_IP" "$CHARLES_HOME_LAT" "$CHARLES_HOME_LON" "$CHARLES_SENTINELA_IP" <<'PY' ||
 import ipaddress, sys
-cidr, topology, backend, display, storage, router, lat, lon = sys.argv[1:]
+cidr, topology, backend, display, storage, router, lat, lon, sentinela = sys.argv[1:]
 net = ipaddress.ip_network(cidr, strict=False)
 # Na topologia "principal" o storage é a própria máquina principal (mesmo IP); nos outros casos
-# cada aparelho tem o seu e nenhum IP pode se repetir.
+# cada aparelho tem o seu e nenhum IP pode se repetir. A sentinela (opcional) é mais um aparelho.
 ips = [backend, display, router] if topology == "principal" else [backend, display, storage, router]
+if sentinela:
+    ips.append(sentinela)
 for ip in [*ips, storage]:
     if ipaddress.ip_address(ip) not in net:
         sys.exit(f"{ip} não está dentro de {cidr}")
@@ -168,8 +181,10 @@ if len(set(ips)) != len(ips):
 if not (-90 <= float(lat) <= 90 and -180 <= float(lon) <= 180):
     sys.exit("latitude/longitude fora da faixa")
 PY
+    die "IPs/coordenadas inválidos no cluster.env"
   CHARLES_PROM_NODES=$(prom_nodes_block)
-  export CHARLES_PROM_NODES
+  CHARLES_CORE_SENTINELA=$(core_sentinela_block)
+  export CHARLES_PROM_NODES CHARLES_CORE_SENTINELA
 }
 
 # Alvos do node_exporter no prometheus.yml (entram no lugar de {{CHARLES_PROM_NODES}}).
@@ -184,6 +199,13 @@ prom_nodes_block() {
         labels:
           node: display
 EOF
+    if [[ -n $CHARLES_SENTINELA_IP ]]; then
+      cat <<EOF
+      - targets: ["$CHARLES_SENTINELA_IP:9100"]
+        labels:
+          node: sentinela
+EOF
+    fi
   else
     cat <<EOF
       - targets: ["$CHARLES_BACKEND_IP:9100"]
@@ -197,6 +219,25 @@ EOF
           node: storage
 EOF
   fi
+}
+
+# Nó da sentinela no core.toml da máquina principal (entra no lugar de {{CHARLES_CORE_SENTINELA}}).
+# Sem CHARLES_SENTINELA_IP, fica vazio.
+core_sentinela_block() {
+  [[ -n $CHARLES_SENTINELA_IP && $CHARLES_TOPOLOGY == principal ]] || return 0
+  cat <<EOF
+[[nodes]]
+name = "sentinela"
+label = "Pi Sentinela"
+role = "sentinela"
+sonda_url = "http://$CHARLES_SENTINELA_IP:9101"
+sonda_key_secret = "sonda-key-sentinela"
+
+[[volumes]]
+name = "Cartão SD (sentinela)"
+node = "sentinela"
+mountpoint = "/"
+EOF
 }
 
 # GOMEMLIMIT ≈ 80% do teto do container ("320m" → "256MiB"): o coletor de lixo do Go aperta

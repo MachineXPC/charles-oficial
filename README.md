@@ -24,8 +24,8 @@ O que mudou desde a V1: [CHANGELOG.md](CHANGELOG.md).
   com permissões mínimas.
 - **Bancada com agentes** (nova na V2): veja o que cada agente está fazendo e o que espera por você
   (detalhes logo abaixo).
-- **Monitoramento dos 3 nós**: CPU, RAM, temperatura, disco, rede, subtensão do Raspberry Pi,
-  atualizações pendentes, reinício pendente; 19 regras de alerta. Clique num nó para ver o
+- **Monitoramento dos nós**: CPU, RAM, temperatura, disco, rede, saúde dos discos (SMART), subtensão do Raspberry Pi,
+  atualizações pendentes, reinício pendente; 22 regras de alerta. Clique num nó para ver o
   **histórico** de 6 h, 24 h ou 7 dias (gráficos + tabela).
 - **Monitor de internet com diagnóstico**: testa a cada 30 s o roteador, a internet (ping e HTTPS)
   e o DNS, e diz **onde** está o problema — rede de casa, operadora ou só DNS —, com as quedas do
@@ -49,8 +49,10 @@ O que mudou desde a V1: [CHANGELOG.md](CHANGELOG.md).
 - **Modo vitrine**: bloqueada, a tela continua mostrando status, internet e armazenamento; terminal,
   tarefas, projetos, rede e os detalhes dos agentes pedem o PIN (a bancada mostra só quantos esperam
   você).
-- **Backup diário criptografado (restic)** no nó de storage, em disco separado dos dados; drive
-  pessoal previsto para depois. O git fica no GitHub.
+- **Backup diário criptografado (restic)** no HDD da máquina principal, em disco separado dos dados;
+  drive pessoal previsto para depois. O git fica no GitHub.
+- **Sentinela**: um Pi à parte avisa no Telegram se a máquina principal parar de responder (e diz se
+  o problema parece ser a rede de casa), e avisa de novo quando ela volta.
 - **Segurança em camadas**: HTTPS, 2FA, PIN na tela, firewall, fail2ban, sandbox do systemd,
   containers sem root, CSP estrita… detalhes em [docs/SECURITY.md](docs/SECURITY.md).
 
@@ -63,7 +65,7 @@ Uma página só, em `/`, com uma barra de ícones que troca o centro entre seis 
 |---|---|
 | **Bancada** | os agentes (quem trabalha, no quê, em qual worktree, o plano de cada um) e a atividade ao vivo |
 | **Terminal** | a sessão persistente do Claude Code (tmux + ttyd) |
-| **Editor** | o code-server (VS Code com terminais) da máquina dos agentes, aberto no worktree de cada agente — [docs/EDITOR.md](docs/EDITOR.md) |
+| **Editor** | o code-server (VS Code com terminais) da máquina principal, aberto no worktree de cada agente — [docs/EDITOR.md](docs/EDITOR.md) |
 | **Tarefas** | o kanban (Algum dia → Próximo → Fazendo → Feito), com projetos, prazos e limite de foco |
 | **Projetos** | o Workspace: contexto, objetivos, tarefas e subtarefas, registros e cronograma |
 | **Infra** | os nós (com histórico e reinício dos serviços), internet, armazenamento e backup, alertas e conexões |
@@ -91,32 +93,31 @@ Mockup de referência: [docs/design/bancada/](docs/design/bancada/). Endereços 
 
 ## Como é montado
 
-**Topologia recomendada: máquina principal.** Um **Dell T110 II** (8 GB de RAM, SSD de 240 GB e HDD de
-4 TB) é o servidor do Charles: Core + painel, sessão do Claude, Prometheus + monitor de internet +
-backup, **agentes** e **editor**. O Pi Display só mostra o painel. Guia completo:
-**[docs/PRINCIPAL.md](docs/PRINCIPAL.md)** (`CHARLES_TOPOLOGY=principal`).
+**Três máquinas, cada uma com um papel** (`CHARLES_TOPOLOGY=principal`):
 
 | Máquina | Hardware | Papel |
 |---|---|---|
-| **Principal** | Dell T110 II (8 GB; até 32 GB) + SSD (sistema e dados) + HDD (backup) | tudo, menos a tela: Core, painel, Claude, Prometheus, backup, agentes, editor |
-| Pi Display | Raspberry Pi (1 GB basta) + monitor | painel em tela cheia (Chromium kiosk) |
+| **Principal** | Dell T110 II (8 GB, até 32 GB) + SSD de 240 GB (sistema e dados) + HDD de 4 TB (backup) | o servidor: Core e painel, sessão do Claude, Prometheus, monitor de internet, backup, **agentes** e **editor** |
+| **Pi Display** | Raspberry Pi 3B + monitor | só mostra o painel em tela cheia (Chromium kiosk) |
+| **Pi Sentinela** (opcional, recomendada) | Raspberry Pi 3B (o antigo Pi Backend) | vigia a máquina principal e avisa no Telegram se ela parar de responder; também aparece no painel e no 3D |
 
-A topologia original, de **3 aparelhos** (`CHARLES_TOPOLOGY=tres-nos`, o padrão do `cluster.env.example`),
-continua funcionando:
+Guia completo: **[docs/PRINCIPAL.md](docs/PRINCIPAL.md)**. No cluster 3D da bancada, a máquina
+principal é uma torre, e as placas dos Pis ficam empilhadas em cima dela.
+
+**Topologia antiga, de 3 aparelhos** (`CHARLES_TOPOLOGY=tres-nos`, o padrão do
+`cluster.env.example`): continua funcionando, para quem prefere o servidor dividido.
 
 | Nó | Hardware | Papel |
 |---|---|---|
 | Pi Backend | Raspberry Pi (1 GB basta) | API + painel (Charles Core), Caddy, Claude Code, MCP |
 | Pi Display | Raspberry Pi (1 GB basta) + monitor | painel em tela cheia (Chromium kiosk) |
-| Nó de storage | em aberto (Pi 3B, Wyse 3040 ou mini PC) + 2 discos separados (dados e backup) | Prometheus, monitor de internet (blackbox), backup |
+| Nó de storage | qualquer Pi 3B, Wyse 3040 ou mini PC x86, com 2 discos separados (dados e backup) | Prometheus, monitor de internet (blackbox), backup |
 
 Nos 3 aparelhos tudo roda com padrões seguros para 1 GB de RAM; retenção de métricas e tetos de
 memória são configuráveis no `cluster.env` (o modelo da máquina principal já vem com valores de 8 GB).
-
-**Se você só tem os 2 Raspberry Pi 3B** (Backend e Display). O Charles funciona sem o nó de
-storage — métricas, monitor de internet e backup externo aparecem como "não configurado" até ele
-existir. Veja [docs/DEPLOY.md](docs/DEPLOY.md), "Hoje: só 2 Raspberry Pi 3B". No **Windows**, use o
-WSL (mesma página, "Windows: use o WSL").
+Sem nó de storage (só os 2 Pis), o Charles sobe e mostra métricas, monitor de internet e backup
+externo como "não configurado": veja [docs/DEPLOY.md](docs/DEPLOY.md). No **Windows**, use o WSL
+(mesma página, "Windows: use o WSL").
 
 Arquitetura completa, diagramas e o porquê de cada decisão: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -133,7 +134,8 @@ se mexem sozinhos.
 ## Instalar nos aparelhos
 
 Máquina principal (T110 II): **[docs/PRINCIPAL.md](docs/PRINCIPAL.md)**. Resumo:
-`sudo ./scripts/bootstrap.sh principal --install-claude --install-editor`, depois `display`.
+`sudo ./scripts/bootstrap.sh principal --install-claude --install-editor`, depois `display` e
+`sentinela` (cada um no seu Pi).
 
 Três aparelhos: **[docs/DEPLOY.md](docs/DEPLOY.md)**, com cada comando explicado. Resumo:
 `sudo ./scripts/bootstrap.sh storage`, depois `backend`, depois `display`.
@@ -145,6 +147,7 @@ Dia a dia, atualizações, backup/restauração e solução de problemas: [docs/
 ```
 core/        Charles Core — API, autenticação, regras (Python/FastAPI, arquitetura em camadas)
 sonda/       sonda de monitoramento de cada nó (Python, só biblioteca padrão)
+sentinela/   vigia a máquina principal e avisa no Telegram se ela cair (Python, só biblioteca padrão)
 mcp/         servidor MCP: as ferramentas do Claude
 web/         a bancada (V2) — HTML/CSS/JS puro, sem build e sem nada de terceiros
 app/         app em tela cheia (Electron): hub + satélites, um por monitor
@@ -165,7 +168,7 @@ make smoke      # testa a V2 inteira no Chromium (precisa do Playwright e do dem
 
 ## Estado do projeto
 
-Testado neste repositório: 415 testes automatizados (Python 3.11 e 3.13, mais os do app), incluindo testes de
+Testado neste repositório: 474 testes automatizados (Python 3.11 e 3.13, mais os do app), incluindo testes de
 concorrência (2FA, limite de tarefas, reinícios, criação simultânea de projetos, decisões resolvidas
 ao mesmo tempo) e do script de backup real com restic e sqlite3, migração de bancos antigos,
 isolamento entre projetos, 10 cenários de teste das regras de alerta (`promtool test rules`: internet
@@ -174,9 +177,9 @@ das configurações com as ferramentas oficiais (`caddy validate`,
 `promtool`, blackbox `--config.check`, `docker compose config`, `systemd-analyze`, ShellCheck) e
 testes de ponta a ponta com Prometheus, blackbox e Caddy reais em Docker, sonda real e backup real.
 
-**Ainda não validado no hardware de verdade**: a execução completa dos scripts de bootstrap nos
-Pis e no nó de storage, o kiosk na tela física, o desempenho do Claude Code num Pi de 1 GB e os
-limites de memória (1 GB de RAM é o ponto mais apertado do projeto — veja ARCHITECTURE.md, seção 4).
+**Ainda não validado no hardware de verdade**: a execução completa dos scripts de bootstrap no T110
+e nos Pis (inclusive a sentinela e o coletor de SMART), o kiosk na tela física, os limites de memória
+e o desempenho dos agentes no T110 (veja ARCHITECTURE.md, seção 4).
 
 **Ainda não validado na V2** (depende do seu hardware): o hook dos agentes ligado a um Claude Code
 de verdade (testado com o script real contra um Core simulado, inclusive esperar e aprovar), o app

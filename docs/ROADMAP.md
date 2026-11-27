@@ -30,7 +30,7 @@ flowchart LR
         CC["Claude Code (tmux)<br/>= Supervisor de hoje"]
         MCP["charles-mcp"]
     end
-    subgraph exec["Plano de execução (futuro: mini PC x86 ou nuvem)"]
+    subgraph exec["Plano de execução (futuro: a máquina principal, T110 II, ou a nuvem)"]
         RUN["charles-runner<br/>agentes especializados"]
         HER["Hermes Agent<br/>(opcional)"]
         SBX["sandbox: git, build,<br/>testes, simuladores"]
@@ -39,7 +39,7 @@ flowchart LR
         A["Anthropic"]
         O["OpenAI"]
         G["Google"]
-        L["modelo local<br/>(só no mini PC)"]
+        L["modelo local<br/>(não no T110: sem GPU)"]
     end
     CC --> MCP --> CORE --> DB
     CC -. API .-> A
@@ -138,7 +138,7 @@ Linha de base verde (lint, mypy estrito, 249 testes, ShellCheck) e os 8 pontos a
 - **Recuperação seletiva**: orçamento de contexto por pedido (ex.: 2 mil tokens); o resumo do
   projeto + os N trechos mais relevantes, nunca o histórico inteiro.
 - Editar/excluir memória pelo painel; exclusão só por pessoa.
-- Sem banco vetorial no Pi. Se um dia precisar de busca semântica, o índice roda no mini PC.
+- Sem banco vetorial no Pi. Se um dia precisar de busca semântica, o índice roda na máquina principal (T110 II).
 
 ### Etapa 4 — Orquestração de agentes 📋
 - Tabela de **agentes** (nome, função, especialidade, instruções, modelo preferido, ferramentas
@@ -149,7 +149,7 @@ Linha de base verde (lint, mypy estrito, 249 testes, ShellCheck) e os 8 pontos a
   arquivos alterados, resultado, erros, custo estimado, estado (na fila, rodando, aguardando
   aprovação, concluído, falhou, interrompido).
 - `charles-runner`: processo que pega execuções da fila e roda os agentes. **Fora do Pi**
-  (mini PC ou nuvem); conversa com o Core por HTTPS com token próprio. Concorrência configurável,
+  (a máquina principal ou a nuvem); conversa com o Core por HTTPS com token próprio. Concorrência configurável,
   começando em **2 execuções simultâneas**.
 - Porta `AgentEngine` (contrato) com adaptadores: `runner` próprio (Claude/OpenAI/Gemini via
   gateway) e `hermes` (opcional). O Core não sabe qual está rodando.
@@ -175,7 +175,7 @@ e execução de simulações pelo `charles-runner`.
   cópia isolada (diretório por projeto, container sem rede por padrão), roda build/testes e
   devolve diff + relatório para aprovação.
 - No Pi, só o Claude Code (que já tem git) — compilar e testar projetos grandes num Pi 3B é lento
-  demais; isso vai para o mini PC.
+  demais; isso vai para a máquina principal.
 - Push, merge, publicação e deploy: sempre nível 5 (aprovação explícita).
 
 ### Etapa 8 — Autonomia 📋
@@ -204,20 +204,20 @@ Regras que valem desde já:
 
 ## 5. Onde cada coisa roda
 
-| Componente | Hoje (2 × Pi 3B, 1 GB) | Com o mini PC x86 |
+| Componente | Antes (2 × Pi 3B, 1 GB) | Hoje: máquina principal (T110 II) |
 |---|---|---|
-| Charles Core + SQLite + painel | Pi Backend | Pi Backend (ou migra para o mini PC trocando o IP no Caddy) |
-| Claude Code (Supervisor) | Pi Backend | Pi Backend ou mini PC |
+| Charles Core + SQLite + painel | Pi Backend | T110 II (o Pi Backend virou a sentinela) |
+| Claude Code (Supervisor) | Pi Backend | T110 II |
 | Workspace, memória, aprovações | Pi Backend (dentro do Core: +1,2 MB medidos na Etapa 2) | igual |
-| `charles-runner` + gateway de modelos | — (não cabe com folga) | mini PC (ou VM na nuvem) |
-| Hermes Agent | — (~250 MB ocioso) | mini PC, opcional |
-| Prometheus, backup | nó de storage | mini PC pode assumir o papel de storage |
-| Modelos locais | — | só modelos pequenos, se o mini PC tiver RAM (≥ 16 GB) |
+| `charles-runner` + gateway de modelos | — (não cabe com folga) | T110 II (ou VM na nuvem) |
+| Hermes Agent | — (~250 MB ocioso) | T110 II, opcional |
+| Prometheus, backup | nó de storage | T110 II (SSD para os dados, HDD para o backup) |
+| Modelos locais | — | não neste Xeon (sem AVX2 nem GPU); só na nuvem ou numa máquina futura |
 
-**Atualização (2026-11-27):** o mini PC x86 virou o **Dell T110 II** e é a **máquina principal**:
-assume Core, Claude, Prometheus, backup, agentes e editor (veja [PRINCIPAL.md](PRINCIPAL.md) e ADR-22);
-o Pi Display continua só mostrando o painel. A coluna "Com o mini PC x86" vale para ele. Modelos
-locais continuam fora de questão nessa máquina (sem AVX2 nem GPU).
+**Atualização (2026-11-27):** o servidor é o **Dell T110 II** (a **máquina principal**): assume Core,
+Claude, Prometheus, backup, agentes e editor (veja [PRINCIPAL.md](PRINCIPAL.md) e ADR-22). O Pi
+Display continua só mostrando o painel e o antigo Pi Backend virou a **sentinela**, que avisa no
+Telegram se o T110 cair. A decisão de qual máquina usar está tomada.
 
 Migrar um componente = mudar uma URL/config e o token dele. Nada do Core precisa ser reescrito,
 porque ele só fala com o resto por HTTP e contratos (`ports.py`).
@@ -230,7 +230,7 @@ agendamento e integração com mensageiros; requer Python 3.11 e Node.js, e os g
 
 Conclusão:
 - **Não instalar nos Pis 3B.** Somado ao Claude Code no Backend, estoura 1 GB.
-- **Não depender dele.** Ele entra como um adaptador da porta `AgentEngine` (Etapa 4/5), no mini PC
+- **Não depender dele.** Ele entra como um adaptador da porta `AgentEngine` (Etapa 4/5), na máquina principal
   ou na nuvem, lado a lado com o `charles-runner`. Se for abandonado, troca-se o adaptador.
 - **Memória fica no Charles**, não no Hermes: o Hermes tem memória própria (arquivos ou
   provedores como Mem0/Honcho). Para não ter duas verdades, o adaptador lê e grava a memória do
@@ -246,12 +246,12 @@ Fontes: [documentação do Hermes Agent](https://hermes-agent.nousresearch.com/d
 
 | Risco | Mitigação |
 |---|---|
-| 1 GB no Backend | Workspace dentro do Core (sem processo novo); tudo que é pesado vai para o mini PC |
+| 1 GB no Backend (topologia antiga) | Workspace dentro do Core (sem processo novo); tudo que é pesado vai para a máquina principal |
+| T110 como ponto único de falha | a sentinela (outro Pi) avisa no Telegram; nobreak; cópia externa do backup |
 | Custo de API sem controle | Etapa 5 antes da 8: sem registro de custo e limites, nada roda sozinho |
 | Prompt injection via conteúdo de projeto | escopos mínimos, exclusão só humana, nível 5 nunca em token |
 | SD card desgastado por escrita | atividade e registros são escritas humanas (poucas por minuto); retenção de atividade (500 por projeto) |
 | "Ferramentas demais" no MCP aumentam o custo de cada conversa | ferramentas curtas e com respostas resumidas; o resumo do projeto substitui várias chamadas |
 | Hermes mudar ou ser abandonado | adaptador opcional atrás de um contrato |
 
-Decisões que são suas (Daniel), antes da Etapa 4: qual mini PC (RAM define se modelos locais são
-viáveis), orçamento mensal de API, e se o `charles-runner` roda em casa ou numa VM na nuvem.
+Decisões que são suas (Daniel), antes da Etapa 4: orçamento mensal de API, e se o `charles-runner` roda em casa ou numa VM na nuvem.

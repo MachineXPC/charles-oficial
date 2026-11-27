@@ -55,6 +55,9 @@ role = "display"
 sonda_url = "http://{{CHARLES_DISPLAY_IP}}:9101"
 sonda_key_secret = "sonda-key-display"
 
+# Sentinela (o Pi que vigia o T110): só aparece se CHARLES_SENTINELA_IP estiver no cluster.env.
+{{CHARLES_CORE_SENTINELA}}
+
 # Discos: o SSD guarda o sistema e os dados vivos; o HDD é SÓ o disco de backup (separado de verdade).
 [[volumes]]
 name = "Sistema (SSD)"

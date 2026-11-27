@@ -91,6 +91,7 @@ configure_core() {
     template=$REPO_ROOT/deploy/principal/core.toml.tmpl
     self_key=sonda-key-principal
     wanted=(sonda-key-display)
+    [[ -z ${CHARLES_SENTINELA_IP:-} ]] || wanted+=(sonda-key-sentinela)
   fi
   install -d -m 0755 "$ETC" "$ETC/pki"
   install -d -m 0750 -o root -g charles-core "$CREDS"

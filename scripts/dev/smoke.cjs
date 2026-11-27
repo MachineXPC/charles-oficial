@@ -256,13 +256,22 @@ const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".
     await page.click("#node-close");
   });
   await step("cluster 3D: clicar num nó abre o histórico dele", async () => {
-    await page.click(".rack__node:has-text('Storage')");
+    // O desenho tem a torre (T110) e duas placas (Display e sentinela); cada nó da legenda abre o seu histórico.
+    const desenho = await page.evaluate(() => ({
+      svg: document.querySelectorAll("svg.iso").length,
+      legenda: [...document.querySelectorAll(".rack__name")].map((e) => e.textContent),
+    }));
+    if (desenho.svg !== 1) throw new Error("o cluster 3D não foi desenhado");
+    for (const nome of ["T110 (principal)", "Pi Display", "Pi Sentinela"]) {
+      if (!desenho.legenda.includes(nome)) throw new Error(`a legenda do cluster não tem '${nome}'`);
+    }
+    await page.click(".rack__node:has-text('Sentinela')");
     await page.waitForSelector("#node-dialog[open]", { timeout: 3000 });
-    if (!(await page.textContent("#node-dialog-title")).includes("Storage")) throw new Error("abriu o nó errado");
+    if (!(await page.textContent("#node-dialog-title")).includes("Sentinela")) throw new Error("abriu o nó errado");
     await page.click("#node-close");
   });
-  await step("serviços do backend: reiniciar com confirmação", async () => {
-    await page.click("#nodes .node__name:has-text('Pi Backend')");
+  await step("serviços da máquina principal: reiniciar com confirmação", async () => {
+    await page.click("#nodes .node__name:has-text('T110')");
     await page.waitForSelector("#node-services .service", { timeout: 8000 });
     const restart = page.locator("#node-services li.service:has-text('Terminal web') button");
     await restart.click();

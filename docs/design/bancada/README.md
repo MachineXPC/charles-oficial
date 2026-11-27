@@ -25,8 +25,9 @@ Todos os dados são de exemplo (agentes, arquivos, métricas).
 
 - **Visual:** grafite quente com fundo pontilhado; verde `#7be05a` como cor principal; âmbar só para
   atenção/espera; vermelho para risco/queda. Sem ciano, cantoneiras ou estética de filme.
-- **3D mantido:** cluster isométrico dos 3 Raspberry Pi (SVG, borda iluminada pelo status, brilho de
-  calor no SoC) e globo ortográfico de conexões (use `web/assets/world-110m.json`).
+- **3D mantido:** cluster isométrico (SVG, borda iluminada pelo status, brilho de calor): hoje, a torre
+  da máquina principal (Dell T110 II) com as placas do Pi Display e da sentinela empilhadas em cima
+  (o mockup original tinha 3 placas de Raspberry Pi; o desenho foi atualizado) e globo ortográfico de conexões (use `web/assets/world-110m.json`).
 - **Layout:** barra de ícones; árvore de arquivos com o agente que mexe em cada um; editor central com
   cursores ao vivo dos agentes, Aceitar/Rejeitar por trecho e "Assumir controle"/"Travar arquivo";
   terminais lado a lado; fila "Esperando você" (aprovar/negar/pergunta); lista de agentes com plano e

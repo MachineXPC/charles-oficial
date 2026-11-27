@@ -1,8 +1,12 @@
 # Máquina principal: Dell T110 II
 
-O Charles agora tem uma **máquina principal**: um Dell T110 II (8 GB de RAM, SSD de 240 GB, HDD de
-4 TB) que faz sozinho o que antes eram o Pi Backend e o nó de storage, e ainda hospeda os agentes
-(Claude Code) e o editor (code-server). O Pi Display continua só mostrando o painel.
+O Charles tem **três máquinas**, cada uma com um papel:
+
+| Máquina | Papel |
+|---|---|
+| **Dell T110 II (principal)** — 8 GB de RAM, SSD de 240 GB, HDD de 4 TB | o servidor: o que antes eram o Pi Backend e o nó de storage, mais os agentes (Claude Code) e o editor (code-server) |
+| **Raspberry Pi Display** | só mostra o painel em tela cheia |
+| **Raspberry Pi Sentinela** (o antigo Pi Backend; opcional, recomendada) | vigia o T110 e avisa no Telegram se ele parar de responder |
 
 É a topologia `CHARLES_TOPOLOGY=principal`. A antiga, de 3 aparelhos (`tres-nos`), continua
 funcionando e documentada em [DEPLOY.md](DEPLOY.md). Decisão e motivos: ADR-22 em
@@ -18,10 +22,11 @@ funcionando e documentada em [DEPLOY.md](DEPLOY.md). Decisão e motivos: ADR-22 
 |---|---|
 | **T110 II (principal)** | Core + painel + Caddy (HTTPS) · sessão do Claude do painel (tmux + ttyd) · MCP · Prometheus + blackbox (Docker) · backup (restic) · sondas e SMART · **agentes** (usuário `agentes`) · **code-server** (editor) |
 | **Pi Display** | só o Chromium em tela cheia, apontando para o painel |
-| Pi Backend | **não é mais necessário** (veja a seção 10) |
+| **Pi Sentinela** | `charles-sentinela` (vigia o painel e avisa no Telegram), sonda e node_exporter — veja a seção 10 |
 
 Quem acessa o quê: só o painel (HTTPS, portas 80/443) e o SSH ficam abertos na rede da casa. O
-Core, o Prometheus, a sonda e o code-server escutam só em `127.0.0.1`.
+Core, o Prometheus, a sonda e o code-server escutam só em `127.0.0.1`. No 3D da bancada, o T110 é a
+torre e as placas dos dois Pis ficam empilhadas em cima dela.
 
 ## 2. Antes de instalar: conferir a máquina (só leitura, sem risco)
 
@@ -91,13 +96,14 @@ No seu PC (na pasta do `charles-v1`):
 
 ```bash
 cp deploy/cluster.principal.env.example deploy/cluster.env
-# edite deploy/cluster.env: usuário, rede, IP do T110 e do Display, roteador, cidade
-for ip in 192.168.1.10 192.168.1.11; do
+# edite deploy/cluster.env: usuário, rede, IPs do T110, do Display e da sentinela, roteador, cidade
+for ip in 192.168.1.10 192.168.1.11 192.168.1.12; do
   rsync -a --exclude .venv --exclude .dev ./ daniel@$ip:~/charles-v1/
 done
 ```
 
-O mesmo `cluster.env` vai para o T110 e para o Display. Não há `CHARLES_STORAGE_IP`: o storage mora
+O mesmo `cluster.env` vai para o T110, para o Display e para a sentinela. (Sem sentinela, apague a
+linha `CHARLES_SENTINELA_IP` e use só os dois primeiros IPs.) Não há `CHARLES_STORAGE_IP`: o storage mora
 no T110. Os tetos de memória e a retenção do Prometheus já vêm ajustados para uma máquina de 8 GB
 (90 dias / 10 GB no SSD); mude à vontade.
 
@@ -136,12 +142,13 @@ Os comandos exatos aparecem no resumo do bootstrap. Em resumo:
    certificado que está em `/etc/charles/pki/backend-root.crt` no T110. Depois, no T110,
    `sudo charles-secret sonda-key-display` (cole o `sudo cat /etc/charles/credentials/sonda-key` do
    Display) e `sudo systemctl restart charles-core`.
-3. **Claude Code:** entre uma vez em cada usuário (o login mostra um endereço para abrir em outro
+3. **Sentinela** (recomendada): seção 10. Faça logo, para o T110 nunca ficar sem alguém de olho nele.
+4. **Claude Code:** entre uma vez em cada usuário (o login mostra um endereço para abrir em outro
    aparelho): `sudo -iu charles claude` e `sudo -iu agentes claude`.
-4. **Seu PC:** edite o `hosts` (`192.168.1.10 charles.home.arpa`) e confie no certificado
+5. **Seu PC:** edite o `hosts` (`192.168.1.10 charles.home.arpa`) e confie no certificado
    `backend-root.crt` (DEPLOY.md, seção 10). Só um certificado: não existe mais o do storage.
-5. **Telegram** (recomendado): DEPLOY.md, seção 9, na máquina principal.
-6. **Confira:** `sudo -u charles-core charles-admin --config /etc/charles/core.toml check`.
+6. **Telegram** (recomendado): DEPLOY.md, seção 9, na máquina principal.
+7. **Confira:** `sudo -u charles-core charles-admin --config /etc/charles/core.toml check`.
 
 ## 7. Agentes e editor
 
@@ -183,15 +190,15 @@ Os comandos exatos aparecem no resumo do bootstrap. Em resumo:
 
 ## 9. Riscos e limites
 
-- **Ponto único de falha.** Painel, monitoramento, backup e agentes agora estão num computador só.
-  Se ele cair, nada avisa — porque quem avisa também caiu. O que existe hoje: o **resumo das 8 h no
-  Telegram**; se ele não chegar, a máquina principal caiu. Para avisar na hora, a opção barata é um
-  serviço externo de "batimento" (ex.: healthchecks.io, gratuito: a máquina avisa que está viva e,
-  quando deixa de avisar, ele manda mensagem) ou usar o Pi que sobrou como sentinela (seção 10).
-  Nenhum dos dois está implementado ainda.
+- **Ponto único de falha, com a sentinela como remédio.** Painel, monitoramento, backup e agentes
+  estão num computador só: se ele cair, o Core não avisa mais ninguém. Quem avisa, então, é a
+  **sentinela** (outro aparelho, na seção 10). Ela só sabe se o painel responde; se a máquina está de
+  pé mas o backup falhou, quem avisa é o próprio Core, como sempre. Sem sentinela, o único sinal é o
+  resumo das 8 h no Telegram: se ele não vier, a máquina principal caiu.
 - **Energia.** Um **nobreak** pequeno é o que mais evita corrupção de disco e perda do banco
   (uma queda de luz com o HDD ligado é o cenário clássico). Sem ele, as escritas do SQLite e do
-  restic correm risco em cada queda.
+  restic correm risco em cada queda. Ligue o T110, o roteador e, se der, a sentinela nele: sem
+  energia em casa a sentinela também cai, e aí o aviso só chega quando a luz voltar.
 - **Consumo e barulho.** É uma torre de servidor ligada 24 h. Estimativa de 40–70 W em repouso
   (uns 30–50 kWh por mês); **meça com um wattímetro** antes de contar com o número.
 - **IA local.** Este Xeon não tem AVX2 nem GPU: não é a máquina para rodar modelos locais.
@@ -203,15 +210,59 @@ Os comandos exatos aparecem no resumo do bootstrap. Em resumo:
 - O alerta `InternetMonitorDown` carrega o rótulo fixo `node: storage` (herdado da topologia de 3
   aparelhos); aqui o nó se chama `principal`. Só afeta o texto do alerta.
 
-## 10. E o Pi Backend?
+## 10. Sentinela: o antigo Pi Backend
 
-Não é mais necessário para o Charles. Fica livre. Duas ideias, **ainda não implementadas** (diga se
-quer que eu faça): usá-lo como **sentinela** (uma sondinha que avisa no Telegram quando o T110 para
-de responder) ou guardá-lo como reserva.
+O Pi que sobrou não fica parado: vira a **sentinela**. O `charles-sentinela` (um arquivo Python, só
+biblioteca padrão, ~64 MB de teto) pede o `/healthz` do painel a cada minuto, conferindo o certificado
+do Charles. Depois de **3 falhas seguidas** ele manda uma mensagem no Telegram, e diz se o roteador
+responde, para separar "a máquina caiu" de "a rede ou a energia de casa caiu". Enquanto continuar fora,
+**lembra a cada 6 h**; quando volta, avisa e diz quanto tempo ficou fora. Uma oscilação isolada
+(1 ou 2 falhas) não incomoda ninguém, e mensagens que não saem (sem internet) esperam numa fila.
 
-Se você já tinha o Pi Backend instalado e com dados: instale a máquina principal, restaure nela a
-cópia mais nova do banco seguindo OPERATIONS.md → "Restaurar o banco do Core" (o banco é o mesmo
-formato), e só depois desligue o Pi.
+A sentinela também é um **nó do painel** (sonda e node_exporter): aparece no Infra e no 3D, com a CPU,
+a temperatura e o cartão SD dela. Assim os dois se vigiam.
+
+**Instalação**
+
+1. Grave o Raspberry Pi OS Lite 64 bits no cartão (DEPLOY.md, seção 3.1; hostname
+   `charles-sentinela`), reserve o IP no roteador (o `CHARLES_SENTINELA_IP` do `cluster.env`) e
+   confirme a hora (`timedatectl`). ⚠️ Reaproveitando o cartão do Pi Backend, regrave-o: o sistema
+   antigo tem serviços que não devem rodar aqui.
+2. No `cluster.env` (nos três aparelhos), `CHARLES_SENTINELA_IP` e, quando tiver o bot do Telegram
+   (DEPLOY.md, seção 9), `CHARLES_SENTINELA_CHAT_ID` (o mesmo número do `chat_id` do `core.toml`).
+   O ideal é já ter o `CHARLES_SENTINELA_IP` quando instalar o T110 (o `core.toml` e o Prometheus
+   nascem com a sentinela). Se o T110 já estava instalado, rode `sudo ./scripts/bootstrap.sh principal`
+   de novo: o Prometheus ganha o alvo sozinho, mas o `core.toml` que você já tem **não é
+   sobrescrito**: o bootstrap grava `/etc/charles/core.toml.new`; copie para o `core.toml` o bloco
+   `[[nodes]]` da sentinela e o `[[volumes]]` do cartão SD (compare com `diff`) e reinicie o Core.
+3. Copie o código para o Pi e instale, com o certificado que está no T110:
+   ```bash
+   scp daniel@192.168.1.10:/etc/charles/pki/backend-root.crt ./     # no seu PC ou no Pi
+   sudo ./scripts/bootstrap.sh sentinela --backend-ca ./backend-root.crt
+   ```
+   O bootstrap mostra a impressão digital do certificado: ela tem de ser **igual** à mostrada no fim
+   do bootstrap do T110.
+4. Cadastre as chaves, como o resumo do bootstrap manda: no T110, `sudo charles-secret
+   sonda-key-sentinela` (cole o `sudo cat /etc/charles/credentials/sonda-key` da sentinela) e
+   `sudo systemctl restart charles-core`; na sentinela, `sudo charles-secret telegram-bot-token` (o
+   mesmo bot do Core, ou um bot só dela).
+5. Ligue e teste:
+   ```bash
+   sudo systemctl restart charles-sentinela
+   sudo systemctl status charles-sentinela
+   ```
+   O resumo do bootstrap traz o comando de teste (`--teste`), que confere o painel e manda uma
+   mensagem de teste.
+6. **Teste de verdade, uma vez:** desligue o T110 por uns 4 minutos. A mensagem de queda tem de
+   chegar, e a de volta quando ele religar. Sem esse teste, você não sabe se o aviso funciona.
+
+**Limites:** vigia só o painel; não substitui o aviso do Core para backup, disco e alertas. Se a
+energia da casa cai, ela cai junto. Se você usa o mesmo bot do Core, o token do bot passa a estar em
+mais um aparelho (um segundo bot só da sentinela isola isso).
+
+**Se você já tinha o Pi Backend instalado e com dados:** instale a máquina principal, restaure nela
+a cópia mais nova do banco seguindo OPERATIONS.md → "Restaurar o banco do Core" (o banco é o mesmo
+formato), e só depois reaproveite o Pi como sentinela.
 
 ## 11. Problemas comuns
 
@@ -221,6 +272,8 @@ formato), e só depois desligue o Pi.
 | bootstrap: "/srv/data não é um ponto de montagem" | partições não montadas | seção 3, passo 5 (`mount -a`) |
 | bootstrap: "estão no MESMO disco" | dados e backup no mesmo disco físico | o backup precisa do HDD; refaça o particionamento |
 | painel: "Prometheus indisponível" | container parado | `sudo docker compose --project-directory /opt/charles/storage ps` |
-| Display "sonda inacessível" | falta a chave ou a hora está errada | `charles-secret sonda-key-display`; `timedatectl` nos dois |
+| Display ou sentinela "sonda inacessível" | falta a chave ou a hora está errada | `charles-secret sonda-key-display` (ou `-sentinela`); `timedatectl` nos dois |
+| sentinela: nenhuma mensagem chega | token ou chat_id errados, bot sem `/start`, ou serviço parado | `sudo journalctl -u charles-sentinela -n 20`; rode o `--teste` |
+| sentinela: avisa que caiu, mas o painel abre | certificado diferente do instalado, ou hora errada | reinstale com `--backend-ca`; `timedatectl` |
 | hook: erro de certificado | o Caddy ainda não tinha gerado o certificado | espere um minuto e repita o `--teste`; se persistir, `journalctl -u caddy` |
 | editor: "ainda não ligado" | code-server parado ou porta diferente | `systemctl status code-server@agentes`; `CHARLES_EDITOR_UPSTREAM=127.0.0.1:8443` |

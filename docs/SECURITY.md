@@ -12,6 +12,7 @@ supõe que a anterior pode falhar.
 | Banco do Core | Hash da senha, segredo do 2FA, PIN, tarefas, auditoria |
 | Backups | Cópia de tudo acima |
 | Segredos (chaves das sondas, senha do Prometheus, tokens) | Abrem as outras portas |
+| Agentes (Claude Code) na máquina principal | Rodam com permissões amplas: precisam ficar longe do banco e do backup |
 
 ## 2. De quem
 
@@ -215,8 +216,9 @@ O Claude pode ler algo malicioso e ser induzido a agir. Por isso:
 | Chave de cada sonda | `/etc/charles/credentials/sonda-key` (nó) + `sonda-key-<nó>` (backend) | sonda (via systemd) / Core | apague no nó, rode o bootstrap, `charles-secret` no backend |
 | Senha do Prometheus | storage `credentials/prometheus-password` + backend | Caddy (hash bcrypt) / Core | apague no storage, rode o bootstrap, `charles-secret` no backend |
 | Token do MCP | `/home/charles/.config/charles/mcp.token` (0600) | Claude | `charles-admin token-revoke claude-mcp`, apague o arquivo, rode o bootstrap |
-| Token do bot do Telegram | backend `credentials/telegram-bot-token` | Core | @BotFather → `/revoke`, depois `charles-secret telegram-bot-token` |
-| Senha do restic | storage `credentials/restic-password` | backup | **guarde uma cópia fora do nó de storage** |
+| Token do bot do Telegram | `credentials/telegram-bot-token` (máquina principal ou backend; e na sentinela, se ela usar o mesmo bot) | Core / sentinela (via systemd) | @BotFather → `/revoke`, depois `charles-secret telegram-bot-token` em cada lugar |
+| Token do hook dos agentes | `/home/agentes/.config/charles/agentes.token` (0600) | agentes | `charles-admin token-revoke agentes-hook`, apague o arquivo, rode o bootstrap |
+| Senha do restic | `credentials/restic-password` (máquina principal ou nó de storage) | backup | **guarde uma cópia fora dessa máquina** |
 | Login da Anthropic | `/home/charles/.claude` | Claude Code | `claude` → `/logout` |
 
 ## 5. Riscos que ficam (honestamente)
@@ -225,7 +227,7 @@ O Claude pode ler algo malicioso e ser induzido a agir. Por isso:
    criptografar o SD de um Raspberry Pi exigiria digitar senha a cada boot). Mantenha os aparelhos em lugar seu.
 2. **A resposta das sondas não é criptografada** (lista de conexões em texto na LAN). Ela é
    *assinada* (não dá para alterar), mas dá para ler.
-3. **Backup no mesmo nó de storage**: protege de disco que morre e de erro humano, não de roubo, incêndio
+3. **Backup na mesma máquina (o HDD do T110, ou o nó de storage)**: protege de disco que morre e de erro humano, não de roubo, incêndio
    ou raio. Próximo passo recomendado: uma cópia externa (HD que fica fora de casa, ou restic para
    um armazenamento em nuvem) — regra 3-2-1.
 4. **O Claude roda com o poder do usuário `charles`.** É o preço de ele ser útil; a mitigação é o
@@ -234,8 +236,10 @@ O Claude pode ler algo malicioso e ser induzido a agir. Por isso:
    A chave privada da CA fica só dentro do Caddy (`/var/lib/caddy`), legível apenas por ele.
 6. **Avisos passam por terceiros** (Telegram). Quem tiver o token do bot pode mandar mensagens
    *como* o bot (não ler as suas, nem controlar o Charles). Se vazar, revogue no @BotFather.
-7. **Se o Pi Backend cair, os avisos caem junto** (é ele que envia). O resumo da manhã é o sinal
-   de vida: se ele não chegar, algo está errado.
+7. **Se a máquina do Core cair, os avisos do Core caem junto** (é ela que envia). Na topologia
+   principal, quem percebe é a **sentinela** (outro Pi, que só sai para o painel e para o Telegram:
+   sandbox do systemd, token por credencial, sem porta aberta); sem ela, o resumo da manhã é o sinal de
+   vida: se não chegar, algo está errado. A sentinela não protege contra falta de energia na casa toda.
 8. **Primeira conexão SSH do backup confia na chave do backend** (`StrictHostKeyChecking=accept-new`).
    Um intruso já na LAN *no exato momento* do primeiro backup poderia se passar pelo backend; depois
    disso a chave fica fixada. Mitigação manual: confira `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`

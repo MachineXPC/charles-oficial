@@ -1,6 +1,7 @@
-// Cluster 3D: a pilha dos Raspberry Pi em perspectiva isométrica (SVG puro, leve para o Pi 3B).
-// Cada placa acende com o estado do nó (verde ok, âmbar atenção, vermelho crítico, cinza sem
-// dados) e o SoC brilha mais quanto mais quente estiver.
+// Cluster 3D em perspectiva isométrica (SVG puro, leve para o Pi 3B): a TORRE da máquina principal
+// (o Dell T110 II) na base e, em cima dela, as placas dos Raspberry Pi (Display e sentinela).
+// Cada peça acende com o estado do nó (verde ok, âmbar atenção, vermelho crítico, cinza sem
+// dados); o SoC das placas e o topo da torre brilham mais quanto mais quentes estiverem.
 import { h, svg } from "../dom.js";
 import { celsius } from "../format.js";
 import { openNode } from "../panels/nodedetail.js";
@@ -14,12 +15,36 @@ const PRETO = { t: "#2b2e29", l: "#1b1d1a", r: "#121411" };
 const USB = { t: "#a9aea4", l: "#7b7f76", r: "#5a5e56" };
 const ETH = { t: "#9ea39a", l: "#71756c", r: "#545850" };
 const CHIP = { t: "#d6d8d1", l: "#9a9d95", r: "#7a7d75" };
-// De baixo para cima: a base (a máquina principal ou o backend), o display no meio, o storage em cima.
-const ORDEM = { principal: 0, backend: 0, display: 1, storage: 2 };
+const CAIXA = { t: "#454943", l: "#2a2d28", r: "#1f221d" }; // gabinete da torre
+const BAIA = "#0e100d";
+// De baixo para cima: a torre (a máquina principal; ou o backend, na topologia de 3 aparelhos), o
+// display, a sentinela e, só na topologia de 3 aparelhos, o storage.
+const ORDEM = { principal: 0, backend: 0, display: 1, sentinela: 2, storage: 3 };
+const TORRE_ALTURA = 46;
 
 function nivel(n) {
   if (!n.online) return "unknown";
   return n.health?.level ?? "unknown";
+}
+
+// Alturas (z) de cada peça, de baixo para cima: a torre apoiada em pés, as placas separadas por
+// espaçadores. `base` é onde começam os espaçadores da peça de cima.
+function layout(nos) {
+  let topo = 3; // chão + pés
+  let anterior = null;
+  return nos.map((n) => {
+    // Só a máquina principal é a torre; o backend da topologia de 3 aparelhos continua uma placa Pi.
+    if (n.role === "principal") {
+      topo = 3 + TORRE_ALTURA;
+      anterior = "torre";
+      return { n, tipo: "torre", z: 3, de: 3, topo };
+    }
+    const z = topo + (anterior === "placa" ? 32.4 : 15);
+    const item = { n, tipo: "placa", z, de: topo, topo: z + 1.6, sobreTorre: anterior === "torre" };
+    topo = item.topo;
+    anterior = "placa";
+    return item;
+  });
 }
 
 function desenhar(nos) {
@@ -27,7 +52,9 @@ function desenhar(nos) {
   const C = Math.cos(Math.PI / 6) * S;
   const Sn = 0.5 * S;
   const ox = 92;
-  const oy = 30 + 34 * nos.length + 8;
+  const pecas = layout(nos);
+  const zMax = pecas.length ? pecas[pecas.length - 1].topo + (pecas[pecas.length - 1].tipo === "placa" ? 16.4 : 0) : 20;
+  const oy = zMax + 36;
   const P = (x, y, z) => [ox + (x - y) * C, oy + (x + y) * Sn - z * S];
   const pts = (a) => a.map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ");
   const alto = oy + 90;
@@ -36,7 +63,7 @@ function desenhar(nos) {
     viewBox: `14 0 186 ${alto.toFixed(0)}`,
     preserveAspectRatio: "xMidYMid meet",
     role: "img",
-    "aria-label": "Pilha de Raspberry Pi do cluster, colorida pelo estado de cada nó",
+    "aria-label": "Torre do servidor e Raspberry Pi do cluster, coloridos pelo estado de cada nó",
   });
   const defs = svg("defs");
   for (const [nome, cor] of Object.entries(COR)) {
@@ -69,8 +96,11 @@ function desenhar(nos) {
     poly([P(x1, y, z), P(x1, y1, z), P(x1, y1, z1), P(x1, y, z1)], c.r, s);
     poly([P(x, y, z1), P(x1, y, z1), P(x1, y1, z1), P(x, y1, z1)], c.t, s);
   };
-  const espacadores = (a, b) => {
-    for (const [x, y] of [[3.5, 3.5], [61.5, 3.5], [3.5, 52.5], [61.5, 52.5]]) caixa(x - 2.2, y - 2.2, a, 4.4, 4.4, b - a, METAL, "rgba(0,0,0,.25)");
+  // Furos de montagem da placa; sobre a torre, os pilares assentam dentro do topo dela.
+  const FUROS_PLACA = [[3.5, 3.5], [61.5, 3.5], [3.5, 52.5], [61.5, 52.5]];
+  const FUROS_TORRE = [[20, 7], [65, 7], [20, 49], [65, 49]];
+  const espacadores = (a, b, sobreTorre = false) => {
+    for (const [x, y] of sobreTorre ? FUROS_TORRE : FUROS_PLACA) caixa(x - 2.2, y - 2.2, a, 4.4, 4.4, b - a, METAL, "rgba(0,0,0,.25)");
   };
   const base = (z, cor) => {
     const [x0, y0, x1, y1] = [-4, -4, 89, 60];
@@ -100,15 +130,53 @@ function desenhar(nos) {
     raiz.append(svg("circle", { cx: led[0], cy: led[1], r: 7, fill: cor, opacity: 0.25 }));
     raiz.append(svg("circle", { cx: led[0], cy: led[1], r: 2.1, fill: cor }));
   };
+  // A torre: gabinete escuro, frente (a face da direita) com baias de disco, botão de energia aceso pelo
+  // estado e grade de ventilação; o topo brilha com a temperatura (35 °C pequeno, 75 °C grande).
+  const torre = (z, n) => {
+    const lv = nivel(n);
+    const cor = COR[lv];
+    const [x0, y0, w, d] = [14, 0, 57, 56];
+    const x1 = x0 + w;
+    const y1 = y0 + d;
+    base(0, cor);
+    for (const [fx, fy] of [[x0 + 5, y0 + 5], [x1 - 9, y0 + 5], [x0 + 5, y1 - 9], [x1 - 9, y1 - 9]]) caixa(fx, fy, 0, 4, 4, z, PRETO, "rgba(0,0,0,.3)");
+    caixa(x0, y0, z, w, d, TORRE_ALTURA, CAIXA, "rgba(0,0,0,.45)");
+    const topoZ = z + TORRE_ALTURA;
+    const frente = (ya, yb, za, zb, fill, stroke = "none", sw = 1, op = 1) =>
+      poly([P(x1, ya, za), P(x1, yb, za), P(x1, yb, zb), P(x1, ya, zb)], fill, stroke, sw, op);
+    if (n.online) {
+      const t = n.temperature_celsius ?? 45;
+      const raio = 16 + Math.max(0, Math.min(1, (t - 35) / 40)) * 24;
+      const c = P(x0 + w / 2, y0 + d / 2, topoZ);
+      raiz.append(svg("circle", { cx: c[0], cy: c[1], r: raio.toFixed(1), fill: `url(#calor-${lv})` }));
+    }
+    // Baia do leitor (em cima) e três baias de disco (a de baixo guarda o HDD de backup).
+    frente(y0 + 5, y1 - 5, topoZ - 9, topoZ - 4, BAIA, "rgba(190,255,170,.25)", 0.7);
+    for (let i = 0; i < 3; i += 1) {
+      const zb = topoZ - 17 - i * 7;
+      frente(y0 + 5, y1 - 5, zb - 5, zb, BAIA, "rgba(190,255,170,.18)", 0.7);
+      frente(y0 + 8, y0 + 18, zb - 3.4, zb - 1.6, "#2e332c");
+    }
+    // Grade de ventilação na base da frente.
+    for (let i = 0; i < 4; i += 1) frente(y0 + 8, y1 - 8, z + 3 + i * 1.8, z + 3.8 + i * 1.8, "#0b0c0a", "none", 1, 0.9);
+    // Botão de energia: o LED mostra o estado do nó.
+    const led = P(x1, y1 - 9, topoZ - 6.5);
+    raiz.append(svg("circle", { cx: led[0], cy: led[1], r: 6.5, fill: cor, opacity: 0.22 }));
+    raiz.append(svg("circle", { cx: led[0], cy: led[1], r: 2.3, fill: cor }));
+  };
   const chao = P(42, 28, 0);
   raiz.append(svg("ellipse", { cx: chao[0], cy: chao[1] + 3, rx: 120, ry: 64, fill: "url(#chao)" }));
-  base(0, "#4a5a42");
-  const alturas = nos.map((_, i) => 18 + 34 * i);
-  nos.forEach((n, i) => {
-    espacadores(i ? alturas[i - 1] + 1.6 : 3, alturas[i] - 3);
-    placa(alturas[i], n);
+  if (!pecas.some((c) => c.tipo === "torre")) base(0, "#4a5a42"); // a torre desenha a própria base
+  pecas.forEach((c) => {
+    if (c.tipo === "torre") {
+      torre(c.z, c.n);
+    } else {
+      espacadores(c.de, c.z - 3, c.sobreTorre);
+      placa(c.z, c.n);
+    }
   });
-  if (nos.length) espacadores(alturas[nos.length - 1] + 1.6, alturas[nos.length - 1] + 12);
+  const ultima = pecas[pecas.length - 1];
+  if (ultima?.tipo === "placa") espacadores(ultima.topo, ultima.topo + 10.4);
   return raiz;
 }
 

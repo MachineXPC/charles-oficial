@@ -6,6 +6,7 @@
 node_ip() {
   case $1 in
     principal) echo "$CHARLES_BACKEND_IP" ;;
+    sentinela) echo "$CHARLES_SENTINELA_IP" ;;
     backend) echo "$CHARLES_BACKEND_IP" ;;
     display) echo "$CHARLES_DISPLAY_IP" ;;
     storage) echo "$CHARLES_STORAGE_IP" ;;
@@ -130,7 +131,7 @@ setup_firewall() {
       ufw allow from "$CHARLES_LAN_CIDR" to any port 80,443 proto tcp comment 'charles: painel' >/dev/null
       ufw allow from "$CHARLES_STORAGE_IP" to any port 9100 proto tcp comment 'charles: metricas' >/dev/null
       ;;
-    display)
+    display | sentinela)
       ufw allow from "$CHARLES_STORAGE_IP" to any port 9100 proto tcp comment 'charles: metricas' >/dev/null
       ufw allow from "$CHARLES_BACKEND_IP" to any port 9101 proto tcp comment 'charles: sonda' >/dev/null
       ;;

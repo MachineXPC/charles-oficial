@@ -1,0 +1,49 @@
+[Unit]
+Description=Charles V2 — sentinela (avisa no Telegram se a máquina principal parar de responder)
+Documentation=file:///opt/charles/docs/PRINCIPAL.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=charles-sentinela
+Group=charles-sentinela
+EnvironmentFile=/etc/charles/sentinela.env
+# O token do bot só existe dentro de $CREDENTIALS_DIRECTORY, visível apenas para este processo.
+LoadCredential=telegram-bot-token:/etc/charles/credentials/telegram-bot-token
+ExecStart=/usr/bin/python3 -I /opt/charles/sentinela/charles_sentinela.py
+Restart=always
+RestartSec=10
+
+# --- sandbox: só sai para a máquina principal e para o Telegram (HTTPS) ---
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+SystemCallErrorNumber=EPERM
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
+MemoryMax=64M
+TasksMax=16
+
+[Install]
+WantedBy=multi-user.target

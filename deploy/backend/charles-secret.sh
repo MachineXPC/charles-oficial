@@ -22,9 +22,14 @@ if [[ -z $value ]]; then
   exit 1
 fi
 
+# O grupo charles-core (o Core lê o segredo) só existe onde há Core; na sentinela o segredo é só do root
+# (o systemd o entrega ao serviço por LoadCredential).
+group=charles-core
+getent group charles-core >/dev/null || group=root
+
 umask 077
 printf '%s\n' "$value" > "${dir}/.${name}.tmp"
-chown root:charles-core "${dir}/.${name}.tmp"
+chown "root:${group}" "${dir}/.${name}.tmp"
 chmod 0640 "${dir}/.${name}.tmp"
 mv -f "${dir}/.${name}.tmp" "${dir}/${name}"
-echo "Segredo '${name}' salvo. Aplique com: sudo systemctl restart charles-core"
+echo "Segredo '${name}' salvo. Aplique reiniciando o serviço que o usa (charles-core, ou charles-sentinela na sentinela)."

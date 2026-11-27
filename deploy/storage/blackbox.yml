@@ -1,4 +1,4 @@
-# Charles V2 — blackbox_exporter: testes de conectividade feitos pelo mini PC a cada 30 s.
+# Charles V2 — blackbox_exporter: testes de conectividade feitos pela máquina de storage (o T110 II) a cada 30 s.
 # Os ALVOS ficam no prometheus.yml (job probe-*); aqui só o "como testar".
 # Tráfego gerado: ~7 pacotes pequenos a cada 30 s (menos de 1 MB por dia).
 modules:

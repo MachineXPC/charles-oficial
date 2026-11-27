@@ -243,6 +243,8 @@ def test_principal_may_repeat_the_storage_ip_when_it_equals_the_backend(tmp_path
     ("role", "topology", "allowed"),
     [
         ("principal", "principal", True),
+        ("sentinela", "principal", True),
+        ("sentinela", "tres-nos", False),
         ("display", "principal", True),
         ("display", "tres-nos", True),
         ("backend", "tres-nos", True),
@@ -263,15 +265,59 @@ def test_principal_core_toml_renders_to_valid_settings(tmp_path: Path) -> None:
     out = tmp_path / "core.toml"
     _render(ROOT / "deploy/principal/core.toml.tmpl", out, cluster=PRINCIPAL)
     settings = Settings.model_validate(tomllib.loads(out.read_text()))
-    assert [n.name for n in settings.nodes] == ["principal", "display"]
+    assert [n.name for n in settings.nodes] == ["principal", "display", "sentinela"]  # a sentinela vem no exemplo
+    assert settings.nodes[2].sonda_url == "http://192.168.1.12:9101" and settings.nodes[2].role == "sentinela"
     assert settings.assistant_node == "principal"
     assert settings.nodes[0].sonda_url == "http://127.0.0.1:9101"  # a sonda da própria máquina
     # O Prometheus é local: HTTP em 127.0.0.1, sem senha e sem certificado.
     prom = settings.prometheus
     assert prom is not None and prom.url == "http://127.0.0.1:9090/prometheus"
     assert prom.username is None and prom.password_secret is None and prom.ca_file is None
+    assert {v.node for v in settings.volumes} == {"principal", "sentinela"}
+    assert [v.mountpoint for v in settings.volumes if v.node == "principal"] == ["/", "/srv/data", "/srv/backup"]
+
+
+def _principal_without_sentinela(tmp_path: Path) -> Path:
+    cluster = tmp_path / "sem-sentinela.env"
+    cluster.write_text("".join(ln + "\n" for ln in PRINCIPAL.read_text().splitlines() if "SENTINELA" not in ln))
+    return cluster
+
+
+def test_principal_without_the_sentinela_has_just_the_machine_and_the_display(tmp_path: Path) -> None:
+    cluster = _principal_without_sentinela(tmp_path)
+    out = tmp_path / "core.toml"
+    _render(ROOT / "deploy/principal/core.toml.tmpl", out, cluster=cluster)
+    settings = Settings.model_validate(tomllib.loads(out.read_text()))
+    assert [n.name for n in settings.nodes] == ["principal", "display"]
     assert {v.node for v in settings.volumes} == {"principal"}
-    assert [v.mountpoint for v in settings.volumes] == ["/", "/srv/data", "/srv/backup"]
+    prom = tmp_path / "prom.yml"
+    _render(ROOT / "deploy/storage/prometheus.yml.tmpl", prom, cluster=cluster)
+    assert "sentinela" not in prom.read_text()
+
+
+@pytest.mark.parametrize(
+    ("line", "message"),
+    [
+        ("CHARLES_SENTINELA_IP=192.168.1.10", "IPs repetidos"),  # não pode ser a máquina principal
+        ("CHARLES_SENTINELA_IP=192.168.1.11", "IPs repetidos"),  # nem o Display
+        ("CHARLES_SENTINELA_IP=10.9.9.9", "não está dentro"),
+        ("CHARLES_SENTINELA_CHAT_ID=abc", "CHARLES_SENTINELA_CHAT_ID inválido"),
+        ("CHARLES_SENTINELA_CHAT_ID=1; touch /tmp/charles-pwned", "CHARLES_SENTINELA_CHAT_ID inválido"),
+    ],
+)
+def test_sentinela_rejects_bad_values(tmp_path: Path, line: str, message: str) -> None:
+    cluster = tmp_path / "cluster.env"
+    cluster.write_text(PRINCIPAL.read_text() + "\n" + line + "\n")
+    result = bash(f"load_cluster_env {cluster}")
+    assert result.returncode != 0 and message in result.stderr
+    assert not Path("/tmp/charles-pwned").exists()
+
+
+def test_sentinela_only_makes_sense_with_the_principal_topology(tmp_path: Path) -> None:
+    cluster = tmp_path / "cluster.env"
+    cluster.write_text(EXAMPLE.read_text() + "\nCHARLES_SENTINELA_IP=192.168.1.13\n")
+    result = bash(f"load_cluster_env {cluster}")
+    assert result.returncode != 0 and "só vale na topologia 'principal'" in result.stderr
 
 
 def test_principal_and_backend_core_toml_agree_on_everything_else(tmp_path: Path) -> None:
@@ -299,6 +345,8 @@ def test_prometheus_nodes_follow_the_topology(tmp_path: Path) -> None:
     assert "node: principal" in text1 and "node: display" in text1
     assert "node: backend" not in text1 and "node: storage" not in text1
     assert '"192.168.1.11:9100"' in text1 and "192.168.1.10:9100" not in text1
+    # A sentinela (Pi) também é vigiada pelo Prometheus da máquina principal.
+    assert '"192.168.1.12:9100"' in text1 and "node: sentinela" in text1
 
 
 def test_principal_compose_services_leave_out_the_storage_caddy() -> None:
@@ -325,3 +373,12 @@ def test_principal_role_script_loads_and_defines_its_steps() -> None:
         "storage_stack",
         "backend_users",
     }
+
+
+def test_sentinela_templates_render(tmp_path: Path) -> None:
+    out = tmp_path / "sentinela.env"
+    _render(ROOT / "deploy/sentinela/sentinela.env.tmpl", out, {"CHARLES_SENTINELA_CHAT_ID": "42"}, cluster=PRINCIPAL)
+    text = out.read_text()
+    assert "CHARLES_SENTINELA_URL=https://charles.home.arpa/healthz" in text
+    assert "CHARLES_SENTINELA_ROUTER_IP=192.168.1.1\n" in text and "CHARLES_SENTINELA_CHAT_ID=42" in text
+    assert "{{" not in text

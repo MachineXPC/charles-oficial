@@ -1,4 +1,4 @@
-"""Monitor de internet: o que os testes do mini PC dizem, traduzido num diagnóstico em português.
+"""Monitor de internet: o que os testes do servidor (que roda o blackbox) dizem, traduzido num diagnóstico em português.
 
 A ideia central é SEPARAR as causas, porque cada uma tem uma ação diferente:
   - o roteador não responde       → problema dentro de casa (roteador, cabo, energia);
@@ -109,7 +109,7 @@ def diagnose(readings: Sequence[ProbeReading]) -> Diagnosis:
         return result(
             Verdict.LAN_DOWN,
             "Rede de casa fora",
-            "O mini PC não alcança o roteador: veja se o roteador está ligado e o cabo do mini PC.",
+            "O servidor não alcança o roteador: veja se o roteador está ligado e o cabo de rede do servidor.",
         )
     if not any(r.up for r in outside):
         return result(

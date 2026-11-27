@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Nó de storage: Prometheus (métricas), blackbox (internet) e Caddy (HTTPS) em Docker + backup com restic.
-# Funciona em Raspberry Pi 3B (1 GB), Wyse 3040 (2 GB) ou mini PC x86: limites e retenção vêm do cluster.env.
+# Na topologia de 3 aparelhos roda num Raspberry Pi 3B (1 GB), Wyse 3040 (2 GB) ou mini PC x86; na topologia
+# principal, estas mesmas funções rodam no T110 II (scripts/roles/principal.sh). Limites e retenção: cluster.env.
 # shellcheck disable=SC2154  # variáveis CHARLES_* vêm de load_cluster_env
 
 STORAGE_DIR=$OPT/storage

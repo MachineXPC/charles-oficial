@@ -4,9 +4,10 @@
 # Máquina principal (CHARLES_TOPOLOGY=principal, ex.: Dell T110 II) — backend + storage + agentes + editor:
 #   sudo ./scripts/bootstrap.sh principal  # a máquina x86 (rode este primeiro)
 #   sudo ./scripts/bootstrap.sh display --backend-ca /caminho/backend-root.crt
+#   sudo ./scripts/bootstrap.sh sentinela --backend-ca /caminho/backend-root.crt   # (opcional) o Pi que vigia o T110
 #
 # Três aparelhos (CHARLES_TOPOLOGY=tres-nos, o padrão):
-#   sudo ./scripts/bootstrap.sh storage    # mini PC (rode este primeiro)
+#   sudo ./scripts/bootstrap.sh storage    # nó de storage (rode este primeiro)
 #   sudo ./scripts/bootstrap.sh backend    # Pi Backend
 #   sudo ./scripts/bootstrap.sh display --backend-ca /caminho/backend-root.crt
 #
@@ -20,11 +21,11 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 source "$REPO_ROOT/scripts/roles/common.sh"
 
 usage() {
-  sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
   cat <<'EOF'
 Opções:
   --cluster ARQUIVO        caminho do cluster.env (padrão: deploy/cluster.env)
-  --backend-ca ARQUIVO     (display) certificado raiz do Caddy do backend
+  --backend-ca ARQUIVO     (display, sentinela) certificado raiz do Caddy do painel
   --backup-pubkey ARQUIVO  (backend) chave pública SSH que o storage usa para puxar o backup
   --install-claude         (backend, principal) instala o Claude Code (usuário "charles" e, no principal, "agentes")
   --install-editor         (principal) instala o code-server (editor da bancada) para o usuário "agentes"
@@ -34,7 +35,7 @@ EOF
 }
 
 ROLE=${1:-}
-[[ $ROLE =~ ^(principal|backend|display|storage)$ ]] || { usage; exit 2; }
+[[ $ROLE =~ ^(principal|sentinela|backend|display|storage)$ ]] || { usage; exit 2; }
 shift
 
 CLUSTER_FILE=$REPO_ROOT/deploy/cluster.env

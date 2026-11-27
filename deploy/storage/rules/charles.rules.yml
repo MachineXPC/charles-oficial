@@ -134,7 +134,7 @@ groups:
         annotations:
           summary: "Nenhum backup com sucesso há mais de 36 h"
 
-  # Monitor de internet (blackbox no mini PC). Os alertas se excluem entre si para não
+  # Monitor de internet (blackbox na máquina de storage). Os alertas se excluem entre si para não
   # virar uma avalanche: se o roteador caiu, não adianta avisar também que "a internet caiu".
   # "max_over_time(...[2m])" = respondeu ao menos uma vez em 2 min: com perda de pacotes o
   # valor instantâneo pisca e zeraria o "for:" — o alerta de perda nunca dispararia.
@@ -147,7 +147,7 @@ groups:
         labels:
           severity: critical
         annotations:
-          summary: "O roteador não responde: a rede de casa caiu (ou o cabo do mini PC soltou)"
+          summary: "O roteador não responde: a rede de casa caiu (ou o cabo do servidor soltou)"
 
       - alert: InternetDown
         expr: >
