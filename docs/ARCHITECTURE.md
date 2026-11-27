@@ -25,7 +25,7 @@ flowchart LR
         end
         subgraph backend["Pi Backend"]
             CAD["Caddy :443<br/>(HTTPS)"]
-            CORE["Charles Core<br/>API + HUD"]
+            CORE["Charles Core<br/>API + painel"]
             TTYD["ttyd<br/>(socket UNIX)"]
             TMUX["tmux → Claude Code"]
             MCP["charles-mcp"]
@@ -58,15 +58,15 @@ flowchart LR
 ```
 
 **Fluxo típico:** o Chromium do Display pede `https://charles.home.arpa`. O Caddy do Backend termina
-o HTTPS e repassa ao Core. O HUD consulta a API a cada poucos segundos; o Core junta dados do
+o HTTPS e repassa ao Core. O painel consulta a API e ouve o fluxo ao vivo (SSE); o Core junta dados do
 Prometheus (no nó de storage) e das sondas de cada nó, e devolve tudo pronto para desenhar.
-O terminal do HUD é um `iframe` para o ttyd, que está preso dentro do tmux onde o Claude Code roda.
+O terminal do painel é um `iframe` para o ttyd, que está preso dentro do tmux onde o Claude Code roda.
 
 ## 2. Componentes
 
 ### 2.1 Charles Core (`core/`)
 
-API HTTP em Python (FastAPI) que também serve o HUD. Organizado em **camadas** (arquitetura
+API HTTP em Python (FastAPI) que também serve o painel (a bancada). Organizado em **camadas** (arquitetura
 limpa / hexagonal): as setas de dependência só apontam para dentro.
 
 ```
@@ -81,11 +81,11 @@ bootstrap.py      ← raiz de composição: o ÚNICO lugar que liga contratos a 
 Por que isso importa na prática:
 
 - **Testável sem hardware.** As regras (domínio) e os casos de uso são testados com dublês; não é
-  preciso Pi, Prometheus nem rede. São 380 testes (cerca de 1 min; os de backup usam restic de verdade).
+  preciso Pi, Prometheus nem rede. São 383 testes (cerca de 1 min; os de backup usam restic de verdade).
 - **Trocar uma peça não espalha mudança.** O "modo demo" é só outro conjunto de adaptadores
   ligado no `bootstrap.py` — nenhuma regra de negócio sabe que ele existe.
 - **Falha parcial não derruba o painel.** Se o Prometheus ou uma sonda cair, o caso de uso
-  devolve dados parciais e marca a fonte como degradada (o HUD mostra "fonte indisponível").
+  devolve dados parciais e marca a fonte como degradada (o painel mostra "fonte indisponível").
 
 Outros pontos do Core:
 
@@ -153,15 +153,18 @@ registrar, listar e editar registros). Fala com o Core usando um token com escop
 — **sem** terminal, sem administração e sem apagar tarefas, registros ou projetos. O Claude não pode reiniciar a própria sessão (só uma pessoa,
 pelo painel).
 
-### 2.4 HUD (`web/`)
+### 2.4 Painel — a bancada da V2 (`web/`)
 
 HTML + CSS + JavaScript puro (módulos ES), **sem etapa de build e sem nada de terceiros**:
-nada para baixar da internet e compatível com uma CSP estrita. Painéis: reator de status, nós
-(barras + mini-gráfico de CPU; clique abre o histórico), alertas, internet, terminal, globo de
-conexões + tabela, kanban com projetos e prazos, armazenamento/backup. Telas de login (com
-2FA) e de bloqueio (PIN). Bloqueado, o painel vira **vitrine**: status continua visível, o resto
-some da página (não só da vista). Gráficos em SVG próprio (`charts.js`), com dica, teclado e
-tabela equivalente.
+nada para baixar da internet e compatível com uma CSP estrita. Uma página só (`/`) com login (com
+2FA), bloqueio (PIN) e o hub: barra de visões (Bancada, Terminal, Tarefas, Projetos, Infra), coluna
+fixa com status geral, cluster 3D e globo, e a fila "Esperando você" sempre à vista. Na Infra: nós
+(barras + mini-gráfico de CPU; clique abre o histórico e os serviços), internet (com detalhes),
+armazenamento/backup, alertas e conexões. Bloqueado, o painel vira **vitrine**: o teclado do PIN
+aparece, só a Infra fica e o resto some da página (não só da vista). Gráficos em SVG próprio
+(`charts.js`), com dica, teclado e tabela equivalente. Os módulos de cada função (`js/panels/`) são
+os da V1 com o visual novo; o controlador (`js/main.js`) e os dados ao vivo (`js/store.js`, SSE) são
+da bancada. Endereços da V1/bancada antiga (`/bancada/...`) redirecionam para a V2.
 
 O globo é uma **projeção ortográfica desenhada em canvas 2D** (contornos Natural Earth, 55 KB),
 limitada a ~15 quadros/s, pausada quando a aba some ou a tela bloqueia.
@@ -193,7 +196,7 @@ Por que SQLite com `BEGIN IMMEDIATE` e não locks em memória: o SQLite serializ
 entre threads **e** entre processos, então as garantias continuam valendo se um dia o Core rodar
 com mais de um processo — sem servidor extra (Redis etc.) num Pi de 1 GB.
 
-### 2.7 Agentes (IAs) e a bancada (`web/bancada/`) — etapa 1
+### 2.7 Agentes (IAs) na bancada — etapa 1
 
 **Agente** = uma sessão do Claude Code trabalhando num worktree/branch próprio. **Sonda** = a coleta
 de monitoramento de cada nó (seção 2.2). Guia de uso: [AGENTES.md](AGENTES.md).
@@ -227,12 +230,12 @@ flowchart LR
   pacotes… são risco alto. É um alerta visual: quem barra é o diálogo de permissão do Claude Code.
 - **Cartão SD poupado.** A atividade (cada ação) fica só na memória do Core (300 itens). O agente
   só é regravado quando muda de estado, ou no máximo 1×/min para o "último sinal".
-- **Várias janelas, um estado.** Cada painel é uma rota própria (`/bancada/painel.html?p=<id>`) e
+- **Várias janelas, um estado.** Cada painel é uma rota própria (`/painel.html?p=<id>`) e cada visão tem endereço (`/#infra`) e
   cada janela relê os dados pela API quando o SSE avisa que algo mudou. As janelas nunca conversam
   entre si; o servidor é a única fonte da verdade. A cada 15 s o fluxo confere a sessão: bloquear em
   uma janela leva todas para o modo vitrine. Teto de 16 conexões SSE (configurável).
-- **Front sem build e sem terceiros**, como o HUD: mesmos `api.js`, `dom.js` e `globe.js`
-  (com paleta verde). O cluster 3D é SVG isométrico desenhado no navegador.
+- **Front sem build e sem terceiros** (seção 2.4). O cluster 3D é SVG isométrico desenhado no
+  navegador; clicar num nó abre o histórico dele.
 
 ## 3. Discos do nó de storage
 
@@ -315,7 +318,7 @@ o stack de métricas. *Custo:* sem o nó de storage, não há métricas — o pa
 funcionando e mostra "sem dados" (e o Core avisa que a fonte está indisponível).
 
 **ADR-02 — Sem Grafana.**
-O HUD próprio consulta o Prometheus direto. Economiza ~150 MB, mantém um visual único e cada
+O painel próprio consulta o Prometheus direto. Economiza ~150 MB, mantém um visual único e cada
 painel existe porque responde uma pergunta. *Custo:* gráficos históricos longos ficam para o
 Prometheus (que tem interface própria em `/prometheus`).
 
@@ -426,8 +429,7 @@ escrever um editor ou um SO próprios.
 | API (TestClient) | cookies, CSRF, cabeçalhos, bloqueio de tela, terminal, tokens, limites, reinício de serviços |
 | Integração | sonda real ↔ cliente do Core (HMAC); MCP real ↔ API real; regra do polkit executada; ciclo de avisos dentro do app |
 | Regras de alerta | `promtool test rules`: operadora fora, roteador fora, só DNS, lenta + perda, perda sem falso "sem internet", blackbox parado |
-| Bancada | Playwright (`make bancada-smoke`, 10 passos): login volta para a bancada, hub ao vivo, satélite, bloquear numa janela esconde as outras, desbloqueio, `?voltar=` externo ignorado, notebook e celular sem rolagem lateral; hook real ↔ API (contrato), "primeiro vence" com 8 threads, SSE |
-| Front-end | Playwright/Chromium (`make hud-smoke`, 19 passos): login, painel, tarefas/projetos/prazos, Workspace (projeto, contexto, subtarefa, registros, cronograma, link perigoso recusado sem perder o que foi digitado), histórico, serviços, internet, globo, vitrine (Projetos some), 3 tamanhos de tela, nenhum "null/undefined/NaN" na tela, zero erros de console/CSP |
+| Front-end | Playwright/Chromium (`make smoke`, 24 passos): endereço antigo redireciona, login (senha errada, painel fixo), bancada ao vivo, todos os painéis preenchidos, tarefas (limite de foco, prazo, filtro, edição), projetos (contexto, subtarefa, registros, cronograma, link perigoso recusado sem perder o digitado), terminal, histórico do nó e pelo cluster 3D, reinício de serviço com confirmação, internet (quedas, 7 dias), dica do globo, satélite, bloqueio propagado a todas as janelas, desbloqueio que volta para o satélite, `?voltar=` externo ignorado, notebook e celular em todas as visões sem rolagem lateral, nenhum "null/undefined/NaN", zero erros de console/CSP |
 | Deploy | ShellCheck, `systemd-analyze verify/security`, `caddy validate`, `make deploy-check` (`promtool`, blackbox `--config.check`, `docker compose config`) |
 | Ponta a ponta | Core em modo produção + Prometheus/Caddy/blackbox reais em Docker + sonda real + backup real com restic |
 

@@ -281,7 +281,7 @@ o storage, copie de vez em quando para o seu PC:
 | `/etc/charles/` | configuração (`core.toml`, `sonda.env`, `caddy.env`) |
 | `/etc/charles/credentials/` | segredos (nunca copie para fora sem criptografia) |
 | `/etc/charles/pki/` | certificados raiz para distribuir |
-| `/opt/charles/` | código instalado (Core, MCP, HUD, sonda, scripts) |
+| `/opt/charles/` | código instalado (Core, MCP, painel, sonda, scripts) |
 | `/var/lib/charles/` | banco do Core e bases de geolocalização |
 | `/var/backups/charles/` | cópias diárias do banco (o storage puxa daqui) |
 | `/opt/charles/storage/` | (storage) compose, Caddyfile, Prometheus (+ regras), blackbox, senha do Prometheus |

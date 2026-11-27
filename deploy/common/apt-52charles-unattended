@@ -1,5 +1,5 @@
 // Charles V2 — atualizações de segurança automáticas (sem reiniciar sozinho).
-// O HUD mostra quando um reboot é necessário.
+// O painel mostra quando um reboot é necessário.
 Unattended-Upgrade::Origins-Pattern {
         "origin=Debian,codename=${distro_codename},label=Debian-Security";
         "origin=Debian,codename=${distro_codename}-security,label=Debian-Security";

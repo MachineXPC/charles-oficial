@@ -135,7 +135,7 @@ sondas primeiro e o Core por último (OPERATIONS.md → "Atualizar").
 - Todo dado externo (sondas, Prometheus, Telegram) é validado antes de usar: um nó comprometido não
   derruba o Core.
 
-### Interface (HUD)
+### Interface (painel)
 - **CSP estrita**: só scripts/estilos do próprio servidor, nada inline, nada de terceiros.
 - Nenhum dado vira HTML (`textContent` sempre). Um teste automático proíbe `innerHTML`, `eval`,
   scripts e estilos embutidos.

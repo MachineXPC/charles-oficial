@@ -1,7 +1,7 @@
 #!/bin/sh
 # Exporta para o Prometheus o estado de energia/temperatura do Raspberry Pi
 # (vcgencmd get_throttled). Subtensão é a causa nº 1 de travamentos em Pi:
-# fonte fraca ou cabo USB ruim. O HUD acende um alerta quando acontece.
+# fonte fraca ou cabo USB ruim. O painel acende um alerta quando acontece.
 set -eu
 
 OUT_DIR=/var/lib/prometheus/node-exporter

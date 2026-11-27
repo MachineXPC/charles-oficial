@@ -1,21 +1,9 @@
 // Globo de conexões: para onde os nós estão falando e quem o fail2ban bloqueou.
-// Reaproveita o globo do HUD (canvas 2D, ~15 quadros/s, sem WebGL) com a paleta da bancada.
-import { h } from "../../../js/dom.js";
-import { ago } from "../../../js/format.js";
-import { Globe } from "../../../js/globe.js";
+// Canvas 2D (~15 quadros/s, sem WebGL: leve para o Pi 3B do display).
+import { h } from "../dom.js";
+import { ago } from "../format.js";
+import { Globe } from "../globe.js";
 import { moldura, veuBloqueado } from "../ui.js";
-
-const PALETA = {
-  line: "rgba(123, 224, 90, 0.34)",
-  grid: "rgba(123, 224, 90, 0.07)",
-  rim: "rgba(123, 224, 90, 0.30)",
-  accent: "#7be05a",
-  critical: "#e8604c",
-  text: "#ece9dd",
-  surface: "#141712",
-  glowIn: "rgba(123, 224, 90, 0.10)",
-  glowOut: "rgba(13, 15, 12, 0.65)",
-};
 
 function lugar(loc, scope) {
   if (!loc) return scope === "lan" ? "Rede local" : "Internet (sem base GeoIP)";
@@ -50,7 +38,7 @@ export default {
 
     const ligar = () => {
       if (!globo) {
-        globo = new Globe(canvas, dica, descrever, PALETA);
+        globo = new Globe(canvas, dica, descrever);
         globo.load("/assets/world-110m.json").catch(() => {});
       }
       if (!document.hidden && !store.bloqueada) globo.start();

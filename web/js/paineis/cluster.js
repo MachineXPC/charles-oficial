@@ -1,8 +1,9 @@
 // Cluster 3D: a pilha dos Raspberry Pi em perspectiva isométrica (SVG puro, leve para o Pi 3B).
 // Cada placa acende com o estado do nó (verde ok, âmbar atenção, vermelho crítico, cinza sem
 // dados) e o SoC brilha mais quanto mais quente estiver.
-import { h, svg } from "../../../js/dom.js";
-import { celsius } from "../../../js/format.js";
+import { h, svg } from "../dom.js";
+import { celsius } from "../format.js";
+import { openNode } from "../panels/nodedetail.js";
 import { chip, moldura, plural } from "../ui.js";
 
 const COR = { ok: "#7be05a", warning: "#f2a93b", critical: "#e8604c", unknown: "#5d6556" };
@@ -119,7 +120,9 @@ export default {
   fontes: ["overview", "internet", "storage", "network"],
   montar(store, opcoes = {}) {
     const m = moldura({ id: this.id, titulo: this.titulo, popout: opcoes.popout });
-    const legenda = h("ul", { class: "legend", "aria-label": "Nós" });
+    const legenda = h("ul", { class: "rack__legend", "aria-label": "Nós" });
+    // No hub, clicar num nó abre o histórico dele (o diálogo só existe lá, não nos satélites).
+    const comHistorico = Boolean(document.getElementById("node-dialog"));
     const fatos = h("p", { class: "facts" });
     const caixaRack = h("div", { class: "rack" }, legenda);
     m.corpo.replaceWith(caixaRack, fatos);
@@ -140,9 +143,20 @@ export default {
           h(
             "li",
             { title: n.health?.reasons?.join(" · ") || "" },
-            h("span", { class: `dot dot--${nivel(n)}` }),
-            n.label,
-            h("span", { class: "t", text: n.online ? celsius(n.temperature_celsius) : "sem dados" }),
+            h(
+              comHistorico ? "button" : "span",
+              comHistorico
+                ? {
+                    class: "rack__node linklike",
+                    type: "button",
+                    "aria-label": `${n.label}: ver histórico`,
+                    on: { click: () => openNode(n.name, n.label, n.role) },
+                  }
+                : { class: "rack__node" },
+              h("span", { class: `dot dot--${nivel(n)}` }),
+              h("span", { class: "rack__name", text: n.label }),
+              h("span", { class: "t", text: n.online ? celsius(n.temperature_celsius) : "sem dados" }),
+            ),
           ),
         ),
       );

@@ -15,9 +15,9 @@ ASGIApp = Callable[[Scope, Receive, Send], Awaitable[None]]
 
 log = logging.getLogger("charles.http")
 
-# Política para o HUD: só carrega código do próprio servidor. Nada inline, nada de terceiros.
+# Política para o painel (V2): só carrega código do próprio servidor. Nada inline, nada de terceiros.
 # Isso bloqueia praticamente todo XSS mesmo que algum dado malicioso chegue à tela.
-HUD_CSP = (
+PAGE_CSP = (
     "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
     "font-src 'self'; connect-src 'self'; frame-src 'self'; frame-ancestors 'none'; "
     "base-uri 'none'; form-action 'self'; object-src 'none'; worker-src 'none'"
@@ -60,7 +60,7 @@ class SecurityHeadersMiddleware:
                     if k.lower() not in {b"server", b"content-security-policy", b"cache-control"}
                 ]
                 headers.extend(_COMMON)
-                headers.append((b"content-security-policy", (API_CSP if api else HUD_CSP).encode()))
+                headers.append((b"content-security-policy", (API_CSP if api else PAGE_CSP).encode()))
                 headers.append((b"cache-control", b"no-store" if api else b"no-cache"))
                 message["headers"] = headers
             await send(message)

@@ -13,7 +13,7 @@ from ..domain.agentes import EstadoPasso, Evento, Passo, TipoEvento, limpar_text
 log = logging.getLogger(__name__)
 
 PLANO_WEB = [
-    "Ler ARCHITECTURE.md e hud.css",
+    "Ler ARCHITECTURE.md e charles.css",
     "Esqueleto de agentes.js",
     "Cartões dos agentes",
     "PIN no aprovar/negar",
@@ -24,7 +24,7 @@ PLANO_WEB = [
 ]
 ACOES_WEB = [
     "Write web/js/panels/agents.js",
-    "Read web/css/hud.css",
+    "Read web/css/charles.css",
     "Edit web/js/panels/agents.js",
     "Bash: node --check web/js/panels/agents.js",
     "Grep: decisionQueue",

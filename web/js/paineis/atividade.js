@@ -1,6 +1,6 @@
 // Atividade: o que cada agente fez, mais recente primeiro (fica só na memória do Core).
-import { h } from "../../../js/dom.js";
-import { hhmm } from "../../../js/format.js";
+import { h } from "../dom.js";
+import { hhmm } from "../format.js";
 import { insignia, moldura, vazio, veuBloqueado } from "../ui.js";
 
 const CLASSE = { acao_falhou: "falhou", negada: "negada", permissao: "permissao", pergunta: "pergunta" };

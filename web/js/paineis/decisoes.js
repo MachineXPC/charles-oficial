@@ -1,8 +1,8 @@
 // "Esperando você": a fila de decisões dos agentes. ETAPA 1 = SOMENTE LEITURA.
 // Não há botão Aprovar/Negar aqui de propósito: quem responde ainda é você, no terminal do agente.
 // (Aprovar pelo painel chega na etapa 2, atrás do PIN/2FA e nunca no modo vitrine.)
-import { h } from "../../../js/dom.js";
-import { ago, hhmm } from "../../../js/format.js";
+import { h } from "../dom.js";
+import { ago, hhmm } from "../format.js";
 import { RISCOS, chip, insignia, moldura, plural, vazio, veuBloqueado } from "../ui.js";
 
 const STATUS = {

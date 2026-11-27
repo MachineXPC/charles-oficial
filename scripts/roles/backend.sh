@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Pi Backend: Charles Core (API + HUD), Caddy (HTTPS), sessão do Claude (tmux + ttyd) e MCP.
+# Pi Backend: Charles Core (API + painel), Caddy (HTTPS), sessão do Claude (tmux + ttyd) e MCP.
 # shellcheck disable=SC2154  # variáveis CHARLES_* vêm de load_cluster_env
 
 CADDY_ROOT=/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt

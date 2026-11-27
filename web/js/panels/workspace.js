@@ -500,17 +500,15 @@ async function refresh() {
   renderDetail();
 }
 
-async function open() {
+// A visão "Projetos" da bancada chama isto ao aparecer (e de novo quando você volta a ela).
+export async function abrirWorkspace() {
   message("");
-  $("projects-dialog").showModal();
   await act(async () => {});
 }
 
 export function bindWorkspace(tasksChanged, errorHandler) {
   onTasksChanged = tasksChanged;
   onError = errorHandler;
-  $("btn-projects").addEventListener("click", open);
-  $("projects-close").addEventListener("click", () => $("projects-dialog").close());
   $("ws-show-archived").addEventListener("change", () => act(async () => {}));
   $("ws-new").addEventListener("submit", (e) => {
     e.preventDefault();
@@ -525,9 +523,8 @@ export function bindWorkspace(tasksChanged, errorHandler) {
   });
 }
 
-// Bloqueio de tela: fecha e apaga da página tudo que é do Workspace.
+// Bloqueio de tela: apaga da página tudo que é do Workspace.
 export function clearWorkspace() {
-  if ($("projects-dialog").open) $("projects-dialog").close();
   $("ws-list").replaceChildren();
   $("ws-detail").replaceChildren();
   message("");

@@ -2,7 +2,7 @@
 
 Prévia **somente visual** (nada aqui é ligado ao Core). Serve de referência para a implementação.
 
-**Estado da implementação** (`web/bancada/`, guia em [docs/AGENTES.md](../../AGENTES.md)):
+**Estado da implementação** (a bancada é a tela principal da V2, em `web/`; guia dos agentes em [docs/AGENTES.md](../../AGENTES.md)):
 
 | Etapa | O quê | Estado |
 |---|---|---|

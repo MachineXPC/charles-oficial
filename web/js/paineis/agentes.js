@@ -1,6 +1,6 @@
 // Agentes: quem está trabalhando, no quê, em qual worktree/branch, e o plano de cada um.
-import { h } from "../../../js/dom.js";
-import { ago } from "../../../js/format.js";
+import { h } from "../dom.js";
+import { ago } from "../format.js";
 import { ESTADOS, chip, insignia, moldura, plural, vazio, veuBloqueado } from "../ui.js";
 
 const MODOS = { autonomo: "autônomo", copiloto: "co-piloto", manual: "manual" };

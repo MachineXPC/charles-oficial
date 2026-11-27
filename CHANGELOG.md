@@ -7,28 +7,35 @@ junto com vários agentes de IA. Esta é a **etapa 1** (somente leitura); as pr�
 
 ### Novo
 
-- **Bancada** em `/bancada/`: grafite quente, verde como cor principal, âmbar só para atenção,
+- **Bancada, a tela nova** em `/` (substitui o HUD da V1, que foi apagado): grafite quente, verde como cor principal, âmbar só para atenção,
   vermelho para risco. Cluster 3D isométrico dos Pis (cor pelo estado, brilho pela temperatura) e
-  globo de conexões.
+  globo de conexões. Uma barra de visões troca o centro entre Bancada, Terminal, Tarefas, Projetos
+  e Infra; **todas as funções da V1 continuam**, com o visual novo (login com 2FA, PIN e modo
+  vitrine, terminal do Claude, kanban, projetos, nós com histórico e reinício de serviços,
+  internet, armazenamento, alertas, conexões).
 - **Agentes**: quem está trabalhando, no quê, em qual worktree/branch e o plano de cada um.
 - **Fila "Esperando você"**: pedidos de permissão e perguntas dos agentes, com o risco do comando
   (normal, alto, irreversível). Somente leitura nesta etapa: você responde no terminal do agente.
 - **Atividade ao vivo** e **aviso no Telegram** quando um agente fica esperando você (sem o comando).
-- **Vários monitores**: cada painel abre sozinho numa janela (`/bancada/painel.html?p=<painel>`);
+- **Vários monitores**: cada painel abre sozinho numa janela (`/painel.html?p=<painel>`) e cada visão tem endereço (`/#infra`);
   todas ficam em sincronia pelo servidor (SSE). Bloquear numa janela põe todas em modo vitrine.
 - **Hook dos agentes** (`scripts/agentes/charles_hook.py`): o Claude Code relata o que faz ao Core
   com um token que só pode relatar. Guia: [docs/AGENTES.md](docs/AGENTES.md).
 - API: `/api/v1/agentes`, `/api/v1/agentes/decisoes`, `/api/v1/agentes/atividade`,
   `/api/v1/agentes/resumo`, `/api/v1/agentes/eventos` (hook) e `/api/v1/eventos` (SSE).
-- `make bancada-smoke`: roteiro de 10 passos no Chromium.
+- `make smoke`: roteiro de 24 passos no Chromium cobrindo todas as funções.
 - **Workspace (Projetos)**: projetos de qualquer tipo com objetivos, contexto e situação; registros
   tipados (anotação, decisão, pesquisa, referência, hipótese, experimento, resultado, problema,
   etapa, ideia); tarefas ligadas ao projeto e subtarefas; histórico de atividade; indicadores; e o
   resumo "continuar de onde parei", que o Claude lê antes de trabalhar num projeto. Módulo
-  **Projetos** no HUD, escopos `projects:read`/`projects:write` e 7 ferramentas novas no MCP.
+  **Projetos** na bancada, escopos `projects:read`/`projects:write` e 7 ferramentas novas no MCP.
 - **Plano de evolução** em [docs/ROADMAP.md](docs/ROADMAP.md), já com a bancada encaixada (seção 3.1).
 
 ### Mudou
+
+- **O HUD da V1 foi apagado** (`hud.css`, `app.js`, o reator, as cantoneiras e o ciano). A bancada
+  virou a página principal; `/bancada/...` redireciona para `/`. O Pi Display (kiosk) passa a
+  mostrar a bancada, que bloqueada vira a vitrine.
 
 - **"Agente" agora é a IA.** A coleta de cada nó passou a se chamar **sonda**: pasta `sonda/`,
   serviço `charles-sonda`, usuário `charles-sonda`, `/etc/charles/sonda.env`, chaves `sonda-key*`,
