@@ -5,7 +5,7 @@ Roda na máquina dos agentes (NÃO nos Pis), chamado pelo próprio Claude Code a
 (início, pedido, ação, pedido de permissão, fim...). Ele só RELATA: nunca aprova, nunca bloqueia
 e nunca escreve nada na saída (o que um hook imprime pode virar contexto do Claude).
 
-Configuração (variáveis de ambiente, normalmente em ~/.config/charles/hook.env):
+Configuração (no arquivo ~/.config/charles/hook.env, uma por linha, ou no ambiente):
   CHARLES_URL         endereço do Core, ex.: https://charles.home.arpa   (obrigatório)
   CHARLES_TOKEN_FILE  arquivo com o token de escopo agentes:report (padrão: ~/.config/charles/agentes.token)
   CHARLES_CA_FILE     certificado raiz do Caddy (tls internal), se o Core usar HTTPS próprio
@@ -214,7 +214,21 @@ def enviar(evento: dict[str, Any]) -> int:
         return int(resp.status)
 
 
+def carregar_config(arquivo: Path | None = None) -> None:
+    """Lê CHARLES_*=valor de ~/.config/charles/hook.env (se existir) sem sobrescrever o ambiente."""
+    caminho = arquivo or Path(os.environ.get("CHARLES_HOOK_ENV") or Path.home() / ".config/charles/hook.env")
+    try:
+        linhas = caminho.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return
+    for linha in linhas:
+        chave_env, sep, valor = linha.strip().partition("=")
+        if sep and chave_env.startswith("CHARLES_") and chave_env.replace("_", "").isalnum():
+            os.environ.setdefault(chave_env, valor.strip().strip("\"'"))
+
+
 def principal(argv: list[str]) -> int:
+    carregar_config()
     if "--teste" in argv:
         # Único modo que escreve na tela: para você conferir a configuração. Usa um agente à parte
         # ("teste-do-hook") para não mexer nas decisões de um agente de verdade.

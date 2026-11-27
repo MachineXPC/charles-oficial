@@ -274,6 +274,24 @@ def test_acoes_repetidas_nao_regravam_o_banco_toda_hora(
     assert gravacoes == 2
 
 
+@pytest.mark.parametrize("tipo", list(TipoEvento))
+def test_qualquer_primeiro_evento_registra_o_agente(svc: AgentesService, tipo: TipoEvento) -> None:
+    # Regressão: um agente novo cujo 1º evento não mudava nada (ex.: aviso) não era gravado.
+    extra: dict[str, Any] = (
+        {"chave": CHAVE, "resumo": "x"} if tipo in (TipoEvento.PERMISSAO, TipoEvento.PERGUNTA) else {}
+    )
+    svc.registrar(ev(tipo, agente="novo", sessao="s9", **extra))
+    [visto] = [v for v in svc.painel().agentes if v.agente.nome == "novo"]
+    assert visto.agente.sessao == "s9"
+
+
+def test_sessao_nova_com_aviso_troca_a_sessao(svc: AgentesService) -> None:
+    svc.registrar(ev(TipoEvento.PERMISSAO, ferramenta="Bash", resumo="Bash: make", chave=CHAVE))
+    svc.registrar(ev(TipoEvento.AVISO, sessao="s2", resumo="oi"))
+    [visto] = svc.painel().agentes
+    assert visto.agente.sessao == "s2" and visto.estado is Estado.OCIOSO and visto.pendentes == 0
+
+
 def test_decisao_sem_chave_e_recusada(svc: AgentesService) -> None:
     with pytest.raises(ValidationFailedError):
         svc.registrar(ev(TipoEvento.PERMISSAO, ferramenta="Bash", resumo="Bash: make"))

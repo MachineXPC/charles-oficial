@@ -93,6 +93,7 @@ class AgentesService:
         agora = self._clock.now()
         topicos = {"agentes"}
         atual = self._repo.agente(ev.agente)
+        novo_registro = atual is None or atual.sessao != ev.sessao
         if atual is None or atual.sessao != ev.sessao:
             # Agente novo, ou o mesmo nome numa sessão nova: o que estava pendente da sessão
             # anterior não vai mais ser respondido.
@@ -123,7 +124,8 @@ class AgentesService:
             tem_pendente = any(d.agente == ev.agente for d in self._repo.pendentes())
             novo = replace(novo, estado=Estado.AGUARDANDO if tem_pendente else Estado.TRABALHANDO)
 
-        if replace(novo, atualizado_em=atual.atualizado_em) != atual or agora - atual.atualizado_em >= _REGRAVAR_APOS:
+        mudou = replace(novo, atualizado_em=atual.atualizado_em) != atual
+        if novo_registro or mudou or agora - atual.atualizado_em >= _REGRAVAR_APOS:
             self._repo.salvar(replace(novo, atualizado_em=agora))
         if texto:
             self._seq += 1

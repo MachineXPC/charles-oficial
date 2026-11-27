@@ -108,6 +108,21 @@ def test_url_sem_https_so_local(hook: ModuleType) -> None:
         hook.validar_url("http://charles.home.arpa")
 
 
+def test_config_do_arquivo_nao_sobrescreve_o_ambiente(
+    hook: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    arq = tmp_path / "hook.env"
+    arq.write_text('# comentário\nCHARLES_URL="https://charles.home.arpa"\nCHARLES_AGENTE=do-arquivo\nPATH=/mal\n')
+    monkeypatch.delenv("CHARLES_URL", raising=False)
+    monkeypatch.setenv("CHARLES_AGENTE", "do-ambiente")
+    hook.carregar_config(arq)
+    import os
+
+    assert os.environ["CHARLES_URL"] == "https://charles.home.arpa"
+    assert os.environ["CHARLES_AGENTE"] == "do-ambiente"
+    assert os.environ["PATH"] != "/mal"  # só chaves CHARLES_*
+
+
 def test_contrato_com_o_core(hook: ModuleType, tmp_path: Path) -> None:
     """Tudo o que o hook manda passa na validação da API e produz o efeito esperado no serviço."""
     db = Database(tmp_path / "c.db")
@@ -176,6 +191,7 @@ def test_script_envia_e_nao_imprime_nada(servidor: str, tmp_path: Path) -> None:
         "CHARLES_TOKEN_FILE": str(token),
         "CHARLES_AGENTE": "web-hud",
         "PATH": "/usr/bin:/bin",
+        "CHARLES_HOOK_ENV": "/nao/existe",
     }
     r = _rodar(json.dumps(payload("UserPromptSubmit", prompt="oi", cwd=str(tmp_path))), env)
     assert r.returncode == 0 and r.stdout == "" and r.stderr == ""
@@ -191,6 +207,7 @@ def test_script_nunca_atrapalha_o_agente(stdin: str, tmp_path: Path) -> None:
         "CHARLES_URL": "http://127.0.0.1:9",
         "CHARLES_TOKEN_FILE": str(tmp_path / "nao-existe"),
         "PATH": "/usr/bin:/bin",
+        "CHARLES_HOOK_ENV": "/nao/existe",
     }
     r = _rodar(stdin, env)
     assert r.returncode == 0 and r.stdout == "" and r.stderr == ""
