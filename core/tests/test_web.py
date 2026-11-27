@@ -39,7 +39,7 @@ def test_js_does_not_set_style_attribute() -> None:
 
 def test_static_is_served_with_hud_csp(client: Any) -> None:
     resp = client.get("/")
-    assert resp.status_code == 200 and "<title>Charles V1</title>" in resp.text
+    assert resp.status_code == 200 and "<title>Charles V2</title>" in resp.text
     csp = resp.headers["content-security-policy"]
     assert "script-src 'self'" in csp and "'unsafe-inline'" not in csp and "frame-ancestors 'none'" in csp
     assert client.get("/js/app.js").headers["content-type"].startswith(("text/javascript", "application/javascript"))

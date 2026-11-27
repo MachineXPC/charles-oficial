@@ -1,5 +1,5 @@
 [Unit]
-Description=Charles V1 — sessão persistente do Claude Code (tmux)
+Description=Charles V2 — sessão persistente do Claude Code (tmux)
 After=network-online.target
 Wants=network-online.target
 

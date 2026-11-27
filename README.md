@@ -1,10 +1,13 @@
-# Charles V1
+# Charles V2
 
-Assistente e central de comando do homelab, no estilo JARVIS: uma tela fixa que mostra a saúde dos
-servidores, para onde eles se conectam, suas tarefas e o backup, com uma sessão do **Claude Code**
-sempre aberta para conversar e agir.
+Assistente e central de comando do homelab. A **bancada** (novo na V2) é onde você trabalha junto
+com vários **agentes** (sessões do Claude Code, cada uma no seu worktree): a IA faz o trabalho, você
+acompanha, decide e também programa na mão. Ao lado, a saúde dos servidores, para onde eles se
+conectam, suas tarefas e o backup, com uma sessão do **Claude Code** sempre aberta para conversar e agir.
 
-![HUD do Charles em modo demonstração](docs/img/hud.png)
+![Bancada do Charles V2 em modo demonstração (dados sintéticos)](docs/img/bancada.png)
+
+O que mudou desde a V1: [CHANGELOG.md](CHANGELOG.md).
 
 ## O que ele faz
 
@@ -22,7 +25,7 @@ sempre aberta para conversar e agir.
 - **Avisos no celular (Telegram)**: alerta que começa e que resolve, silêncio de madrugada (só o
   crítico toca), eventos de segurança e um resumo toda manhã. Sem internet, os avisos esperam na
   fila e chegam depois, com o horário.
-- **Reator de status**: verde/âmbar/vermelho com os motivos em português.
+- **Reator de status** (HUD clássico): verde/âmbar/vermelho com os motivos em português.
 - **Globo de conexões**: para onde cada nó está falando (geolocalização offline) e quem foi
   bloqueado pelo fail2ban.
 - **Kanban com projetos e prazos**: filtro por projeto, "vence hoje"/"atrasada", e no máximo 3
@@ -36,9 +39,7 @@ sempre aberta para conversar e agir.
 - **Segurança em camadas**: HTTPS, 2FA, PIN na tela, firewall, fail2ban, sandbox do systemd,
   containers sem root, CSP estrita… detalhes em [docs/SECURITY.md](docs/SECURITY.md).
 
-## Bancada (novo layout, em construção)
-
-![Bancada do Charles em modo demonstração (dados sintéticos)](docs/img/bancada.png)
+## Bancada (nova na V2, em construção)
 
 A **bancada** é a nova tela do Charles para trabalhar *junto* com vários **agentes** (sessões do
 Claude Code, cada uma no seu worktree/branch): grafite quente, verde como cor principal, cluster 3D
@@ -52,6 +53,11 @@ dos Pis e globo de conexões. Abra em `/bancada/` (o HUD clássico continua em `
   Bloquear numa janela põe todas em modo vitrine.
 - **Próximas etapas:** 2) chat e Aprovar/Negar atrás de PIN/2FA; 3) app em tela cheia (Electron)
   com hub e satélites; 4) editor (code-server) e terminais.
+
+O **HUD clássico** continua em `/` (terminal do Claude, tarefas, internet, armazenamento) e é o que
+o Pi Display mostra em tela cheia:
+
+![HUD clássico em modo demonstração](docs/img/hud.png)
 
 Como ligar os agentes: [docs/AGENTES.md](docs/AGENTES.md). Mockup de referência (com as etapas
 futuras): [docs/design/bancada/](docs/design/bancada/). Experimente com `make demo` e abra

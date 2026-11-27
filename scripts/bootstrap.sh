@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Charles V1 — instalação de um nó.
+# Charles V2 — instalação de um nó.
 #
 #   sudo ./scripts/bootstrap.sh storage    # mini PC (rode este primeiro)
 #   sudo ./scripts/bootstrap.sh backend    # Pi Backend
@@ -59,7 +59,7 @@ load_cluster_env "$CLUSTER_FILE"
 # shellcheck source=/dev/null
 source "$REPO_ROOT/scripts/roles/$ROLE.sh"
 
-step "Charles V1 — instalando o nó '$ROLE' em $(hostname) ($PRETTY_NAME)"
+step "Charles V2 — instalando o nó '$ROLE' em $(hostname) ($PRETTY_NAME)"
 common_setup "$ROLE"
 "${ROLE}_setup"
 "${ROLE}_summary"

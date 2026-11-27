@@ -1,4 +1,4 @@
-# Charles V1 — nó de storage: Caddy (HTTPS), Prometheus (métricas) e blackbox (internet).
+# Charles V2 — nó de storage: Caddy (HTTPS), Prometheus (métricas) e blackbox (internet).
 # Variáveis: /opt/charles/storage/.env (gerado pelo bootstrap a partir do cluster.env).
 #
 # Tetos de memória (mem_limit) e GOMEMLIMIT (~80% do teto, para o Go liberar memória antes de

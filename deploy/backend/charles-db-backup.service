@@ -1,5 +1,5 @@
 [Unit]
-Description=Charles V1 — cópia consistente do banco do Core (puxada depois pelo storage)
+Description=Charles V2 — cópia consistente do banco do Core (puxada depois pelo storage)
 
 [Service]
 Type=oneshot

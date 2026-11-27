@@ -1,4 +1,4 @@
-# Charles V1 — Caddy no Pi Backend: única porta de entrada (HTTPS) do painel.
+# Charles V2 — Caddy no Pi Backend: única porta de entrada (HTTPS) do painel.
 # Variáveis vêm de /etc/charles/caddy.env (systemd drop-in).
 {
 	# API de administração só por socket local com permissão restrita: nenhum outro

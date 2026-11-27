@@ -1,5 +1,5 @@
 [Unit]
-Description=Charles V1 — sonda do nó (conexões, bloqueios, sessão do Claude)
+Description=Charles V2 — sonda do nó (conexões, bloqueios, sessão do Claude)
 Documentation=file:///opt/charles/docs/ARCHITECTURE.md
 After=network-online.target
 Wants=network-online.target

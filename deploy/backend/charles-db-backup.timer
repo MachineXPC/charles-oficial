@@ -1,5 +1,5 @@
 [Unit]
-Description=Charles V1 — backup diário do banco do Core
+Description=Charles V2 — backup diário do banco do Core
 
 [Timer]
 OnCalendar=*-*-* 03:00:00

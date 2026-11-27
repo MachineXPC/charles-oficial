@@ -1,5 +1,5 @@
 [Unit]
-Description=Charles V1 — reinicia o Chromium do painel uma vez por dia, de madrugada
+Description=Charles V2 — reinicia o Chromium do painel uma vez por dia, de madrugada
 
 [Timer]
 OnCalendar=*-*-* 04:20:00

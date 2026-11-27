@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "charles-mcp"
-version = "1.0.0"
-description = "Charles V1 — ferramentas MCP para o Claude Code consultar e agir sobre o homelab"
+version = "2.0.0"
+description = "Charles V2 — ferramentas MCP para o Claude Code consultar e agir sobre o homelab"
 requires-python = ">=3.11"
 dependencies = ["mcp>=2.3,<3", "httpx>=0.27"]
 

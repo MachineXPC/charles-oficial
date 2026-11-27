@@ -239,7 +239,7 @@ def _db(settings: Settings) -> Database:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="charles-admin", description="Administração do Charles V1")
+    parser = argparse.ArgumentParser(prog="charles-admin", description="Administração do Charles V2")
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     sub = parser.add_subparsers(dest="command", required=True)
 

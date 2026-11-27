@@ -19,7 +19,7 @@ DEFAULT_CONFIG = Path(os.environ.get("CHARLES_CONFIG", "/etc/charles/core.toml")
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="charles-core", description="Charles V1 — API e painel")
+    parser = argparse.ArgumentParser(prog="charles-core", description="Charles V2 — API e painel")
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     parser.add_argument("--log-level", default=os.environ.get("CHARLES_LOG_LEVEL", "INFO"))
     args = parser.parse_args(argv)

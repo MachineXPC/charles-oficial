@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Funções compartilhadas pelos scripts de instalação do Charles V1.
+# Funções compartilhadas pelos scripts de instalação do Charles V2.
 # shellcheck disable=SC2034  # variáveis usadas pelos scripts que fazem "source" deste arquivo
 
 REPO_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)

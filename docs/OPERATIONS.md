@@ -1,4 +1,4 @@
-# Operação do Charles V1 (guia do dia a dia)
+# Operação do Charles V2 (guia do dia a dia)
 
 Atalho usado abaixo: `ADMIN="sudo -u charles-core charles-admin --config /etc/charles/core.toml"`
 (cole essa linha no terminal do backend uma vez por sessão).

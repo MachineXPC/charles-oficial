@@ -37,7 +37,7 @@ from .ratelimit import FailureLimiter
 from .tokens import API_TOKEN_PREFIX, CHALLENGE_PREFIX, SESSION_PREFIX, hash_token, new_token
 
 GENERIC_LOGIN_ERROR = "Usuário ou senha incorretos."
-TOTP_ISSUER = "Charles V1"
+TOTP_ISSUER = "Charles V2"
 TOTP_MAX_ATTEMPTS = 3
 
 

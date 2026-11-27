@@ -267,4 +267,4 @@ class NotificationService:
         return sent
 
     async def send_test(self) -> None:
-        await self._notifier.send("🤖 Charles V1: teste de aviso. Se você recebeu isto, os avisos estão funcionando.")
+        await self._notifier.send("🤖 Charles V2: teste de aviso. Se você recebeu isto, os avisos estão funcionando.")

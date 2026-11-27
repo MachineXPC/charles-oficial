@@ -1,5 +1,5 @@
 [Unit]
-Description=Charles V1 — Core (API + painel)
+Description=Charles V2 — Core (API + painel)
 Documentation=file:///opt/charles/docs/ARCHITECTURE.md
 After=network-online.target
 Wants=network-online.target

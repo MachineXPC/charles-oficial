@@ -1,5 +1,5 @@
 [Unit]
-Description=Charles V1 — agenda do backup diário
+Description=Charles V2 — agenda do backup diário
 
 [Timer]
 # Depois do backup do banco no backend (03:00–03:10).

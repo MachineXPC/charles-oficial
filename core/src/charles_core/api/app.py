@@ -67,7 +67,7 @@ def create_app(container: Container) -> FastAPI:
         await container.aclose()
 
     app = FastAPI(
-        title="Charles V1",
+        title="Charles V2",
         version=__version__,
         docs_url="/api/docs" if server.enable_docs else None,
         redoc_url=None,

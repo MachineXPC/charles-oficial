@@ -1,4 +1,4 @@
-# Instalação do Charles V1 — passo a passo
+# Instalação do Charles V2 — passo a passo
 
 Ordem: **nó de storage → Pi Backend → Pi Display**. Cada nó leva de 15 a 40 minutos (um Raspberry
 Pi é lento para instalar pacotes). Avisos de risco aparecem como ⚠️.

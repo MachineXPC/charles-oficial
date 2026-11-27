@@ -1,4 +1,4 @@
-/* Charles V1 — HUD. Paleta validada (contraste WCAG e separação para daltonismo)
+/* Charles V2 — HUD. Paleta validada (contraste WCAG e separação para daltonismo)
    contra a superfície do painel #07131f. Cor de dado ≠ cor de texto ≠ cor de status. */
 :root {
   color-scheme: dark;

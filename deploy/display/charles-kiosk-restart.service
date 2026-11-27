@@ -1,5 +1,5 @@
 [Unit]
-Description=Charles V1 — reinicia o Chromium do painel (limpa memória acumulada em dias ligado)
+Description=Charles V2 — reinicia o Chromium do painel (limpa memória acumulada em dias ligado)
 Documentation=file:///opt/charles/docs/OPERATIONS.md
 
 [Service]
