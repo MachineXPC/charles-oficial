@@ -3,7 +3,7 @@
 ## Charles V2 — 2026-11-27
 
 A V2 transforma o Charles de um painel que só *mostra* o homelab numa **bancada** para trabalhar
-junto com vários agentes de IA. Já estão prontas as etapas 1 (ver) e 2 (decidir); as próximas estão no fim.
+junto com vários agentes de IA. Prontas as etapas 1 (ver), 2 (decidir), 3 (app em tela cheia) e 4 (editor); só a 5 fica para depois.
 
 ### Novo
 
@@ -28,7 +28,12 @@ junto com vários agentes de IA. Já estão prontas as etapas 1 (ver) e 2 (decid
   com um token que só pode relatar. Guia: [docs/AGENTES.md](docs/AGENTES.md).
 - API: `/api/v1/agentes`, `/api/v1/agentes/decisoes`, `/api/v1/agentes/atividade`,
   `/api/v1/agentes/resumo`, `/api/v1/agentes/eventos` (hook) e `/api/v1/eventos` (SSE).
-- `make smoke`: roteiro de 27 passos no Chromium cobrindo todas as funções.
+- **App em tela cheia** (`app/`, Electron): hub no monitor principal e satélites nos outros;
+  reorganiza ao ligar/desligar monitor; atalhos globais; HTTPS interno conferido pela autoridade
+  raiz. Guia: [docs/APP.md](docs/APP.md).
+- **Editor** (visão nova): code-server da máquina dos agentes em `/editor/`, atrás da mesma checagem
+  do terminal; "Abrir no editor" abre o worktree de cada agente. Guia: [docs/EDITOR.md](docs/EDITOR.md).
+- `make smoke`: roteiro de 28 passos no Chromium cobrindo todas as funções.
 - **Workspace (Projetos)**: projetos de qualquer tipo com objetivos, contexto e situação; registros
   tipados (anotação, decisão, pesquisa, referência, hipótese, experimento, resultado, problema,
   etapa, ideia); tarefas ligadas ao projeto e subtarefas; histórico de atividade; indicadores; e o
@@ -74,9 +79,9 @@ importa, então não há passo manual obrigatório:
 
 1. ~~Painéis independentes, agentes e fila somente leitura~~ ✅
 2. ~~Chat e Aprovar/Negar atrás de PIN (nunca no modo vitrine); trocar o modo pelo painel~~ ✅
-3. App em tela cheia (Electron) com hub e satélites por monitor
-4. Editor (code-server) e terminais
-5. Sessão dedicada no Linux / imagem própria
+3. ~~App em tela cheia (Electron) com hub e satélites por monitor~~ ✅ (validar no seu PC)
+4. ~~Editor (code-server) e terminais~~ ✅ (instalar na máquina dos agentes)
+5. Sessão dedicada no Linux / imagem própria — de propósito para depois
 
 ## Charles V1
 

@@ -8,8 +8,8 @@ Prévia **somente visual** (nada aqui é ligado ao Core). Serve de referência p
 |---|---|---|
 | 1 | Painéis independentes; agentes, plano, atividade e fila "Esperando você" **somente leitura**; cluster 3D e globo | ✅ feito |
 | 2 | Chat e Aprovar/Negar com PIN (nunca no modo vitrine); trocar o modo pelo painel | ✅ feito |
-| 3 | App em tela cheia (Electron) com hub e satélites por monitor | a fazer |
-| 4 | Editor (code-server) e terminais | a fazer |
+| 3 | App em tela cheia (Electron) com hub e satélites por monitor | ✅ feito (validar no PC) |
+| 4 | Editor (code-server) e terminais | ✅ feito (instalar na máquina dos agentes) |
 | 5 | Sessão dedicada no Linux / imagem própria | algum dia |
 
 Ainda não implementado da tela abaixo: árvore de arquivos, editor com cursores dos agentes e

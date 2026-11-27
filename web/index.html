@@ -106,6 +106,20 @@
           </section>
         </div>
 
+        <div class="view" data-view="editor" id="v-editor" hidden>
+          <section id="editor-panel" class="panel panel--terminal" aria-labelledby="editor-title">
+            <header class="ph">
+              <h2 id="editor-title">Editor</h2>
+              <span class="meta">code-server na máquina dos agentes · cada agente no próprio worktree</span>
+              <span class="sp"></span>
+              <select id="editor-pasta" class="editor__pasta" aria-label="Pasta (worktree) para abrir"></select>
+              <button id="editor-abrir" class="btn" type="button">Abrir</button>
+              <button id="editor-janela" class="btn" type="button" title="Abrir o editor numa janela própria (outro monitor)">⧉</button>
+            </header>
+            <div id="editor-slot" class="terminal"></div>
+          </section>
+        </div>
+
         <div class="view" data-view="tarefas" id="v-tarefas" hidden>
           <section class="panel panel--tasks" aria-labelledby="tasks-title">
             <header class="ph"><h2 id="tasks-title">Tarefas</h2><span id="wip" class="meta"></span></header>

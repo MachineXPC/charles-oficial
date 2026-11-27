@@ -20,6 +20,20 @@ function detalhes(a) {
   } else {
     partes.push(h("p", { class: "dim", text: "Sem plano ainda (aparece quando o agente usa a lista de tarefas)." }));
   }
+  if (a.worktree && document.getElementById("v-editor")) {
+    partes.push(
+      h(
+        "div",
+        { class: "exp__acoes" },
+        h("button", {
+          class: "btn btn--small",
+          type: "button",
+          text: "Abrir no editor",
+          on: { click: () => window.dispatchEvent(new CustomEvent("charles:abrir-editor", { detail: a.worktree })) },
+        }),
+      ),
+    );
+  }
   partes.push(
     h(
       "p",

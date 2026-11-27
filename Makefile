@@ -28,8 +28,9 @@ fmt: ## formata o código
 typecheck: ## mypy em modo estrito
 	$(BIN)/mypy core/src mcp/src sonda/charles_sonda.py scripts/agentes/charles_hook.py
 
-test: ## testes automatizados
+test: ## testes automatizados (Python + regras do app de tela cheia)
 	$(BIN)/pytest
+	node --test app/test/*.test.js
 
 shellcheck: ## análise dos scripts de shell
 	$(BIN)/shellcheck -x -P SCRIPTDIR -s bash $(SHELL_SCRIPTS)

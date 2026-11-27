@@ -59,6 +59,8 @@ declare -gA CLUSTER_DEFAULTS=(
   [CHARLES_MEM_PROMETHEUS]=320m
   [CHARLES_MEM_CADDY]=96m
   [CHARLES_MEM_BLACKBOX]=64m
+  # Editor da bancada (code-server na máquina dos agentes). Padrão: porta fechada (não ligado).
+  [CHARLES_EDITOR_UPSTREAM]=127.0.0.1:9
 )
 # Chaves que já existiram e saíram: erro com instrução, em vez de "chave desconhecida".
 declare -gA CLUSTER_REMOVED=(
@@ -109,6 +111,9 @@ validate_cluster() {
     die "CHARLES_PROM_RETENTION_TIME inválido (ex.: 15d, 4w)"
   [[ $CHARLES_PROM_RETENTION_SIZE =~ ^[1-9][0-9]{0,4}(MB|GB|TB)$ ]] ||
     die "CHARLES_PROM_RETENTION_SIZE inválido (ex.: 2GB, 512MB)"
+  # Só IP:porta (vai parar na config do Caddy): nada de esquema, caminho ou espaço.
+  [[ $CHARLES_EDITOR_UPSTREAM =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}:[0-9]{1,5}$ ]] ||
+    die "CHARLES_EDITOR_UPSTREAM inválido (IP:porta da máquina dos agentes, ex.: 192.168.1.20:8443)"
   local m
   for m in CHARLES_MEM_PROMETHEUS CHARLES_MEM_CADDY CHARLES_MEM_BLACKBOX; do
     [[ ${!m} =~ ^[1-9][0-9]{1,4}m$ ]] || die "$m inválido (em megabytes, ex.: 320m)"

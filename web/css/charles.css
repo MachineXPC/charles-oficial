@@ -418,6 +418,9 @@ button.rack__node:hover { background: rgba(255, 255, 255, 0.05); }
 .terminal__placeholder p { margin-top: 12px; }
 .panel--terminal.is-max { position: fixed; inset: 10px; z-index: 20; }
 
+.editor__pasta { width: auto; max-width: 320px; min-height: 30px; padding: 3px 8px; font: 11.5px var(--mono); }
+.exp__acoes { display: flex; gap: 6px; margin-top: 8px; }
+
 /* ------------------------------------------------------------ tarefas (kanban) */
 .task-form { display: grid; gap: 6px; grid-template-columns: minmax(200px, 1fr) 130px 120px 160px 150px auto; }
 .task-form select, .task-form input:not(.task-form__title) { min-height: 32px; padding: 4px 8px; font-size: 12px; }

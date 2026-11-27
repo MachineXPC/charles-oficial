@@ -81,7 +81,7 @@ bootstrap.py      ← raiz de composição: o ÚNICO lugar que liga contratos a 
 Por que isso importa na prática:
 
 - **Testável sem hardware.** As regras (domínio) e os casos de uso são testados com dublês; não é
-  preciso Pi, Prometheus nem rede. São 401 testes (cerca de 1 min; os de backup usam restic de verdade).
+  preciso Pi, Prometheus nem rede. São 410 testes (cerca de 1 min; os de backup usam restic de verdade).
 - **Trocar uma peça não espalha mudança.** O "modo demo" é só outro conjunto de adaptadores
   ligado no `bootstrap.py` — nenhuma regra de negócio sabe que ele existe.
 - **Falha parcial não derruba o painel.** Se o Prometheus ou uma sonda cair, o caso de uso
@@ -428,6 +428,21 @@ de um agente é tão sensível quanto abrir o terminal; o escopo não existe em 
 agente aprove a si mesmo. *Descartado:* aprovar pelo Telegram (o bot só envia, ADR-12) e aprovar
 sem PIN (uma tela destrancada num monitor qualquer aprovaria `rm -rf`).
 
+**ADR-20 — App de tela cheia em Electron, como cliente leve.**
+Reaproveita a bancada web inteira (nada é reescrito), controla em qual monitor cada janela abre e
+reorganiza quando um monitor liga ou desliga. A página roda sem Node, isolada e em sandbox; as
+janelas só navegam no endereço do Charles; o HTTPS interno é aceito pela autoridade raiz (nunca
+pelo certificado do site, que o Caddy renova). As regras ficam em `app/lib/plano.js`, testadas sem
+Electron. *Descartado:* Tauri (usaria o WebView do sistema, diferente em cada PC) e trocar o shell
+do Windows (risco de deixar o PC sem área de trabalho).
+
+**ADR-21 — Editor: code-server na máquina dos agentes, atrás do Caddy.**
+VS Code completo (com terminais) sem escrever um editor. Fica na mesma origem (`/editor/`), então
+a CSP estrita continua valendo, e passa pela mesma checagem de sessão do terminal do Claude (Caddy
+`forward_auth`); a porta do code-server só aceita o Pi Backend (firewall) e tem senha própria. Os
+Pis não rodam o editor. *Custo:* cursores dos agentes dentro do editor e aceitar/rejeitar por
+trecho ficam de fora: cada agente no seu branch, e você revisa o diff.
+
 **ADR-18 — Etapas na ordem: ver → decidir → app → editor.**
 1) painéis independentes e fila somente leitura; 2) chat e Aprovar/Negar atrás de PIN/2FA (nunca no
 modo vitrine); 3) casca de app em tela cheia (Electron) com hub e satélites; 4) editor
@@ -445,7 +460,8 @@ escrever um editor ou um SO próprios.
 | API (TestClient) | cookies, CSRF, cabeçalhos, bloqueio de tela, terminal, tokens, limites, reinício de serviços |
 | Integração | sonda real ↔ cliente do Core (HMAC); MCP real ↔ API real; regra do polkit executada; ciclo de avisos dentro do app |
 | Regras de alerta | `promtool test rules`: operadora fora, roteador fora, só DNS, lenta + perda, perda sem falso "sem internet", blackbox parado |
-| Front-end | Playwright/Chromium (`make smoke`, 27 passos: inclui aprovar com PIN errado e certo, responder pergunta, trocar o modo e o chat): endereço antigo redireciona, login (senha errada, painel fixo), bancada ao vivo, todos os painéis preenchidos, tarefas (limite de foco, prazo, filtro, edição), projetos (contexto, subtarefa, registros, cronograma, link perigoso recusado sem perder o digitado), terminal, histórico do nó e pelo cluster 3D, reinício de serviço com confirmação, internet (quedas, 7 dias), dica do globo, satélite, bloqueio propagado a todas as janelas, desbloqueio que volta para o satélite, `?voltar=` externo ignorado, notebook e celular em todas as visões sem rolagem lateral, nenhum "null/undefined/NaN", zero erros de console/CSP |
+| Front-end | Playwright/Chromium (`make smoke`, 28 passos: inclui aprovar com PIN errado e certo, responder pergunta, trocar o modo e o chat): endereço antigo redireciona, login (senha errada, painel fixo), bancada ao vivo, todos os painéis preenchidos, tarefas (limite de foco, prazo, filtro, edição), projetos (contexto, subtarefa, registros, cronograma, link perigoso recusado sem perder o digitado), terminal, histórico do nó e pelo cluster 3D, reinício de serviço com confirmação, internet (quedas, 7 dias), dica do globo, satélite, bloqueio propagado a todas as janelas, desbloqueio que volta para o satélite, `?voltar=` externo ignorado, notebook e celular em todas as visões sem rolagem lateral, nenhum "null/undefined/NaN", zero erros de console/CSP |
+| App (Electron) | `node --test app/test/*.test.js` (no `make test`): monitores → janelas, configuração inválida, navegação só no Charles, certificado pela raiz |
 | Deploy | ShellCheck, `systemd-analyze verify/security`, `caddy validate`, `make deploy-check` (`promtool`, blackbox `--config.check`, `docker compose config`) |
 | Ponta a ponta | Core em modo produção + Prometheus/Caddy/blackbox reais em Docker + sonda real + backup real com restic |
 

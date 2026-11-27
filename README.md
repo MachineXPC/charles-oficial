@@ -55,13 +55,14 @@ O que mudou desde a V1: [CHANGELOG.md](CHANGELOG.md).
 
 ## A tela da V2: a bancada
 
-Uma página só, em `/`, com uma barra de ícones que troca o centro entre cinco visões. A fila
+Uma página só, em `/`, com uma barra de ícones que troca o centro entre seis visões. A fila
 **"Esperando você"**, o **status**, o **cluster 3D** e o **globo** ficam sempre à vista.
 
 | Visão | O que tem |
 |---|---|
 | **Bancada** | os agentes (quem trabalha, no quê, em qual worktree, o plano de cada um) e a atividade ao vivo |
 | **Terminal** | a sessão persistente do Claude Code (tmux + ttyd) |
+| **Editor** | o code-server (VS Code com terminais) da máquina dos agentes, aberto no worktree de cada agente — [docs/EDITOR.md](docs/EDITOR.md) |
 | **Tarefas** | o kanban (Algum dia → Próximo → Fazendo → Feito), com projetos, prazos e limite de foco |
 | **Projetos** | o Workspace: contexto, objetivos, tarefas e subtarefas, registros e cronograma |
 | **Infra** | os nós (com histórico e reinício dos serviços), internet, armazenamento e backup, alertas e conexões |
@@ -77,8 +78,10 @@ Uma página só, em `/`, com uma barra de ícones que troca o centro entre cinco
 - **Modo vitrine (bloqueado):** o teclado do PIN aparece no lugar das visões e só a Infra fica
   visível; o que é sensível (agentes, terminal, tarefas, projetos, conexões) sai da página — em
   todas as janelas abertas. É o que o Pi Display mostra em tela cheia.
-- **Próximas etapas:** 3) app em tela cheia (Electron) com hub e satélites; 4) editor
-  (code-server). Plano: [docs/ROADMAP.md](docs/ROADMAP.md).
+- **App em tela cheia** (`app/`, Electron): hub no monitor principal e satélites nos outros, como
+  o Steam Big Picture — [docs/APP.md](docs/APP.md). Cliente leve: o Charles roda no servidor.
+- Plano por etapas: [docs/ROADMAP.md](docs/ROADMAP.md). Falta só a etapa 5 (sessão dedicada no
+  Linux), de propósito para depois.
 
 ![Visão Infra da V2 em modo demonstração](docs/img/infra.png)
 
@@ -127,16 +130,17 @@ core/        Charles Core — API, autenticação, regras (Python/FastAPI, arqui
 sonda/       sonda de monitoramento de cada nó (Python, só biblioteca padrão)
 mcp/         servidor MCP: as ferramentas do Claude
 web/         a bancada (V2) — HTML/CSS/JS puro, sem build e sem nada de terceiros
+app/         app em tela cheia (Electron): hub + satélites, um por monitor
 deploy/      configurações: systemd, Caddy, Prometheus, Compose, kiosk, hardening
 scripts/     bootstrap dos nós, hook dos agentes (scripts/agentes/) e ferramentas de desenvolvimento
-docs/        arquitetura, segurança, instalação, operação, agentes (AGENTES.md) e plano (ROADMAP.md)
+docs/        arquitetura, segurança, instalação, operação, agentes, app, editor e o plano (ROADMAP.md)
 ```
 
 ## Desenvolvimento
 
 ```bash
 make dev        # cria .venv com tudo
-make check      # lint + tipos + testes + shellcheck (o mesmo que o CI roda)
+make check      # lint + tipos + testes (Python e do app) + shellcheck (o mesmo que o CI roda)
 make deploy-check  # valida prometheus/regras/blackbox/compose e o Caddyfile do backend (Docker)
 make demo       # sobe o modo demo
 make smoke      # testa a V2 inteira no Chromium (precisa do Playwright e do demo rodando)
@@ -144,11 +148,11 @@ make smoke      # testa a V2 inteira no Chromium (precisa do Playwright e do dem
 
 ## Estado do projeto
 
-Testado neste repositório: 401 testes automatizados (Python 3.11 e 3.13), incluindo testes de
+Testado neste repositório: 410 testes automatizados (Python 3.11 e 3.13, mais os do app), incluindo testes de
 concorrência (2FA, limite de tarefas, reinícios, criação simultânea de projetos, decisões resolvidas
 ao mesmo tempo) e do script de backup real com restic e sqlite3, migração de bancos antigos,
 isolamento entre projetos, 10 cenários de teste das regras de alerta (`promtool test rules`: internet
-e backup), um roteiro de 27 passos no Chromium cobrindo todas as funções (`make smoke`), validação
+e backup), um roteiro de 28 passos no Chromium cobrindo todas as funções (`make smoke`), validação
 das configurações com as ferramentas oficiais (`caddy validate`,
 `promtool`, blackbox `--config.check`, `docker compose config`, `systemd-analyze`, ShellCheck) e
 testes de ponta a ponta com Prometheus, blackbox e Caddy reais em Docker, sonda real e backup real.
@@ -157,9 +161,10 @@ testes de ponta a ponta com Prometheus, blackbox e Caddy reais em Docker, sonda 
 Pis e no nó de storage, o kiosk na tela física, o desempenho do Claude Code num Pi de 1 GB e os
 limites de memória (1 GB de RAM é o ponto mais apertado do projeto — veja ARCHITECTURE.md, seção 4).
 
-**Ainda não validado na V2**: o hook dos agentes ligado a um Claude Code de verdade (testado com
-eventos simulados e um envio real ao Core) e o `Caddyfile` do backend com a rota nova do fluxo ao
-vivo (validado pela CI com `caddy validate` via `make deploy-check`, mas ainda não num Pi).
+**Ainda não validado na V2** (depende do seu hardware): o hook dos agentes ligado a um Claude Code
+de verdade (testado com o script real contra um Core simulado, inclusive esperar e aprovar), o app
+Electron numa tela de verdade (as regras dele têm testes; a janela não), o code-server atrás do
+Caddy e o `Caddyfile` num Pi (a CI valida a sintaxe com `caddy validate`).
 
 ## Créditos
 

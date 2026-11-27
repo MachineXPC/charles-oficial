@@ -21,6 +21,7 @@ import { renderStorage } from "./panels/storage.js";
 import { bindTaskForm, clearTasks, renderTasks } from "./panels/tasks.js";
 import { configureTerminal, mountTerminal, renderAssistantMeta, unmountTerminal } from "./panels/terminal.js";
 import { abrirWorkspace, bindWorkspace, clearWorkspace } from "./panels/workspace.js";
+import { abrirEditor, configurarEditor, fecharEditor, listarPastas } from "./panels/editor.js";
 import { Store } from "./store.js";
 import { LOGO, chip, plural } from "./ui.js";
 import { bindLock, prepareLock, tickLockClock } from "./views/lock.js";
@@ -41,6 +42,7 @@ const MODO_EXPLICA = {
 const ICONES = {
   bancada: "M3 3h8v8H3zM13 3h8v5h-8zM13 10h8v11h-8zM3 13h8v8H3z",
   terminal: "M4 17l6-6-6-6M12 19h8",
+  editor: "M8 6l-6 6 6 6M16 6l6 6-6 6M14 4l-4 16",
   tarefas: "M4 6l2 2 3-3M4 13l2 2 3-3M12 7h8M12 14h8M4 20h.01M12 20h8",
   projetos: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
   infra: "M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5L12 12l8-4.5M12 12v9",
@@ -48,12 +50,13 @@ const ICONES = {
 const VISOES = [
   ["bancada", "Bancada"],
   ["terminal", "Terminal"],
+  ["editor", "Editor"],
   ["tarefas", "Tarefas"],
   ["projetos", "Projetos"],
   ["infra", "Infra"],
 ];
 // Visões que só existem desbloqueado. Bloqueado (modo vitrine), só a Infra fica.
-const SENSIVEIS = new Set(["bancada", "terminal", "tarefas", "projetos"]);
+const SENSIVEIS = new Set(["bancada", "terminal", "editor", "tarefas", "projetos"]);
 
 // Depois do login/desbloqueio, um satélite que mandou para cá volta para a própria janela.
 // Só caminhos dos painéis são aceitos: nada de redirecionar para outro site.
@@ -230,6 +233,13 @@ function montarHub(me) {
     (err) => err?.status === 423 && store.lerMe(),
   );
   configureTerminal(me.demo, atividadeDoUsuario);
+  configurarEditor(me.demo);
+  store.on("agentes", (d) => d && listarPastas(d.agentes));
+  // "Abrir no editor" num agente (painel Agentes): vai para a visão Editor já na pasta dele.
+  window.addEventListener("charles:abrir-editor", (e) => {
+    location.hash = "#editor";
+    abrirEditor(e.detail, true);
+  });
   bindLock({
     onUnlocked: async () => {
       estado.ultimoPing = Date.now();
@@ -310,6 +320,7 @@ function montarHub(me) {
     }
     if (estado.bloqueada) return;
     if (visao === "terminal") mountTerminal();
+    if (visao === "editor") abrirEditor();
     if (visao === "projetos") abrirWorkspace();
   }
   window.addEventListener("hashchange", aplicarVisao);
@@ -326,6 +337,7 @@ function montarHub(me) {
       // O terminal sai da página (fecha o WebSocket) e o conteúdo sensível é apagado.
       prepareLock(sessao);
       unmountTerminal();
+      fecharEditor();
       clearWorkspace();
       clearTasks();
       clearNetwork();

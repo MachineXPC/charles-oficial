@@ -75,7 +75,8 @@ configure_core() {
   install -d -m 0755 "$ETC" "$ETC/pki"
   install -d -m 0750 -o root -g charles-core "$CREDS"
   render_config "$REPO_ROOT/deploy/backend/core.toml.tmpl" "$ETC/core.toml" 0644
-  printf 'CHARLES_DOMAIN=%s\nCHARLES_BACKEND_IP=%s\n' "$CHARLES_DOMAIN" "$CHARLES_BACKEND_IP" > "$ETC/caddy.env"
+  printf 'CHARLES_DOMAIN=%s\nCHARLES_BACKEND_IP=%s\nCHARLES_EDITOR_UPSTREAM=%s\n' \
+    "$CHARLES_DOMAIN" "$CHARLES_BACKEND_IP" "${CHARLES_EDITOR_UPSTREAM:-127.0.0.1:9}" > "$ETC/caddy.env"
 
   # O Core lê a chave da própria sonda; os segredos são do grupo charles-core (0640).
   install -m 0640 -o root -g charles-core "$CREDS/sonda-key" "$CREDS/sonda-key-backend"

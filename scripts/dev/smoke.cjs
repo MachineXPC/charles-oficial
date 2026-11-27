@@ -228,6 +228,17 @@ const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".
     await page.click("#btn-terminal-max");
   });
 
+  await step("editor: visão própria e 'Abrir no editor' a partir de um agente", async () => {
+    await visao("bancada");
+    const agente = page.locator(".arow[aria-expanded='true']").first();
+    if (!(await agente.count())) await page.locator(".arow").first().click();
+    await page.click(".exp__acoes button:has-text('Abrir no editor')");
+    await page.waitForSelector("#v-editor:not([hidden])", { timeout: 3000 });
+    await page.waitForFunction(() => document.getElementById("editor-slot").textContent.includes("Editor"), null, { timeout: 5000 });
+    const pastas = await page.$$eval("#editor-pasta option", (os) => os.length);
+    if (pastas < 2) throw new Error("os worktrees dos agentes não aparecem no editor");
+  });
+
   // ---------------------------------------------------------------- infra
   await step("nós: histórico (gráficos, dica, 7 dias, tabela)", async () => {
     await visao("infra");
@@ -300,7 +311,7 @@ const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".
     await sat.waitForSelector(".veil", { timeout: 25000 });
     await page.waitForTimeout(1500);
     const info = await page.evaluate(() => ({
-      terminal: document.getElementById("terminal-slot").childElementCount,
+      terminal: document.getElementById("terminal-slot").childElementCount + document.getElementById("editor-slot").childElementCount,
       tasks: document.getElementById("kanban").childElementCount,
       dests: document.getElementById("dest-rows").childElementCount,
       ws: document.getElementById("ws-detail").childElementCount + document.getElementById("ws-list").childElementCount,
@@ -347,7 +358,7 @@ const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".
       await c.addCookies(await ctx.cookies());
       const p = await c.newPage();
       watch(p, nome);
-      for (const v of ["bancada", "terminal", "tarefas", "projetos", "infra"]) {
+      for (const v of ["bancada", "terminal", "editor", "tarefas", "projetos", "infra"]) {
         await p.goto(`${base}/#${v}`);
         await p.waitForSelector(`#v-${v}:not([hidden])`, { timeout: 8000 });
         await p.waitForTimeout(700);
