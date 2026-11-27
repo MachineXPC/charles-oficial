@@ -70,7 +70,7 @@ Reaproveitável, e por isso **preservado**:
 | MCP com permissões mínimas | Porta de entrada do Supervisor para o Workspace |
 | Reinício com lista fechada + polkit | Modelo para "operações críticas exigem aprovação" |
 | Kanban com limite de foco (WIP) | Vira as tarefas dos projetos, com subtarefas |
-| HUD sem build e com CSP estrita | Recebe os novos módulos (Workspace primeiro) |
+| Painel sem build e com CSP estrita | Recebe os novos módulos (Workspace primeiro; na V2 virou a bancada) |
 
 Verificação dos 8 pontos de estabilização (cada um com teste que reproduz o problema):
 
@@ -91,15 +91,15 @@ Legenda: ✅ feito e testado · 🟡 em andamento / parcial · 📋 planejado.
 
 ### 3.1 Bancada e agentes (Charles V2) — como se encaixa
 
-A **bancada** (`/bancada/`, guia em [AGENTES.md](AGENTES.md)) é a tela onde as etapas 4 e 8 deste
+A **bancada** (a tela da V2, em `/`; guia dos agentes em [AGENTES.md](AGENTES.md)) é a tela onde as etapas 4 e 8 deste
 plano vão aparecer. Ela tem a própria sequência, sempre da mais segura para a mais arriscada:
 
 | Bancada | O quê | Ligação com este plano | Estado |
 |---|---|---|---|
 | B1 | Ver agentes (sessões do Claude Code via hooks), plano, atividade e a fila "Esperando você" — **somente leitura** | primeira peça concreta das Etapas 4 e 8 (agentes reais e a fila de aprovações), sem `charles-runner` ainda | ✅ |
-| B2 | Chat e Aprovar/Negar atrás de PIN/2FA (nunca no modo vitrine) | a "fila de aprovações no painel" da Etapa 8 e o nível 5 da seção 4 | 📋 |
-| B3 | App em tela cheia (Electron) com hub e satélites por monitor | — | 📋 |
-| B4 | Editor (code-server) e terminais | Etapa 7 (ambiente de desenvolvimento) | 📋 |
+| B2 | Chat, Aprovar/Negar com PIN (nunca no modo vitrine) e modos Autônomo/Co-piloto/Manual | a "fila de aprovações no painel" da Etapa 8 e o nível 5 da seção 4 | ✅ |
+| B3 | App em tela cheia (Electron) com hub e satélites por monitor ([APP.md](APP.md)) | — | ✅ (validar no PC) |
+| B4 | Editor (code-server) e terminais ([EDITOR.md](EDITOR.md)) | Etapa 7 (ambiente de desenvolvimento) | ✅ (instalar na máquina dos agentes) |
 | B5 | Sessão dedicada no Linux / imagem própria | — | algum dia |
 
 Os agentes de hoje são sessões do Claude Code, cada uma num worktree/branch próprio, que **relatam**
@@ -127,7 +127,7 @@ Linha de base verde (lint, mypy estrito, 249 testes, ShellCheck) e os 8 pontos a
   isso que o Claude lê primeiro, em vez de todo o histórico (economiza tokens e não mistura
   projetos).
 - Acesso: escopos novos `projects:read` / `projects:write`; MCP com 7 ferramentas novas;
-  módulo **Projetos** no HUD.
+  módulo **Projetos** no painel (na V2, a visão Projetos da bancada).
 
 ### Etapa 3 — Memória e contexto 📋
 - **Memória pessoal** (preferências, jeito de trabalhar) e **memória por projeto**, em tabelas
@@ -205,7 +205,7 @@ Regras que valem desde já:
 
 | Componente | Hoje (2 × Pi 3B, 1 GB) | Com o mini PC x86 |
 |---|---|---|
-| Charles Core + SQLite + HUD | Pi Backend | Pi Backend (ou migra para o mini PC trocando o IP no Caddy) |
+| Charles Core + SQLite + painel | Pi Backend | Pi Backend (ou migra para o mini PC trocando o IP no Caddy) |
 | Claude Code (Supervisor) | Pi Backend | Pi Backend ou mini PC |
 | Workspace, memória, aprovações | Pi Backend (dentro do Core: +1,2 MB medidos na Etapa 2) | igual |
 | `charles-runner` + gateway de modelos | — (não cabe com folga) | mini PC (ou VM na nuvem) |

@@ -90,7 +90,7 @@ class MonitoringService:
         return await self._cache.get_or_load("overview", self._load, self._ttl)
 
     async def _services_health(self) -> list[Health]:
-        """Terminal ou sonda parados viram motivo no reator. (A sessão do Claude já é coberta pelo
+        """Terminal ou sonda parados viram motivo no status geral. (A sessão do Claude já é coberta pelo
         status do assistente, e o Core obviamente está de pé se está respondendo.)"""
         if self._services is None:
             return []

@@ -91,7 +91,7 @@ async function renderServices() {
     box.replaceChildren(h("p", { class: "muted", text: `Serviços: ${err.message}` }));
     return;
   }
-  const locked = document.getElementById("view-hud").classList.contains("is-locked");
+  const locked = document.body.classList.contains("is-locked");
   const msg = h("p", { class: "form__msg", role: "status" });
   const say = (text, ok) => {
     msg.textContent = text;

@@ -1,5 +1,5 @@
 # Charles V2 — fail2ban: bloqueia quem erra login no SSH repetidamente.
-# Cada bloqueio também vai para /var/lib/charles-security/bans.log (lido pela sonda → globo do HUD).
+# Cada bloqueio também vai para /var/lib/charles-security/bans.log (lido pela sonda → globo da bancada).
 [DEFAULT]
 backend = systemd
 banaction = ufw

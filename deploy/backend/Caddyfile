@@ -41,6 +41,17 @@
 		reverse_proxy unix//run/charles-ttyd/ttyd.sock
 	}
 
+	# Editor (code-server) na máquina dos agentes — NUNCA nos Pis. Mesma checagem do terminal: sem
+	# login, com a tela bloqueada ou sem o escopo "terminal", o Caddy nem fala com o editor.
+	# Sem CHARLES_EDITOR_UPSTREAM no cluster.env, aponta para uma porta fechada (a bancada avisa).
+	redir /editor /editor/
+	handle_path /editor/* {
+		forward_auth 127.0.0.1:8700 {
+			uri /internal/auth/terminal
+		}
+		reverse_proxy {$CHARLES_EDITOR_UPSTREAM:127.0.0.1:9}
+	}
+
 	# Fluxo ao vivo da bancada (SSE): cada evento é repassado na hora, sem esperar encher buffer.
 	handle /api/v1/eventos {
 		reverse_proxy 127.0.0.1:8700 {

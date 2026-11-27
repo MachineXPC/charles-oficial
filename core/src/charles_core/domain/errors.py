@@ -19,6 +19,12 @@ class WipLimitExceededError(DomainError):
     code = "wip_limit_exceeded"
 
 
+class ConflictError(DomainError):
+    """A ação chegou tarde: outra pessoa (ou o terminal) já resolveu. O primeiro vence."""
+
+    code = "conflict"
+
+
 class AuthenticationFailedError(DomainError):
     code = "authentication_failed"
 

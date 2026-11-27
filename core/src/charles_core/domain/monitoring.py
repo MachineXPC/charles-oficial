@@ -1,4 +1,4 @@
-"""Saúde dos nós: as regras que decidem se o "reator" fica verde, âmbar ou vermelho."""
+"""Saúde dos nós: as regras que decidem se o status geral fica verde, âmbar ou vermelho."""
 
 from __future__ import annotations
 
@@ -157,7 +157,7 @@ class Alert:
 
 
 def alerts_health(alerts: Iterable[Alert], offline_nodes: frozenset[str] = frozenset()) -> Health:
-    """Alertas viram motivos do reator. Alertas de um nó que já aparece como fora do ar
+    """Alertas viram motivos do status geral. Alertas de um nó que já aparece como fora do ar
     não repetem o problema (o motivo "fora do ar" já está lá)."""
     healths = []
     for a in alerts:

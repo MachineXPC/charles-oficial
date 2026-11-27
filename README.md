@@ -32,7 +32,7 @@ O que mudou desde a V1: [CHANGELOG.md](CHANGELOG.md).
 - **Avisos no celular (Telegram)**: alerta que começa e que resolve, silêncio de madrugada (só o
   crítico toca), eventos de segurança e um resumo toda manhã. Sem internet, os avisos esperam na
   fila e chegam depois, com o horário.
-- **Reator de status** (HUD clássico): verde/âmbar/vermelho com os motivos em português.
+- **Status geral**: verde/âmbar/vermelho com os motivos em português.
 - **Globo de conexões**: para onde cada nó está falando (geolocalização offline) e quem foi
   bloqueado pelo fail2ban.
 - **Projetos (Workspace)**: qualquer assunto, sem estrutura fixa. Cada projeto tem descrição,
@@ -53,29 +53,40 @@ O que mudou desde a V1: [CHANGELOG.md](CHANGELOG.md).
 - **Segurança em camadas**: HTTPS, 2FA, PIN na tela, firewall, fail2ban, sandbox do systemd,
   containers sem root, CSP estrita… detalhes em [docs/SECURITY.md](docs/SECURITY.md).
 
-## Bancada (nova na V2, em construção)
+## A tela da V2: a bancada
 
-A **bancada** é a nova tela do Charles para trabalhar *junto* com vários **agentes** (sessões do
-Claude Code, cada uma no seu worktree/branch): grafite quente, verde como cor principal, cluster 3D
-dos Pis e globo de conexões. Abra em `/bancada/` (o HUD clássico continua em `/`).
+Uma página só, em `/`, com uma barra de ícones que troca o centro entre seis visões. A fila
+**"Esperando você"**, o **status**, o **cluster 3D** e o **globo** ficam sempre à vista.
 
-- **Etapa 1 (pronta): somente leitura.** Quem está trabalhando, no quê, o plano de cada agente, a
-  fila **"Esperando você"** (pedidos de permissão e perguntas, com o risco do comando) e a atividade
-  ao vivo. Aprovar/negar continua no terminal do agente. Avisa no Telegram quando alguém espera você.
-- **Vários monitores:** cada painel abre sozinho numa janela (`/bancada/painel.html?p=decisoes`,
-  `agentes`, `atividade`, `cluster`, `globo`); todas ficam em sincronia pelo servidor (SSE).
-  Bloquear numa janela põe todas em modo vitrine.
-- **Próximas etapas:** 2) chat e Aprovar/Negar atrás de PIN/2FA; 3) app em tela cheia (Electron)
-  com hub e satélites; 4) editor (code-server) e terminais.
+| Visão | O que tem |
+|---|---|
+| **Bancada** | os agentes (quem trabalha, no quê, em qual worktree, o plano de cada um) e a atividade ao vivo |
+| **Terminal** | a sessão persistente do Claude Code (tmux + ttyd) |
+| **Editor** | o code-server (VS Code com terminais) da máquina dos agentes, aberto no worktree de cada agente — [docs/EDITOR.md](docs/EDITOR.md) |
+| **Tarefas** | o kanban (Algum dia → Próximo → Fazendo → Feito), com projetos, prazos e limite de foco |
+| **Projetos** | o Workspace: contexto, objetivos, tarefas e subtarefas, registros e cronograma |
+| **Infra** | os nós (com histórico e reinício dos serviços), internet, armazenamento e backup, alertas e conexões |
 
-O **HUD clássico** continua em `/` (terminal do Claude, tarefas, internet, armazenamento) e é o que
-o Pi Display mostra em tela cheia:
+- **Você decide pela bancada:** a fila mostra pedidos de permissão e perguntas dos agentes, com o
+  risco do comando; você aprova, nega ou responde ali, **com o PIN a cada decisão** (ou no terminal
+  do agente — o primeiro vence). O seletor **Autônomo / Co-piloto / Manual** muda o que os agentes
+  fazem sozinhos (irreversível nunca). E um **chat** manda instruções para cada agente. Avisa no
+  Telegram quando alguém espera você. Guia: [docs/AGENTES.md](docs/AGENTES.md).
+- **Vários monitores:** cada painel da bancada abre sozinho numa janela (`/painel.html?p=decisoes`,
+  `chat`, `agentes`, `atividade`, `cluster`, `globo`) e cada visão tem endereço próprio (`/#tarefas`,
+  `/#infra`...). Todas as janelas ficam em sincronia pelo servidor (SSE).
+- **Modo vitrine (bloqueado):** o teclado do PIN aparece no lugar das visões e só a Infra fica
+  visível; o que é sensível (agentes, terminal, tarefas, projetos, conexões) sai da página — em
+  todas as janelas abertas. É o que o Pi Display mostra em tela cheia.
+- **App em tela cheia** (`app/`, Electron): hub no monitor principal e satélites nos outros, como
+  o Steam Big Picture — [docs/APP.md](docs/APP.md). Cliente leve: o Charles roda no servidor.
+- Plano por etapas: [docs/ROADMAP.md](docs/ROADMAP.md). Falta só a etapa 5 (sessão dedicada no
+  Linux), de propósito para depois.
 
-![HUD clássico em modo demonstração](docs/img/hud.png)
+![Visão Infra da V2 em modo demonstração](docs/img/infra.png)
 
-Como ligar os agentes: [docs/AGENTES.md](docs/AGENTES.md). Mockup de referência (com as etapas
-futuras): [docs/design/bancada/](docs/design/bancada/). Experimente com `make demo` e abra
-http://127.0.0.1:8700/bancada/.
+Mockup de referência: [docs/design/bancada/](docs/design/bancada/). Endereços antigos
+(`/bancada/...`) redirecionam para a V2.
 
 ## Como é montado
 
@@ -102,8 +113,8 @@ Modo demonstração com dados sintéticos, no seu PC (Linux, macOS ou WSL, com P
 ```bash
 ./scripts/dev/run-demo.sh
 ```
-Abra http://127.0.0.1:8700 (HUD clássico) ou http://127.0.0.1:8700/bancada/ (bancada) e entre com o
-usuário que o script pedir para criar. Na demo, os agentes se mexem sozinhos.
+Abra http://127.0.0.1:8700 e entre com o usuário que o script pedir para criar. Na demo, os agentes
+se mexem sozinhos.
 
 ## Instalar nos aparelhos
 
@@ -118,31 +129,31 @@ Dia a dia, atualizações, backup/restauração e solução de problemas: [docs/
 core/        Charles Core — API, autenticação, regras (Python/FastAPI, arquitetura em camadas)
 sonda/       sonda de monitoramento de cada nó (Python, só biblioteca padrão)
 mcp/         servidor MCP: as ferramentas do Claude
-web/         HUD clássico e a bancada (web/bancada/) — HTML/CSS/JS puro, sem build
+web/         a bancada (V2) — HTML/CSS/JS puro, sem build e sem nada de terceiros
+app/         app em tela cheia (Electron): hub + satélites, um por monitor
 deploy/      configurações: systemd, Caddy, Prometheus, Compose, kiosk, hardening
 scripts/     bootstrap dos nós, hook dos agentes (scripts/agentes/) e ferramentas de desenvolvimento
-docs/        arquitetura, segurança, instalação, operação, agentes (AGENTES.md) e plano (ROADMAP.md)
+docs/        arquitetura, segurança, instalação, operação, agentes, app, editor e o plano (ROADMAP.md)
 ```
 
 ## Desenvolvimento
 
 ```bash
 make dev        # cria .venv com tudo
-make check      # lint + tipos + testes + shellcheck (o mesmo que o CI roda)
+make check      # lint + tipos + testes (Python e do app) + shellcheck (o mesmo que o CI roda)
 make deploy-check  # valida prometheus/regras/blackbox/compose e o Caddyfile do backend (Docker)
 make demo       # sobe o modo demo
-make hud-smoke  # testa o painel no Chromium (precisa do Playwright e do demo rodando)
-make bancada-smoke  # testa a bancada no Chromium (idem)
+make smoke      # testa a V2 inteira no Chromium (precisa do Playwright e do demo rodando)
 ```
 
 ## Estado do projeto
 
-Testado neste repositório: 380 testes automatizados (Python 3.11 e 3.13), incluindo testes de
+Testado neste repositório: 410 testes automatizados (Python 3.11 e 3.13, mais os do app), incluindo testes de
 concorrência (2FA, limite de tarefas, reinícios, criação simultânea de projetos, decisões resolvidas
 ao mesmo tempo) e do script de backup real com restic e sqlite3, migração de bancos antigos,
 isolamento entre projetos, 10 cenários de teste das regras de alerta (`promtool test rules`: internet
-e backup), roteiros no Chromium para o HUD (19 passos, `make hud-smoke`) e a bancada (10 passos,
-`make bancada-smoke`), validação das configurações com as ferramentas oficiais (`caddy validate`,
+e backup), um roteiro de 28 passos no Chromium cobrindo todas as funções (`make smoke`), validação
+das configurações com as ferramentas oficiais (`caddy validate`,
 `promtool`, blackbox `--config.check`, `docker compose config`, `systemd-analyze`, ShellCheck) e
 testes de ponta a ponta com Prometheus, blackbox e Caddy reais em Docker, sonda real e backup real.
 
@@ -150,9 +161,10 @@ testes de ponta a ponta com Prometheus, blackbox e Caddy reais em Docker, sonda 
 Pis e no nó de storage, o kiosk na tela física, o desempenho do Claude Code num Pi de 1 GB e os
 limites de memória (1 GB de RAM é o ponto mais apertado do projeto — veja ARCHITECTURE.md, seção 4).
 
-**Ainda não validado na V2**: o hook dos agentes ligado a um Claude Code de verdade (testado com
-eventos simulados e um envio real ao Core) e o `Caddyfile` do backend com a rota nova do fluxo ao
-vivo (validado pela CI com `caddy validate` via `make deploy-check`, mas ainda não num Pi).
+**Ainda não validado na V2** (depende do seu hardware): o hook dos agentes ligado a um Claude Code
+de verdade (testado com o script real contra um Core simulado, inclusive esperar e aprovar), o app
+Electron numa tela de verdade (as regras dele têm testes; a janela não), o code-server atrás do
+Caddy e o `Caddyfile` num Pi (a CI valida a sintaxe com `caddy validate`).
 
 ## Créditos
 

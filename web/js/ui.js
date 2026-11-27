@@ -1,6 +1,6 @@
 // Peças visuais compartilhadas pelos painéis da bancada. Todo dado vira texto (h() do dom.js),
 // nunca HTML: um nome de arquivo ou comando malicioso não vira código na tela.
-import { h, svg } from "../../js/dom.js";
+import { h, svg } from "./dom.js";
 
 // Cor de identidade de cada agente (estável pelo nome). Sem verde/âmbar/vermelho (são de estado)
 // e sem ciano.
@@ -22,7 +22,7 @@ export function insignia(nome, pequena = false) {
 }
 
 export function chip(tom, texto, { vivo = false, titulo } = {}) {
-  return h("span", { class: `chip chip--${tom}${vivo ? " chip--live" : ""}`, title: titulo }, h("i"), texto);
+  return h("span", { class: `pill pill--${tom}${vivo ? " pill--live" : ""}`, title: titulo }, h("i"), texto);
 }
 
 export const ESTADOS = {
@@ -68,9 +68,10 @@ export function moldura({ id, titulo, tom = "", popout = true }) {
   return { sec, meta, extra, corpo, header: sec.firstChild };
 }
 
-// Cada painel é uma rota própria: o Electron (etapa 3) vai abrir estas mesmas URLs, uma por monitor.
+// Cada painel é uma rota própria (/painel.html?p=<id>): o Electron (etapa 3) vai abrir estas mesmas
+// URLs, uma por monitor.
 export function abrirSatelite(id) {
-  window.open(`/bancada/painel.html?p=${encodeURIComponent(id)}`, `charles-${id}`, "popup,width=980,height=720");
+  window.open(`/painel.html?p=${encodeURIComponent(id)}`, `charles-${id}`, "popup,width=980,height=720");
 }
 
 export function vazio(texto) {
@@ -78,13 +79,21 @@ export function vazio(texto) {
 }
 
 export function veuBloqueado() {
-  return h(
-    "p",
-    { class: "veil" },
-    "Bloqueado · ",
-    h("a", { href: `/?voltar=${encodeURIComponent(location.pathname + location.search)}`, text: "desbloqueie com o PIN" }),
-    " para ver.",
-  );
+  // No hub, o teclado do PIN está na própria página; num satélite, vai para o hub e volta depois.
+  const noHub = document.body.dataset.pagina === "hub";
+  const link = noHub
+    ? h("a", {
+        href: "#desbloquear",
+        text: "desbloqueie com o PIN",
+        on: {
+          click: (e) => {
+            e.preventDefault();
+            document.getElementById("unlock-secret")?.focus();
+          },
+        },
+      })
+    : h("a", { href: `/?voltar=${encodeURIComponent(location.pathname + location.search)}`, text: "desbloqueie com o PIN" });
+  return h("p", { class: "veil" }, "Bloqueado · ", link, " para ver.");
 }
 
 export const LOGO = () =>

@@ -3,12 +3,13 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -16,6 +17,7 @@ from .. import __version__
 from ..bootstrap import Container
 from ..domain.errors import (
     AuthenticationFailedError,
+    ConflictError,
     DomainError,
     NotFoundError,
     PermissionDeniedError,
@@ -37,6 +39,7 @@ _STATUS: dict[type[DomainError], int] = {
     PermissionDeniedError: 403,
     NotFoundError: 404,
     WipLimitExceededError: 409,
+    ConflictError: 409,
     SessionLockedError: 423,
     ValidationFailedError: 422,
     RateLimitedError: 429,
@@ -105,10 +108,18 @@ def create_app(container: Container) -> FastAPI:
     app.include_router(workspace_router)
     app.include_router(internal_router)
 
+    @app.get("/bancada/{resto:path}", include_in_schema=False)
+    async def bancada_antiga(resto: str, p: str | None = None) -> RedirectResponse:
+        """Na V2 a bancada virou a página principal: endereços antigos (/bancada/...) continuam
+        funcionando. Só caminhos fixos e um nome de painel validado: nada de redirecionamento aberto."""
+        if resto.startswith("painel") and p and re.fullmatch(r"[a-z]{1,20}", p):
+            return RedirectResponse(f"/painel.html?p={p}", status_code=301)
+        return RedirectResponse("/", status_code=301)
+
     if server.web_dir.is_dir():
-        app.mount("/", StaticFiles(directory=server.web_dir, html=True), name="hud")
+        app.mount("/", StaticFiles(directory=server.web_dir, html=True), name="painel")
     else:
-        log.warning("pasta do HUD não encontrada", extra={"web_dir": str(server.web_dir)})
+        log.warning("pasta do painel (web/) não encontrada", extra={"web_dir": str(server.web_dir)})
 
     # A ordem importa: o último adicionado é o mais externo (cabeçalhos valem até para erros).
     app.add_middleware(AccessLogMiddleware)

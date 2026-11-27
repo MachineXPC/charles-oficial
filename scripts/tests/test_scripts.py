@@ -45,6 +45,8 @@ def test_cluster_env_example_is_valid() -> None:
         ("CHARLES_PROM_DATA=../../etc", "CHARLES_PROM_DATA inválido"),
         ("CHARLES_ADMIN_USER=root; rm -rf /", "CHARLES_ADMIN_USER inválido"),
         ("LD_PRELOAD=/tmp/x.so", "chave desconhecida"),
+        ("CHARLES_EDITOR_UPSTREAM=http://x; touch /tmp/charles-pwned", "CHARLES_EDITOR_UPSTREAM inválido"),
+        ("CHARLES_EDITOR_UPSTREAM=192.168.1.20", "CHARLES_EDITOR_UPSTREAM inválido"),
         ("isto não é uma linha válida", "linha inválida"),
     ],
 )

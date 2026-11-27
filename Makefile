@@ -4,7 +4,7 @@ BIN := .venv/bin
 SHELL_SCRIPTS := scripts/*.sh scripts/roles/*.sh scripts/dev/*.sh deploy/backend/*.sh \
 	deploy/storage/charles-backup.sh deploy/display/kiosk.sh
 
-.PHONY: help dev lint fmt typecheck test shellcheck deploy-check check demo hud-smoke bancada-smoke lock
+.PHONY: help dev lint fmt typecheck test shellcheck deploy-check check demo smoke lock
 
 help: ## mostra os comandos
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*## "}{printf "  make %-11s %s\n", $$1, $$2}'
@@ -28,8 +28,9 @@ fmt: ## formata o código
 typecheck: ## mypy em modo estrito
 	$(BIN)/mypy core/src mcp/src sonda/charles_sonda.py scripts/agentes/charles_hook.py
 
-test: ## testes automatizados
+test: ## testes automatizados (Python + regras do app de tela cheia)
 	$(BIN)/pytest
+	node --test app/test/*.test.js
 
 shellcheck: ## análise dos scripts de shell
 	$(BIN)/shellcheck -x -P SCRIPTDIR -s bash $(SHELL_SCRIPTS)
@@ -43,11 +44,8 @@ check: lint typecheck test shellcheck ## tudo que o CI roda (sem Docker)
 demo: ## sobe o modo demonstração em http://127.0.0.1:8700
 	./scripts/dev/run-demo.sh
 
-hud-smoke: ## testa o HUD no Chromium (com o demo rodando)
-	node scripts/dev/hud_smoke.cjs http://127.0.0.1:8700 "$${CHARLES_DEMO_PASSWORD:?defina CHARLES_DEMO_PASSWORD}" .dev/screens
-
-bancada-smoke: ## testa a bancada no Chromium (com o demo rodando)
-	node scripts/dev/bancada_smoke.cjs http://127.0.0.1:8700 "$${CHARLES_DEMO_PASSWORD:?defina CHARLES_DEMO_PASSWORD}" .dev/screens
+smoke: ## testa a V2 inteira no Chromium (com o demo rodando)
+	node scripts/dev/smoke.cjs http://127.0.0.1:8700 "$${CHARLES_DEMO_PASSWORD:?defina CHARLES_DEMO_PASSWORD}" .dev/screens
 
 lock: ## regenera os requirements.lock (com hashes, para ARM64 e x86)
 	$(BIN)/pip install -q uv

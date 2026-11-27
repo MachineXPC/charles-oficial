@@ -42,7 +42,11 @@ def test_gitattributes_forces_lf_for_scripts() -> None:
     )
     assert all(line.endswith("eol: lf") for line in out.stdout.splitlines()), out.stdout
     png = subprocess.run(
-        ["git", "check-attr", "text", "--", "docs/img/hud.png"], cwd=ROOT, capture_output=True, text=True, check=True
+        ["git", "check-attr", "text", "--", "docs/img/bancada.png"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
     )
     assert png.stdout.strip().endswith("text: unset")  # binário: nunca convertido
 

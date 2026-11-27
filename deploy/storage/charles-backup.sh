@@ -18,7 +18,7 @@
 # passar por atual) e a retenção NÃO roda (os snapshots completos antigos ficam todos guardados).
 # Nenhuma execução que falhe apaga snapshot algum.
 #
-# O resultado vira métrica do Prometheus → o HUD mostra "backup em dia / parcial / falhou / atrasado".
+# O resultado vira métrica do Prometheus → o painel mostra "backup em dia / parcial / falhou / atrasado".
 set -Eeuo pipefail
 
 # Caminhos substituíveis por variável só para os testes automáticos (scripts/tests/test_backup.py).

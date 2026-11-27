@@ -344,7 +344,7 @@ toca. O bot **só envia** — ninguém controla o Charles pelo Telegram.
 ## 11. Checklist final
 
 - [ ] `charles-admin check` no backend termina com "Tudo certo."
-- [ ] O painel mostra os 3 nós **online** e o reator verde (ou com motivos que você entende)
+- [ ] O painel mostra os 3 nós **online** (visão Infra) e o status geral verde (ou com motivos que você entende)
 - [ ] O terminal do painel abre o Claude; feche a aba e abra de novo — a conversa continua
 - [ ] Botão **Bloquear** esconde o terminal; o PIN desbloqueia
 - [ ] Painel **Internet** mostra "Internet OK" e o roteador respondendo

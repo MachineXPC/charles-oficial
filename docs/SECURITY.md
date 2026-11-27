@@ -119,7 +119,12 @@ sondas primeiro e o Core por último (OPERATIONS.md → "Atualizar").
 - **Bloqueio por inatividade validado no servidor** (não depende do JavaScript): após 10 min sem
   atividade, a sessão só enxerga o status geral até o PIN.
 - **CSRF**: toda requisição que altera algo precisa vir da origem do painel.
-- **Escopos**: tokens de API nunca recebem `terminal`; o token do MCP não administra nada.
+- **Escopos**: tokens de API nunca recebem `terminal` nem `agentes:decide`; o token do MCP não
+  administra nada; o token do hook dos agentes só relata (`agentes:report`).
+- **Decisões dos agentes** (aprovar/negar/responder, trocar o modo, chat): só a sessão do painel
+  desbloqueada, com o **PIN a cada decisão** (erros contam junto com os do desbloqueio) e auditoria.
+  Irreversível nunca é aprovado sozinho, em modo nenhum. O primeiro a decidir vence (HTTP 409 para
+  os outros). Detalhes: [AGENTES.md](AGENTES.md).
   `services:restart` permite reiniciar os serviços da lista fechada, com intervalo mínimo de 1 min
   por serviço e registro na auditoria; o Claude não pode reiniciar a própria sessão. A auditoria
   distingue **aceito** (`service_restart`, só depois de o systemd aceitar), **agendado**
@@ -135,7 +140,7 @@ sondas primeiro e o Core por último (OPERATIONS.md → "Atualizar").
 - Todo dado externo (sondas, Prometheus, Telegram) é validado antes de usar: um nó comprometido não
   derruba o Core.
 
-### Interface (HUD)
+### Interface (painel)
 - **CSP estrita**: só scripts/estilos do próprio servidor, nada inline, nada de terceiros.
 - Nenhum dado vira HTML (`textContent` sempre). Um teste automático proíbe `innerHTML`, `eval`,
   scripts e estilos embutidos.
@@ -143,6 +148,11 @@ sondas primeiro e o Core por último (OPERATIONS.md → "Atualizar").
   `javascript:`, `data:` etc.), e o painel só transforma em `<a>` o que começa com `http(s)://`
   (com `rel="noopener noreferrer"`). Caminhos aparecem como texto: o Core não abre arquivos.
 - O terminal é testado antes de abrir; travar a tela **remove** o terminal (fecha o WebSocket).
+- O editor (`/editor/`, code-server na máquina dos agentes) passa pela mesma checagem do terminal
+  (`forward_auth`), tem senha própria e a porta dele só aceita o Pi Backend ([EDITOR.md](EDITOR.md)).
+  Travar a tela também o remove da página.
+- O app de tela cheia (`app/`) abre a mesma página sem Node, isolada e em sandbox; só navega no
+  endereço do Charles e aceita o HTTPS interno só pela autoridade raiz ([APP.md](APP.md)).
 - Origem do WebSocket do terminal checada duas vezes (Core e ttyd `--check-origin`).
 
 ### Painel físico (Display)

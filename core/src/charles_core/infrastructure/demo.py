@@ -1,4 +1,4 @@
-"""Adaptadores de DEMONSTRAÇÃO: dados sintéticos para ver o HUD sem o hardware real.
+"""Adaptadores de DEMONSTRAÇÃO: dados sintéticos para ver o painel sem o hardware real.
 Nunca são usados com demo.enabled = false."""
 
 from __future__ import annotations

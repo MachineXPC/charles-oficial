@@ -254,6 +254,7 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
             barramento,
             Modo(settings.agentes.modo),
             avisar=build_decision_notice(settings, db),
+            auditoria=SqliteAuditLog(db),
         ),
         barramento=barramento,
         workspace=WorkspaceService(projects, SqliteEntryRepository(db), activity, tasks, clock),

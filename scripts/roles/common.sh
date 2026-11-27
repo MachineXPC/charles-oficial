@@ -83,7 +83,7 @@ APT::Periodic::AutocleanInterval "7";
 EOF
   put "$REPO_ROOT/deploy/common/apt-52charles-unattended" /etc/apt/apt.conf.d/52charles-unattended
   systemctl enable --now unattended-upgrades >/dev/null 2>&1 || true
-  ok "unattended-upgrades ativo (sem reboot automático; o HUD avisa quando precisar)"
+  ok "unattended-upgrades ativo (sem reboot automático; o painel avisa quando precisar)"
 }
 
 setup_fail2ban() {
@@ -98,7 +98,7 @@ setup_fail2ban() {
   put "$REPO_ROOT/deploy/common/logrotate-charles-security" /etc/logrotate.d/charles-security
   systemctl enable fail2ban >/dev/null 2>&1
   systemctl restart fail2ban
-  ok "fail2ban protegendo o SSH (bloqueios aparecem no globo do HUD)"
+  ok "fail2ban protegendo o SSH (bloqueios aparecem no globo da bancada)"
 }
 
 setup_firewall() {

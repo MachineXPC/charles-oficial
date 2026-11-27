@@ -11,6 +11,7 @@ from ..domain.agentes import (
     Decisao,
     Estado,
     EstadoPasso,
+    Mensagem,
     Passo,
     Risco,
     StatusDecisao,
@@ -59,6 +60,18 @@ def _decisao(r: sqlite3.Row) -> Decisao:
         criada_em=from_db_required(r["criada_em"]),
         resolvida_em=from_db(r["resolvida_em"]),
         resolvida_por=r["resolvida_por"],
+        resposta=r["resposta"],
+    )
+
+
+def _mensagem(r: sqlite3.Row) -> Mensagem:
+    return Mensagem(
+        id=r["id"],
+        agente=r["agente"],
+        texto=r["texto"],
+        autor=r["autor"],
+        criada_em=from_db_required(r["criada_em"]),
+        entregue_em=from_db(r["entregue_em"]),
     )
 
 
@@ -146,15 +159,23 @@ class SqliteAgentesRepository:
             row = conn.execute("SELECT * FROM decisoes WHERE id = ?", (cur.lastrowid,)).fetchone()
         return _decisao(row)
 
-    def resolver(self, agente: str, chave: str, status: StatusDecisao, por: str, em: datetime) -> Decisao | None:
+    def resolver(
+        self,
+        agente: str,
+        chave: str,
+        status: StatusDecisao,
+        por: str,
+        em: datetime,
+        resposta: str | None = None,
+    ) -> Decisao | None:
         """Resolve a decisão pendente (agente + chave). Atômico: UPDATE ... WHERE status = 'pendente'.
         Se duas pessoas (ou o terminal e o painel) resolverem ao mesmo tempo, só a primeira vale —
         a outra recebe None. É a regra "o primeiro clique vence"."""
         with self._db.transaction() as conn:
             row = conn.execute(
-                "UPDATE decisoes SET status = ?, resolvida_em = ?, resolvida_por = ?"
+                "UPDATE decisoes SET status = ?, resolvida_em = ?, resolvida_por = ?, resposta = ?"
                 " WHERE agente = ? AND chave = ? AND status = 'pendente' RETURNING *",
-                (status.value, to_db(em), por, agente, chave),
+                (status.value, to_db(em), por, resposta, agente, chave),
             ).fetchone()
         return _decisao(row) if row else None
 
@@ -184,3 +205,60 @@ class SqliteAgentesRepository:
                 (limite,),
             ).fetchall()
         return [_decisao(r) for r in rows]
+
+    def decisao(self, decisao_id: int) -> Decisao | None:
+        with self._db.connect() as conn:
+            row = conn.execute("SELECT * FROM decisoes WHERE id = ?", (decisao_id,)).fetchone()
+        return _decisao(row) if row else None
+
+    def ultima(self, agente: str, chave: str) -> Decisao | None:
+        """A decisão mais recente desta ação (é o que o hook consulta enquanto espera você)."""
+        with self._db.connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM decisoes WHERE agente = ? AND chave = ? ORDER BY id DESC LIMIT 1", (agente, chave)
+            ).fetchone()
+        return _decisao(row) if row else None
+
+    # ------------------------------------------------------------ modo
+    def config(self, chave: str) -> str | None:
+        with self._db.connect() as conn:
+            row = conn.execute("SELECT valor FROM agentes_config WHERE chave = ?", (chave,)).fetchone()
+        return str(row["valor"]) if row else None
+
+    def salvar_config(self, chave: str, valor: str) -> None:
+        with self._db.transaction() as conn:
+            conn.execute(
+                "INSERT INTO agentes_config (chave, valor) VALUES (?, ?)"
+                " ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor",
+                (chave, valor),
+            )
+
+    # ------------------------------------------------------------ chat
+    MAX_MENSAGENS = 500
+
+    def enviar(self, agente: str, texto: str, autor: str, em: datetime) -> Mensagem:
+        with self._db.transaction() as conn:
+            cur = conn.execute(
+                "INSERT INTO agentes_mensagens (agente, texto, autor, criada_em) VALUES (?, ?, ?, ?)",
+                (agente, texto, autor, to_db(em)),
+            )
+            row = conn.execute("SELECT * FROM agentes_mensagens WHERE id = ?", (cur.lastrowid,)).fetchone()
+            conn.execute(
+                "DELETE FROM agentes_mensagens WHERE id <= (SELECT MAX(id) FROM agentes_mensagens) - ?",
+                (self.MAX_MENSAGENS,),
+            )
+        return _mensagem(row)
+
+    def retirar(self, agente: str, em: datetime) -> list[Mensagem]:
+        """Entrega as mensagens pendentes do agente. Atômico: cada mensagem é entregue uma vez só."""
+        with self._db.transaction() as conn:
+            rows = conn.execute(
+                "UPDATE agentes_mensagens SET entregue_em = ? WHERE agente = ? AND entregue_em IS NULL RETURNING *",
+                (to_db(em), agente),
+            ).fetchall()
+        return sorted((_mensagem(r) for r in rows), key=lambda m: m.id)
+
+    def mensagens(self, limite: int) -> list[Mensagem]:
+        with self._db.connect() as conn:
+            rows = conn.execute("SELECT * FROM agentes_mensagens ORDER BY id DESC LIMIT ?", (limite,)).fetchall()
+        return [_mensagem(r) for r in rows]

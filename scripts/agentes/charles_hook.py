@@ -2,14 +2,21 @@
 """Hook do Claude Code que conta ao Charles o que cada agente está fazendo.
 
 Roda na máquina dos agentes (NÃO nos Pis), chamado pelo próprio Claude Code a cada evento
-(início, pedido, ação, pedido de permissão, fim...). Ele só RELATA: nunca aprova, nunca bloqueia
-e nunca escreve nada na saída (o que um hook imprime pode virar contexto do Claude).
+(início, pedido, ação, pedido de permissão, fim...). Ele relata tudo ao Core e, em três momentos,
+espera você na bancada do Charles:
+  - pedido de permissão (PermissionRequest): aprovado/negado por você no painel, ou pelo modo
+    (autônomo aprova o que é de risco normal; manual nega); sem resposta, cai no terminal;
+  - pergunta (AskUserQuestion): a resposta que você escolher no painel vai para o agente;
+  - fim da vez (Stop): mensagens que você mandou pelo chat fazem o agente continuar.
+Fora disso, não escreve nada na saída (o que um hook imprime pode virar contexto do Claude).
 
 Configuração (no arquivo ~/.config/charles/hook.env, uma por linha, ou no ambiente):
   CHARLES_URL         endereço do Core, ex.: https://charles.home.arpa   (obrigatório)
   CHARLES_TOKEN_FILE  arquivo com o token de escopo agentes:report (padrão: ~/.config/charles/agentes.token)
   CHARLES_CA_FILE     certificado raiz do Caddy (tls internal), se o Core usar HTTPS próprio
   CHARLES_AGENTE      nome do agente (padrão: nome da pasta do worktree)
+  CHARLES_ESPERA      segundos esperando sua decisão na bancada (padrão 1800; 0 = só no terminal)
+  CHARLES_ESPERA_CHAT segundos esperando uma mensagem sua quando o agente termina (padrão 0)
 
 Teste a configuração com:  python3 charles_hook.py --teste
 Guia completo: docs/AGENTES.md. Só biblioteca padrão do Python 3.9+.
@@ -24,7 +31,9 @@ import re
 import ssl
 import subprocess
 import sys
+import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -202,16 +211,119 @@ def ler_token() -> str:
     return arquivo.read_text(encoding="utf-8").strip()
 
 
-def enviar(evento: dict[str, Any]) -> int:
+def _pedir(caminho: str, corpo: dict[str, Any] | None = None) -> tuple[int, Any]:
+    """Uma chamada ao Core com o token do hook. Devolve (status HTTP, JSON da resposta ou None)."""
     url = validar_url(os.environ.get("CHARLES_URL", ""))
     req = urllib.request.Request(  # noqa: S310 - esquema conferido em validar_url
-        f"{url}/api/v1/agentes/eventos",
-        data=json.dumps(evento, ensure_ascii=False).encode(),
-        method="POST",
+        f"{url}{caminho}",
+        data=None if corpo is None else json.dumps(corpo, ensure_ascii=False).encode(),
+        method="GET" if corpo is None else "POST",
         headers={"Content-Type": "application/json", "Authorization": f"Bearer {ler_token()}"},
     )
     with urllib.request.urlopen(req, timeout=TIMEOUT, context=_contexto_ssl(url)) as resp:  # noqa: S310
-        return int(resp.status)
+        bruto = resp.read()
+        return int(resp.status), (json.loads(bruto) if bruto else None)
+
+
+def enviar(evento: dict[str, Any]) -> int:
+    return _pedir("/api/v1/agentes/eventos", evento)[0]
+
+
+# ------------------------------------------------------------------ etapa 2: esperar você
+def _segundos(var: str, padrao: int) -> int:
+    try:
+        return max(0, int(os.environ.get(var, padrao)))
+    except ValueError:
+        return padrao
+
+
+def esperar_decisao(agente: str, chave: str, limite: float, intervalo: float = 2.0) -> dict[str, Any] | None:
+    """Consulta o Core até você decidir na bancada (ou o tempo acabar). None = sem decisão."""
+    fim = time.monotonic() + limite
+    caminho = f"/api/v1/agentes/decisoes/resposta?{urllib.parse.urlencode({'agente': agente, 'chave': chave})}"
+    while time.monotonic() < fim:
+        try:
+            _, info = _pedir(caminho)
+        except (OSError, ValueError):
+            info = None  # Core fora do ar um instante: tenta de novo
+        if isinstance(info, dict) and info.get("status") in ("aprovada", "negada", "expirada"):
+            return info
+        time.sleep(intervalo)
+    return None
+
+
+def saida_permissao(acao: str, info: dict[str, Any] | None) -> dict[str, Any] | None:
+    """JSON que o Claude Code entende no PermissionRequest (None = deixa o terminal perguntar)."""
+    if acao == "aprovar" or (info and info.get("status") == "aprovada"):
+        return {"hookSpecificOutput": {"hookEventName": "PermissionRequest", "decision": {"behavior": "allow"}}}
+    if acao == "negar" or (info and info.get("status") == "negada"):
+        motivo = (info or {}).get("resposta") or "O Daniel negou pela bancada do Charles."
+        return {
+            "hookSpecificOutput": {
+                "hookEventName": "PermissionRequest",
+                "decision": {"behavior": "deny", "message": motivo},
+            }
+        }
+    return None
+
+
+def saida_pergunta(info: dict[str, Any] | None) -> dict[str, Any] | None:
+    """AskUserQuestion respondida pela bancada: a ferramenta é recusada com a resposta como motivo,
+    que é o que o Claude lê. (O Claude Code não tem um jeito de preencher a resposta por hook.)"""
+    if not info or info.get("status") not in ("aprovada", "negada"):
+        return None
+    if info["status"] == "aprovada":
+        motivo = f"O Daniel respondeu pela bancada do Charles: {info.get('resposta')}. Siga com essa resposta."
+    else:
+        motivo = "O Daniel dispensou a pergunta pela bancada do Charles. Decida você, com cuidado."
+    return {
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": motivo,
+        }
+    }
+
+
+def saida_mensagens(mensagens: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Stop com mensagens suas pendentes: o agente não para e continua a partir delas."""
+    if not mensagens:
+        return None
+    linhas = "\n".join(f"- {m.get('texto', '')}" for m in mensagens)
+    return {"decision": "block", "reason": f"Mensagem do Daniel pela bancada do Charles:\n{linhas}"}
+
+
+def retirar_mensagens(agente: str, espera: float, intervalo: float = 3.0) -> list[dict[str, Any]]:
+    fim = time.monotonic() + espera
+    while True:
+        try:
+            _, corpo = _pedir("/api/v1/agentes/mensagens/retirar", {"agente": agente})
+            msgs = corpo.get("mensagens", []) if isinstance(corpo, dict) else []
+        except (OSError, ValueError):
+            msgs = []
+        if msgs or time.monotonic() >= fim:
+            return msgs
+        time.sleep(intervalo)
+
+
+def reagir(dados: dict[str, Any], relato: dict[str, Any]) -> dict[str, Any] | None:
+    """Envia o relato e, nos eventos em que o Claude Code espera uma resposta, decide o que dizer."""
+    _, corpo = _pedir("/api/v1/agentes/eventos", relato)
+    tipo = relato["tipo"]
+    agente = relato["agente"]
+    espera = _segundos("CHARLES_ESPERA", 1800)
+    if tipo == "permissao":
+        acao = corpo.get("acao", "esperar") if isinstance(corpo, dict) else "esperar"
+        info = esperar_decisao(agente, relato["chave"], espera) if acao == "esperar" and espera else None
+        return saida_permissao(acao, info)
+    if tipo == "pergunta" and espera:
+        return saida_pergunta(esperar_decisao(agente, relato["chave"], espera))
+    if tipo == "parado":
+        msgs = retirar_mensagens(agente, _segundos("CHARLES_ESPERA_CHAT", 0))
+        if msgs:
+            _pedir("/api/v1/agentes/eventos", {**relato, "tipo": "pedido", "resumo": "mensagem da bancada"})
+        return saida_mensagens(msgs)
+    return None
 
 
 def carregar_config(arquivo: Path | None = None) -> None:
@@ -254,7 +366,10 @@ def principal(argv: list[str]) -> int:
         git = info_git(cwd)
         relato = traduzir(dados, nome_do_agente(cwd, git.get("worktree")), git)
         if relato is not None:
-            enviar(relato)
+            saida = reagir(dados, relato)
+            if saida is not None:
+                # A ÚNICA coisa que o hook imprime: a decisão no formato do Claude Code.
+                sys.stdout.write(json.dumps(saida, ensure_ascii=False))
     except Exception:  # noqa: S110 - o hook NUNCA pode atrapalhar o agente
         pass
     return 0  # sempre 0: código 2 bloquearia a ação do agente

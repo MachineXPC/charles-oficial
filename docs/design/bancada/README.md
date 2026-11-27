@@ -2,18 +2,19 @@
 
 Prévia **somente visual** (nada aqui é ligado ao Core). Serve de referência para a implementação.
 
-**Estado da implementação** (`web/bancada/`, guia em [docs/AGENTES.md](../../AGENTES.md)):
+**Estado da implementação** (a bancada é a tela principal da V2, em `web/`; guia dos agentes em [docs/AGENTES.md](../../AGENTES.md)):
 
 | Etapa | O quê | Estado |
 |---|---|---|
 | 1 | Painéis independentes; agentes, plano, atividade e fila "Esperando você" **somente leitura**; cluster 3D e globo | ✅ feito |
-| 2 | Chat e Aprovar/Negar atrás de PIN/2FA (nunca no modo vitrine); trocar o modo pelo painel | a fazer |
-| 3 | App em tela cheia (Electron) com hub e satélites por monitor | a fazer |
-| 4 | Editor (code-server) e terminais | a fazer |
+| 2 | Chat e Aprovar/Negar com PIN (nunca no modo vitrine); trocar o modo pelo painel | ✅ feito |
+| 3 | App em tela cheia (Electron) com hub e satélites por monitor | ✅ feito (validar no PC) |
+| 4 | Editor (code-server) e terminais | ✅ feito (instalar na máquina dos agentes) |
 | 5 | Sessão dedicada no Linux / imagem própria | algum dia |
 
-Ainda não implementado da tela abaixo: árvore de arquivos, editor, terminais, chat e os botões de
-ação (são das etapas 2–4).
+Ainda não implementado da tela abaixo: árvore de arquivos, editor com cursores dos agentes e
+"Assumir controle"/"Travar arquivo" (etapa 4). O terminal do Claude, o chat e os botões de decisão
+já existem.
 
 - `bancada.html` — mockup autossuficiente (HTML + CSS + JS inline, sem dependências). Abra no navegador em 1920×1080.
 - `bancada.png` — captura em 3840×2160 do mesmo arquivo.

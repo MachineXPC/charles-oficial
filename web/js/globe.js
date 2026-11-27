@@ -30,7 +30,6 @@ function slerp(a, b, t) {
 }
 
 export class Globe {
-  // `palette` troca as cores (a bancada usa verde; o HUD clássico, o ciano padrão).
   constructor(canvas, tooltip, describe, palette = {}) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
@@ -45,16 +44,17 @@ export class Globe {
     this.lastFrame = 0;
     this.points = [];
     this.reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // Paleta da V2 (verde sobre grafite). `palette` permite trocar cores pontuais.
     this.colors = {
-      line: "rgba(127, 220, 255, 0.42)",
-      grid: "rgba(127, 220, 255, 0.08)",
-      rim: "rgba(127, 220, 255, 0.35)",
-      accent: css("--accent") || "#1fa6d6",
-      critical: css("--critical") || "#dc3c3d",
-      text: css("--text") || "#d6f3ff",
-      surface: css("--surface") || "#07131f",
-      glowIn: "rgba(31, 166, 214, 0.16)",
-      glowOut: "rgba(3, 11, 20, 0.6)",
+      line: "rgba(123, 224, 90, 0.34)",
+      grid: "rgba(123, 224, 90, 0.07)",
+      rim: "rgba(123, 224, 90, 0.30)",
+      accent: css("--green") || "#7be05a",
+      critical: css("--red") || "#e8604c",
+      text: css("--text") || "#ece9dd",
+      surface: css("--panel") || "#141712",
+      glowIn: "rgba(123, 224, 90, 0.10)",
+      glowOut: "rgba(13, 15, 12, 0.65)",
       ...palette,
     };
     new ResizeObserver(() => this.resize()).observe(canvas);

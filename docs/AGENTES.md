@@ -1,31 +1,44 @@
-# Agentes na bancada (etapa 1: somente leitura)
+# Agentes na bancada
 
 **Agente** = uma sessão do Claude Code trabalhando sozinha num *worktree*/branch próprio.
 (As coletas de monitoramento dos nós se chamam **sondas**; antes também eram "agentes".)
 
-Nesta etapa a bancada só **mostra**:
+Na bancada você:
 
-- quem está trabalhando, no quê, em qual worktree/branch, e o **plano** de cada agente;
-- a fila **"Esperando você"**: pedidos de permissão e perguntas dos agentes, com o **risco** do
-  comando (normal, alto, irreversível);
-- a **atividade** ao vivo.
+- **vê** quem está trabalhando, no quê, em qual worktree/branch, o **plano** de cada agente e a
+  **atividade** ao vivo;
+- **decide** a fila **"Esperando você"**: pedidos de permissão (com o **risco** do comando: normal,
+  alto, irreversível) e perguntas dos agentes. **Cada decisão pede o seu PIN** (ou a senha, se
+  você não tiver PIN). Você também pode responder no terminal do agente: **o primeiro vence**;
+- **escolhe quem dirige** (com PIN):
 
-Quem **aprova ou nega** ainda é você, **no terminal do próprio agente** (o diálogo de permissão do
-Claude Code). Assim que você responde lá, a decisão sai da fila em todas as telas. Aprovar/Negar
-pelo painel chega na etapa 2, atrás de PIN/2FA e nunca no modo vitrine.
+  | Modo | O que acontece com um pedido de permissão |
+  |---|---|
+  | **Autônomo** | risco normal é aprovado sozinho; alto e irreversível vêm para a fila |
+  | **Co-piloto** (padrão) | tudo vem para a fila |
+  | **Manual** | negado na hora: você está dirigindo e os agentes esperam |
+
+  Irreversível **nunca** é aprovado sozinho, em modo nenhum. Perguntas sempre esperam você.
+- **conversa** com os agentes pelo chat: a mensagem chega quando o agente termina a vez, e ele
+  continua a partir dela. Os atalhos `/plano`, `/revisar`, `/testar` e `/explicar` viram pedidos
+  prontos.
+
+Bloqueado (modo vitrine), nada disso aparece: nem a fila, nem os botões, nem o chat.
 
 ## Como funciona
 
 ```
 Claude Code (agente)  ──hook──▶  charles_hook.py  ──HTTPS + token──▶  Charles Core  ──SSE──▶  bancada
-  evento (ação,                   traduz e envia                       guarda e avisa        (hub e
-  pedido de permissão…)           (nunca bloqueia)                     o que mudou            satélites)
+  evento (ação,                   traduz, envia e,                     guarda e avisa        (hub e
+  pedido de permissão…)           se for o caso, espera                o que mudou            satélites)
+                                  a sua decisão          ◀──────────── você decide (PIN) ◀─────┘
 ```
 
 1. O Claude Code chama um **hook** a cada evento (início, pedido, ação, pedido de permissão, fim).
 2. O hook (`scripts/agentes/charles_hook.py`, só biblioteca padrão do Python) traduz o evento e
-   envia ao Core com um **token que só pode relatar** (escopo `agentes:report`): não lê nada, não
-   aprova nada.
+   envia ao Core com um **token que só pode relatar** (escopo `agentes:report`): não lê a bancada e
+   não aprova nada — aprovar é só da sua sessão no painel (escopo `agentes:decide`, que nenhum
+   token pode ter).
 3. O Core esconde segredos (tokens, senhas, chaves) do texto, classifica o risco, guarda e avisa
    todas as janelas abertas pelo fluxo ao vivo (`/api/v1/eventos`, SSE).
 4. Se a decisão ficar esperando e o Telegram estiver ligado, chega um aviso no celular com o nome
@@ -35,11 +48,25 @@ Claude Code (agente)  ──hook──▶  charles_hook.py  ──HTTPS + token�
 |---|---|
 | `SessionStart` | agente aparece (com worktree e branch) |
 | `UserPromptSubmit` | "recebeu um pedido" |
-| `PreToolUse` | ação atual; `TodoWrite` vira o **plano**; `AskUserQuestion` vira **pergunta** na fila |
-| `PermissionRequest` | **decisão** na fila "Esperando você" |
+| `PreToolUse` | ação atual; `TodoWrite` vira o **plano**; `AskUserQuestion` vira **pergunta** na fila e o hook espera a sua resposta |
+| `PermissionRequest` | **decisão** na fila "Esperando você"; o hook **espera** a sua resposta na bancada (ou o modo decide) |
 | `PostToolUse` / `PostToolUseFailure` | a ação rodou: a decisão (se havia) sai como **aprovada no terminal** |
 | `PermissionDenied` | decisão sai como **negada** |
+| `Stop` | o agente terminou a vez; se você mandou mensagem pelo chat, ele **continua** a partir dela |
 | `Stop`, `SessionEnd`, novo pedido | o que estava pendente **expira** (o agente seguiu adiante) |
+
+### Quanto tempo o agente espera você
+
+`CHARLES_ESPERA` (no `hook.env`) é quantos segundos o hook espera a sua decisão na bancada:
+padrão **1800 (30 min)**. Nesse tempo, o diálogo do terminal não aparece (o agente está esperando
+a bancada). Sem resposta, o hook desiste e o terminal pergunta, como antes. Se você prefere
+responder sempre no terminal, use `CHARLES_ESPERA=0`.
+
+Perguntas (`AskUserQuestion`): a resposta que você escolhe na bancada chega ao agente como o motivo
+de a pergunta ter sido "recusada" — é a forma que o Claude Code oferece; ele lê a resposta e segue.
+
+`CHARLES_ESPERA_CHAT` (padrão 0): quantos segundos o agente fica esperando uma mensagem sua no chat
+depois de terminar a vez. Com 0, ele só recebe o que já estava na fila.
 
 ## Onde os agentes rodam
 
@@ -123,8 +150,11 @@ mkdir -p ~/.claude && cp scripts/agentes/settings.exemplo.json ~/.claude/setting
 ⚠️ Se `~/.claude/settings.json` **já existe**, não use `cp` (sobrescreveria suas configurações):
 abra os dois e copie só o bloco `"hooks"`.
 
-Os hooks são `async`: rodam em segundo plano e **nunca atrasam** o agente. O script nunca imprime
-nada e sempre sai com código 0 (código 2 bloquearia a ação do agente).
+Quase todos os hooks são `async`: rodam em segundo plano e **nunca atrasam** o agente. Três são
+síncronos de propósito, porque esperam você: `PermissionRequest`, `PreToolUse` da ferramenta
+`AskUserQuestion` e `Stop`. O script só imprime a decisão no formato do Claude Code e sempre sai
+com código 0 (código 2 bloquearia a ação do agente). Se o Core cair, ele desiste em silêncio e o
+terminal pergunta, como antes.
 
 ## Um worktree por agente
 
@@ -146,12 +176,19 @@ Conflito entre um agente e a sua edição manual vai virar uma decisão na fila 
 
 - O token do hook **só relata** (`agentes:report`): não lê agentes, não aprova, não vê o painel.
   Sessões do painel **nunca** têm esse escopo.
+- **Decidir** (aprovar, negar, responder, trocar o modo, mandar mensagem) exige a sessão do painel
+  **desbloqueada** e, a cada decisão e troca de modo, o **PIN**. PIN errado conta junto com os do
+  desbloqueio: depois do limite, a sessão é encerrada. Toda decisão e troca de modo vai para a
+  auditoria (`charles-admin audit`).
+- No modo **autônomo**, o Claude Code ainda roda dentro das permissões que você configurou nele; o
+  Charles só responde por você o que é de risco normal. Irreversível sempre espera você.
 - O Core esconde segredos (tokens `ghp_…`, `sk-…`, `Bearer …`, `senha=…`, chaves privadas,
   `usuário:senha@` em URLs) **antes** de gravar ou mostrar, e corta textos longos. Mesmo assim,
   evite colar segredos em pedidos aos agentes.
 - Bloqueado (modo vitrine), o painel só mostra **quantas** decisões esperam — nunca quais.
-- O risco ("irreversível") é um **alerta visual**, não uma trava: quem barra é o diálogo de
-  permissão do próprio Claude Code. Não rode agentes com `--dangerously-skip-permissions`.
+- O risco é uma regra simples (padrões de comando), não uma análise perfeita: um comando perigoso
+  escrito de um jeito incomum pode ser classificado como normal. Por isso o padrão é **co-piloto**.
+  Não rode agentes com `--dangerously-skip-permissions` (aí nenhum pedido chega ao Charles).
 
 ## Problemas comuns
 
@@ -167,7 +204,7 @@ Conflito entre um agente e a sua edição manual vai virar uma decisão na fila 
 
 ```toml
 [agentes]
-modo = "copiloto"        # autonomo | copiloto | manual — nesta etapa só aparece no painel
+modo = "copiloto"        # autonomo | copiloto | manual — o padrão; depois você troca pelo painel (PIN)
 aviso_telegram = true    # avisa no celular quando um agente fica esperando você
 max_janelas = 16         # conexões ao vivo (SSE) ao mesmo tempo
 ```

@@ -1,6 +1,6 @@
 // Agentes: quem está trabalhando, no quê, em qual worktree/branch, e o plano de cada um.
-import { h } from "../../../js/dom.js";
-import { ago } from "../../../js/format.js";
+import { h } from "../dom.js";
+import { ago } from "../format.js";
 import { ESTADOS, chip, insignia, moldura, plural, vazio, veuBloqueado } from "../ui.js";
 
 const MODOS = { autonomo: "autônomo", copiloto: "co-piloto", manual: "manual" };
@@ -19,6 +19,20 @@ function detalhes(a) {
     );
   } else {
     partes.push(h("p", { class: "dim", text: "Sem plano ainda (aparece quando o agente usa a lista de tarefas)." }));
+  }
+  if (a.worktree && document.getElementById("v-editor")) {
+    partes.push(
+      h(
+        "div",
+        { class: "exp__acoes" },
+        h("button", {
+          class: "btn btn--small",
+          type: "button",
+          text: "Abrir no editor",
+          on: { click: () => window.dispatchEvent(new CustomEvent("charles:abrir-editor", { detail: a.worktree })) },
+        }),
+      ),
+    );
   }
   partes.push(
     h(

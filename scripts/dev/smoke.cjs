@@ -1,0 +1,386 @@
+// Teste de fumaça do Charles V2 no Chromium (Playwright), com o modo demo rodando.
+// Cobre tudo que a V1 fazia (login, 2FA não, tarefas, projetos, nós, serviços, internet, rede,
+// vitrine, desbloqueio) e o que a V2 trouxe (bancada, agentes, fila, satélites, SSE).
+// Uso: node scripts/dev/smoke.cjs http://127.0.0.1:8700 <senha> <pasta-de-saída>
+const { chromium, devices } = require("playwright");
+
+const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".dev/screens"] = process.argv.slice(2);
+
+(async () => {
+  require("fs").mkdirSync(out, { recursive: true });
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
+  const page = await ctx.newPage();
+  const problems = [];
+  let expected = 0;
+  const watch = (p, tag) => {
+    p.on("console", (m) => {
+      if (!["error", "warning"].includes(m.type())) return;
+      // 401 (sem login / senha errada), 409 (limite de foco), 422 (link perigoso recusado) e 429
+      // (reinício repetido em menos de 1 min) são provocados de propósito pelo roteiro.
+      if (/Failed to load resource.*status of (401|409|422|429)/.test(m.text())) {
+        expected += 1;
+        return;
+      }
+      problems.push(`${tag} ${m.type()}: ${m.text()}`);
+    });
+    p.on("pageerror", (e) => problems.push(`${tag} pageerror: ${e.message}`));
+  };
+  watch(page, "hub");
+  const step = async (name, fn) => {
+    try {
+      await fn();
+      console.log(`OK   ${name}`);
+    } catch (err) {
+      console.log(`FAIL ${name}: ${err.message.split("\n")[0]}`);
+      problems.push(`step ${name}: ${err.message.split("\n")[0]}`);
+      await page.evaluate(() => document.querySelectorAll("dialog[open]").forEach((d) => d.close())).catch(() => {});
+    }
+  };
+  const visao = async (v) => {
+    await page.click(`.ri[data-view=${v}]`);
+    await page.waitForSelector(`#v-${v}:not([hidden])`, { timeout: 3000 });
+  };
+  const semTextoQuebrado = async (p, sel = "body") => {
+    const bad = await p.evaluate((s) => {
+      const found = [];
+      const walker = document.createTreeWalker(document.querySelector(s), NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) if (/\b(null|undefined|NaN)\b/.test(walker.currentNode.textContent)) found.push(walker.currentNode.textContent.trim().slice(0, 60));
+      return found;
+    }, sel);
+    if (bad.length) throw new Error(`texto quebrado na tela: ${bad.join(" | ")}`);
+  };
+
+  // ---------------------------------------------------------------- entrada
+  await step("endereço antigo /bancada/ leva para a V2", async () => {
+    await page.goto(`${base}/bancada/`);
+    await page.waitForURL(`${base}/`);
+  });
+  await step("abre a tela de login", async () => {
+    await page.waitForSelector("#view-login:not([hidden])", { timeout: 5000 });
+    await page.screenshot({ path: `${out}/01-login.png` });
+  });
+  await step("senha errada mostra erro genérico", async () => {
+    await page.fill("#login-user", "daniel");
+    await page.fill("#login-pass", "errada-123");
+    await page.click("#login-form button[type=submit]");
+    await page.waitForFunction(() => document.getElementById("login-msg").textContent.includes("incorretos"), null, { timeout: 5000 });
+  });
+  await step("login como painel fixo abre a bancada ao vivo", async () => {
+    await page.fill("#login-pass", password);
+    await page.check("#login-kiosk");
+    await page.click("#login-form button[type=submit]");
+    await page.waitForSelector("#view-app:not([hidden])", { timeout: 8000 });
+    await page.waitForSelector(".dec");
+    await page.waitForSelector(".arow");
+    await page.waitForSelector("svg.iso polygon");
+    await page.waitForSelector(".pill:has-text('ao vivo')", { timeout: 10000 });
+    await page.waitForTimeout(2500);
+    await page.screenshot({ path: `${out}/02-bancada.png` });
+  });
+  await step("todos os painéis preenchidos", async () => {
+    const info = await page.evaluate(() => ({
+      nodes: document.querySelectorAll("#nodes .node").length,
+      internet: document.querySelectorAll("#internet-probes .dot").length,
+      status: document.getElementById("status-level").textContent,
+      dest: document.querySelectorAll("#dest-rows tr").length,
+      lanes: document.querySelectorAll("#kanban .lane").length,
+      volumes: document.querySelectorAll("#volumes .meter").length,
+      agentes: document.querySelectorAll(".arow").length,
+      decisoes: document.querySelectorAll(".dec").length,
+      scrollW: document.documentElement.scrollWidth,
+    }));
+    console.log("     ", JSON.stringify(info));
+    if (info.nodes !== 3 || info.dest < 3 || info.lanes !== 4 || info.volumes < 1 || !info.status) throw new Error("painel incompleto");
+    if (info.agentes < 3 || info.decisoes < 1) throw new Error("bancada sem agentes ou sem fila");
+    if (info.scrollW > 1920) throw new Error(`rolagem horizontal (${info.scrollW}px)`);
+  });
+  // ---------------------------------------------------------------- etapa 2: decidir pela bancada
+  await step("aprovar pela bancada pede o PIN e o primeiro clique vence", async () => {
+    // Qualquer pedido de permissão pendente (a demo aprova e pede de novo em ciclos).
+    const card = page.locator(".dec:has(.dec__acoes button:has-text('Aprovar'))").first();
+    const id = await card.getAttribute("data-decisao", { timeout: 10000 });
+    await card.locator("button:has-text('Aprovar')").click();
+    await page.waitForSelector("#pin-dialog[open]", { timeout: 3000 });
+    await page.fill("#pin-segredo", "errada-123");
+    await page.click("#pin-dialog button[type=submit]");
+    await page.waitForFunction(() => /incorret/.test(document.querySelector("#pin-dialog .form__msg").textContent), null, { timeout: 5000 });
+    await page.fill("#pin-segredo", password);
+    await page.click("#pin-dialog button[type=submit]");
+    await page.waitForSelector("#pin-dialog:not([open])", { state: "attached", timeout: 5000 });
+    await page.waitForSelector(`.dec[data-decisao='${id}']`, { state: "detached", timeout: 10000 });
+    await page.waitForFunction(() => /aprovada · painel/.test(document.querySelector(".rlist")?.textContent ?? ""), null, { timeout: 10000 });
+  });
+  await step("responder uma pergunta do agente pela bancada", async () => {
+    // A demo refaz a pergunta ~10 s depois de respondida (para o roteiro poder rodar de novo).
+    const card = page.locator(".dec:has-text('homelab-docs')").first();
+    await card.locator("button:has-text('Caddy')").click({ timeout: 30000 });
+    await page.waitForSelector("#pin-dialog[open]", { timeout: 3000 });
+    if ((await page.inputValue("#pin-resposta")) !== "Caddy") throw new Error("resposta não veio preenchida");
+    await page.fill("#pin-segredo", password);
+    await page.click("#pin-dialog button[type=submit]");
+    await page.waitForFunction(() => /→ Caddy/.test(document.querySelector(".rlist")?.textContent ?? ""), null, { timeout: 10000 });
+    await page.screenshot({ path: `${out}/02b-decidir.png` });
+  });
+  await step("trocar o modo pede o PIN (autônomo e volta para co-piloto)", async () => {
+    for (const modo of ["Autônomo", "Co-piloto"]) {
+      await page.click(`.seg button:has-text('${modo}')`);
+      await page.waitForSelector("#pin-dialog[open]", { timeout: 3000 });
+      await page.fill("#pin-segredo", password);
+      await page.click("#pin-dialog button[type=submit]");
+      await page.waitForSelector(`.seg button.on:has-text('${modo}')`, { timeout: 10000 });
+    }
+  });
+  await step("chat: mandar mensagem para um agente", async () => {
+    await page.selectOption("#chat-agente", "web-hud");
+    await page.click(".chat__atalhos .chip:has-text('/testar')");
+    await page.click(".chat__form button[type=submit]");
+    await page.waitForFunction(() => /rode os testes/i.test(document.querySelector(".chat__lista").textContent), null, { timeout: 10000 });
+  });
+
+  // ---------------------------------------------------------------- tarefas
+  await step("tarefas: criar e respeitar o limite de foco", async () => {
+    await visao("tarefas");
+    await page.fill("#task-title", "Tarefa criada pelo teste");
+    await page.selectOption("#task-column", "doing");
+    await page.click("#task-form button[type=submit]");
+    await page.waitForFunction(() => document.getElementById("kanban").textContent.includes("Tarefa criada pelo teste"), null, { timeout: 5000 });
+    await page.fill("#task-title", "Quarta em andamento");
+    await page.selectOption("#task-column", "doing");
+    await page.click("#task-form button[type=submit]");
+    await page.waitForFunction(() => document.getElementById("task-msg").textContent.includes("limite"), null, { timeout: 5000 });
+  });
+  await step("tarefas: projeto, prazo, filtro e edição", async () => {
+    const title = `Revisar backup ${Date.now() % 100000}`;
+    await page.fill("#task-title", title);
+    await page.selectOption("#task-column", "next");
+    await page.fill("#task-project", "Homelab");
+    const pastDue = new Date(Date.now() - 3 * 86400000).toISOString().slice(0, 10);
+    await page.fill("#task-due", pastDue);
+    await page.click("#task-form button[type=submit]");
+    await page.waitForFunction((t) => document.getElementById("kanban").textContent.includes(t), title, { timeout: 5000 });
+    const overdue = await page.evaluate(
+      (t) => [...document.querySelectorAll("#kanban .task")].some((li) => li.textContent.includes(t) && li.textContent.includes("Atrasada")),
+      title,
+    );
+    if (!overdue) throw new Error("tarefa vencida não aparece como atrasada");
+    await page.click("#project-filter .chip:has-text('ADS')");
+    const onlyAds = await page.evaluate(() => [...document.querySelectorAll("#kanban .task .proj")].every((el) => el.textContent === "ADS"));
+    if (!onlyAds) throw new Error("filtro por projeto mostrou outro projeto");
+    await page.click("#project-filter .chip:has-text('Todos')");
+    await page.click(`#kanban button.task__title:has-text('${title}')`);
+    await page.waitForSelector("#task-dialog[open]", { timeout: 3000 });
+    await page.fill("#edit-due", "");
+    await page.fill("#edit-notes", "conferir o dump");
+    await page.click("#task-edit button[type=submit]");
+    await page.waitForFunction(() => !document.getElementById("task-dialog").open, null, { timeout: 5000 });
+    await page.screenshot({ path: `${out}/03-tarefas.png` });
+  });
+
+  // ---------------------------------------------------------------- projetos
+  await step("projetos: projeto, contexto, tarefa, subtarefa, registros e cronograma", async () => {
+    await visao("projetos");
+    await page.waitForSelector(".ws__item", { timeout: 5000 });
+    const name = `Computador Ternário ${Date.now() % 100000}`;
+    await page.fill("#ws-new-name", name);
+    await page.click("#ws-new button[type=submit]");
+    await page.waitForFunction((n) => document.querySelector(".ws__name")?.textContent === n, name, { timeout: 5000 });
+    await page.fill("#ws-f-objectives", "ULA ternária funcionando no simulador");
+    await page.fill("#ws-f-context", "Simular antes de montar qualquer hardware.");
+    await page.locator("form:has(#ws-f-context) button[type=submit]").click();
+    await page.waitForFunction(() => [...document.querySelectorAll(".ws__box li")].some((li) => li.textContent.includes("editou")), null, { timeout: 5000 });
+    await page.fill("#ws-task-title", "Escrever o simulador");
+    await page.locator("form:has(#ws-task-title) button[type=submit]").click();
+    await page.waitForSelector(".ws__task", { timeout: 5000 });
+    await page.selectOption("#ws-task-parent", { index: 1 });
+    await page.fill("#ws-task-title", "Tabela verdade da soma");
+    await page.locator("form:has(#ws-task-title) button[type=submit]").click();
+    await page.waitForSelector(".ws__subtasks li", { timeout: 5000 });
+    await page.locator(".ws__subtasks input[type=checkbox]").first().check();
+    await page.waitForFunction(() => document.querySelector(".ws__task")?.textContent.includes("1/1 subtarefas"), null, { timeout: 5000 });
+    await page.click(".ws__add summary");
+    await page.selectOption("#ws-entry-kind", "milestone");
+    await page.fill("#ws-entry-title", "Simulador da ULA pronto");
+    await page.fill("#ws-entry-date", "2027-03-01");
+    await page.locator("form:has(#ws-entry-title) button[type=submit]").click();
+    await page.waitForSelector(".ws__timeline li", { timeout: 5000 });
+    await page.selectOption("#ws-entry-kind", "hypothesis");
+    await page.fill("#ws-entry-title", "Base 3 economiza dígitos");
+    await page.fill("#ws-entry-url", "javascript:alert(1)");
+    await page.locator("form:has(#ws-entry-title) button[type=submit]").click();
+    await page.waitForFunction(() => document.getElementById("ws-msg").textContent.includes("http"), null, { timeout: 5000 });
+    if ((await page.inputValue("#ws-entry-title")) !== "Base 3 economiza dígitos") throw new Error("erro apagou o que foi digitado");
+    await page.fill("#ws-entry-url", "https://en.wikipedia.org/wiki/Ternary_computer");
+    await page.locator("form:has(#ws-entry-title) button[type=submit]").click();
+    await page.waitForSelector(".ws__entry a[href^='https://en.wikipedia.org']", { timeout: 5000 });
+    await semTextoQuebrado(page, "#v-projetos");
+    await page.screenshot({ path: `${out}/04-projetos.png` });
+    await visao("tarefas");
+    await page.waitForFunction(() => [...document.querySelectorAll("#kanban .tag")].some((t) => t.textContent === "☑ 1/1"), null, { timeout: 35000 });
+  });
+
+  // ---------------------------------------------------------------- terminal
+  await step("terminal: abre na visão própria", async () => {
+    await visao("terminal");
+    await page.waitForFunction(() => document.getElementById("terminal-slot").childElementCount > 0, null, { timeout: 5000 });
+    await page.click("#btn-terminal-max");
+    if (!(await page.$eval("#terminal-panel", (el) => el.classList.contains("is-max")))) throw new Error("não expandiu");
+    await page.click("#btn-terminal-max");
+  });
+
+  await step("editor: visão própria e 'Abrir no editor' a partir de um agente", async () => {
+    await visao("bancada");
+    const agente = page.locator(".arow[aria-expanded='true']").first();
+    if (!(await agente.count())) await page.locator(".arow").first().click();
+    await page.click(".exp__acoes button:has-text('Abrir no editor')");
+    await page.waitForSelector("#v-editor:not([hidden])", { timeout: 3000 });
+    await page.waitForFunction(() => document.getElementById("editor-slot").textContent.includes("Editor"), null, { timeout: 5000 });
+    const pastas = await page.$$eval("#editor-pasta option", (os) => os.length);
+    if (pastas < 2) throw new Error("os worktrees dos agentes não aparecem no editor");
+  });
+
+  // ---------------------------------------------------------------- infra
+  await step("nós: histórico (gráficos, dica, 7 dias, tabela)", async () => {
+    await visao("infra");
+    await page.click("#nodes .node__name:has-text('Pi Display')");
+    await page.waitForSelector("#node-dialog[open]", { timeout: 3000 });
+    await page.waitForFunction(() => document.querySelectorAll("#node-charts .chart__line").length === 5, null, { timeout: 8000 });
+    const box = await page.locator("#chart-cpu svg").boundingBox();
+    await page.mouse.move(box.x + box.width * 0.6, box.y + box.height / 2);
+    await page.waitForFunction(() => !document.querySelector("#chart-cpu .chart__tip").hidden, null, { timeout: 3000 });
+    await page.screenshot({ path: `${out}/05-historico.png` });
+    await page.click("#node-range .chip[data-hours='168']");
+    await page.waitForFunction(() => document.getElementById("history-caption").textContent.includes("dia"), null, { timeout: 8000 });
+    const rows = await page.evaluate(() => document.querySelectorAll("#history-rows tr").length);
+    if (rows < 7) throw new Error(`tabela de 7 dias com ${rows} linhas`);
+    await page.click("#node-close");
+  });
+  await step("cluster 3D: clicar num nó abre o histórico dele", async () => {
+    await page.click(".rack__node:has-text('Storage')");
+    await page.waitForSelector("#node-dialog[open]", { timeout: 3000 });
+    if (!(await page.textContent("#node-dialog-title")).includes("Storage")) throw new Error("abriu o nó errado");
+    await page.click("#node-close");
+  });
+  await step("serviços do backend: reiniciar com confirmação", async () => {
+    await page.click("#nodes .node__name:has-text('Pi Backend')");
+    await page.waitForSelector("#node-services .service", { timeout: 8000 });
+    const restart = page.locator("#node-services li.service:has-text('Terminal web') button");
+    await restart.click();
+    if ((await restart.textContent()) !== "Confirmar?") throw new Error("reinício sem pedir confirmação");
+    await restart.click();
+    await page.waitForFunction(() => /Reiniciando|há pouco/.test(document.querySelector("#node-services .form__msg").textContent), null, { timeout: 5000 });
+    await page.click("#node-close");
+  });
+  await step("internet: painel, quedas, latência e 7 dias", async () => {
+    await page.waitForFunction(() => document.querySelectorAll("#internet-probes .dot").length >= 5, null, { timeout: 8000 });
+    const meta = await page.textContent("#internet-meta");
+    if (!/^hoje \d+(,\d)?% · \d+ quedas?$/.test(meta)) throw new Error(`resumo do dia estranho: ${meta}`);
+    await page.click("#internet-open");
+    await page.waitForSelector("#net-dialog[open]", { timeout: 3000 });
+    await page.waitForFunction(() => document.querySelectorAll("#net-timeline .timeline__out").length === 2, null, { timeout: 8000 });
+    await page.screenshot({ path: `${out}/06-internet.png` });
+    await page.click("#net-range .chip[data-hours='168']");
+    await page.waitForFunction(() => document.querySelectorAll("#net-timeline .timeline__out").length === 4, null, { timeout: 8000 });
+    await page.click("#net-close");
+    await page.screenshot({ path: `${out}/07-infra.png` });
+  });
+  await step("globo: passar o mouse mostra detalhes", async () => {
+    const box = await page.locator(".globe canvas").boundingBox();
+    let found = false;
+    for (let x = box.x + 10; x < box.x + box.width && !found; x += 8) {
+      for (let y = box.y + 10; y < box.y + box.height && !found; y += 8) {
+        await page.mouse.move(x, y);
+        found = await page.evaluate(() => !document.querySelector(".globe .tip").hidden);
+      }
+    }
+    if (!found) throw new Error("nenhum ponto com dica encontrado");
+  });
+
+  // ---------------------------------------------------------------- satélite, vitrine e desbloqueio
+  const sat = await ctx.newPage();
+  watch(sat, "satélite");
+  await step("satélite (painel solto) abre sozinho", async () => {
+    await sat.setViewportSize({ width: 900, height: 700 });
+    await sat.goto(`${base}/painel.html?p=decisoes`);
+    await sat.waitForSelector(".dec");
+  });
+  await step("bloquear: vitrine no hub e no satélite (pelo servidor)", async () => {
+    await visao("tarefas");
+    await page.click("#btn-lock");
+    await page.waitForSelector("#lock-card:not([hidden])", { timeout: 5000 });
+    await sat.waitForSelector(".veil", { timeout: 25000 });
+    await page.waitForTimeout(1500);
+    const info = await page.evaluate(() => ({
+      terminal: document.getElementById("terminal-slot").childElementCount + document.getElementById("editor-slot").childElementCount,
+      tasks: document.getElementById("kanban").childElementCount,
+      dests: document.getElementById("dest-rows").childElementCount,
+      ws: document.getElementById("ws-detail").childElementCount + document.getElementById("ws-list").childElementCount,
+      agentes: document.querySelectorAll(".arow").length,
+      decidir: document.querySelectorAll(".dec__acoes, .chat__form:not([hidden])").length,
+      nodes: document.querySelectorAll("#nodes .node").length,
+      internet: document.querySelectorAll("#internet-probes .dot").length,
+      infraVisivel: !document.getElementById("v-infra").hidden,
+      tarefasVisivel: !document.getElementById("v-tarefas").hidden,
+    }));
+    console.log("     ", JSON.stringify(info));
+    if (info.terminal || info.tasks || info.dests || info.ws || info.agentes || info.decidir) {
+      throw new Error("conteúdo sensível (ou botões de decisão) continuou na página bloqueada");
+    }
+    if (info.nodes !== 3 || !(info.internet >= 5) || !info.infraVisivel || info.tarefasVisivel) throw new Error("vitrine não mostra o status");
+    if (await sat.locator(".dec").count()) throw new Error("satélite continuou mostrando a fila");
+    await page.screenshot({ path: `${out}/08-vitrine.png` });
+  });
+  await step("satélite bloqueado: desbloquear no hub e voltar para a janela", async () => {
+    await sat.click(".veil a");
+    await sat.waitForSelector("#unlock-secret", { state: "visible", timeout: 8000 });
+    await sat.fill("#unlock-secret", password);
+    await sat.press("#unlock-secret", "Enter");
+    await sat.waitForURL(`${base}/painel.html?p=decisoes`, { timeout: 10000 });
+    await sat.waitForSelector(".dec", { timeout: 10000 });
+  });
+  await step("hub volta sozinho depois do desbloqueio (pelo servidor)", async () => {
+    await page.waitForSelector("#lock-card[hidden]", { state: "attached", timeout: 25000 });
+    await page.waitForSelector("#v-tarefas:not([hidden])", { timeout: 5000 });
+  });
+  await step("?voltar= para outro site é ignorado", async () => {
+    await sat.goto(`${base}/?voltar=${encodeURIComponent("https://exemplo.com/painel.html?p=x")}`);
+    await sat.waitForTimeout(1500);
+    if (!sat.url().startsWith(base)) throw new Error(`foi para ${sat.url()}`);
+  });
+
+  // ---------------------------------------------------------------- outros tamanhos de tela
+  for (const [nome, opts] of [
+    ["notebook 1366×768", { viewport: { width: 1366, height: 768 } }],
+    ["celular", devices["iPhone 13"]],
+  ]) {
+    await step(`${nome}: todas as visões sem rolagem lateral`, async () => {
+      const c = await browser.newContext(opts);
+      await c.addCookies(await ctx.cookies());
+      const p = await c.newPage();
+      watch(p, nome);
+      for (const v of ["bancada", "terminal", "editor", "tarefas", "projetos", "infra"]) {
+        await p.goto(`${base}/#${v}`);
+        await p.waitForSelector(`#v-${v}:not([hidden])`, { timeout: 8000 });
+        await p.waitForTimeout(700);
+        const sobra = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        if (sobra > 0) throw new Error(`${v}: ${sobra}px de rolagem lateral`);
+      }
+      await p.screenshot({ path: `${out}/09-${nome.split(" ")[0]}.png` });
+      await c.close();
+    });
+  }
+
+  await step("nenhum 'null'/'undefined'/'NaN' escrito na tela", async () => {
+    await visao("bancada");
+    await semTextoQuebrado(page);
+  });
+  await step("sair volta para o login", async () => {
+    await page.click("#btn-logout");
+    await page.waitForSelector("#view-login:not([hidden])", { timeout: 5000 });
+  });
+
+  await browser.close();
+  console.log(`\n${expected} resposta(s) 401/409/422/429 esperada(s) pelo roteiro.`);
+  console.log(problems.length ? `PROBLEMAS (${problems.length}):\n${problems.join("\n")}` : "Sem erros de console, CSP ou rede.");
+  process.exit(problems.length ? 1 : 0);
+})();

@@ -193,9 +193,14 @@ export function renderTasks(data) {
         }),
       );
     }
-    lanes.push(head);
+    // Cada coluna do kanban é uma seção própria (na V2 elas ficam lado a lado).
     lanes.push(
-      h("ul", { class: "list", "aria-label": LABEL[column] }, items.length ? items.map(taskRow) : h("li", { class: "empty", text: "—" })),
+      h(
+        "section",
+        { class: `lane lane--${column}` },
+        head,
+        h("ul", { class: "list", "aria-label": LABEL[column] }, items.length ? items.map(taskRow) : h("li", { class: "empty", text: "—" })),
+      ),
     );
   }
   $("kanban").replaceChildren(...lanes);

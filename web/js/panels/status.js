@@ -15,23 +15,19 @@ function iconFor(info) {
   return h("span", { class: `icon ${info.cls}`, "aria-hidden": "true", text: info.icon });
 }
 
-export function renderReactor(overview) {
+// Cartão "Status" (no lugar do reator da V1): nível geral, motivos e a sessão do Claude.
+export function renderStatus(overview) {
   const level = LEVEL[overview.health.level] ?? LEVEL.unknown;
-  const panel = $("reactor-label").closest(".panel");
-  panel.classList.remove("status-ok", "status-warning", "status-critical", "status-unknown");
-  panel.classList.add(level.cls);
-  $("reactor-icon").textContent = level.icon;
-  $("reactor-label").textContent = level.label;
-
   const reasons = overview.health.reasons;
-  $("reactor-reasons").replaceChildren(
+  $("status-level").replaceChildren(statusTag(overview.health.level, level.label));
+  $("status-reasons").replaceChildren(
     ...(reasons.length
       ? reasons.slice(0, 5).map((r) => h("li", {}, iconFor(level), h("span", { text: r })))
       : [h("li", { class: "empty" }, "Todos os sistemas operando normalmente.")]),
   );
   $("topbar-status").textContent = reasons.length
     ? `${level.label}: ${reasons[0]}${reasons.length > 1 ? ` (+${reasons.length - 1})` : ""}`
-    : "Todos os sistemas nominais";
+    : "Todos os sistemas em ordem";
 
   const a = overview.assistant;
   const state = a.running === true ? "ok" : a.running === false ? "warning" : "unknown";

@@ -435,7 +435,8 @@ def test_hook_relata_e_segredo_nao_aparece(client: Any) -> None:
         ),
         headers=h,
     )
-    assert resp.status_code == 204, resp.text
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"acao": "esperar", "modo": "copiloto"}
     assert client.get("/api/v1/agentes", headers=h).status_code == 403  # o hook não lê nada
     leitor = _token(client, ["agentes:read"])
     pend = client.get("/api/v1/agentes/decisoes", headers=leitor).json()["pendentes"]

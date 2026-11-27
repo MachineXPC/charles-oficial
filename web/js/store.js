@@ -2,7 +2,7 @@
 // O servidor é a única fonte da verdade: cada janela busca os dados pela API e ouve o fluxo ao
 // vivo (SSE em /api/v1/eventos), que só diz O QUE mudou. Assim o hub e os satélites em outros
 // monitores mostram sempre a mesma coisa, sem uma janela precisar falar com a outra.
-import { ApiError, api } from "../../js/api.js";
+import { ApiError, api } from "./api.js";
 
 // fonte → de onde vem, quais avisos do SSE pedem releitura, de quanto em quanto tempo consultar
 // mesmo sem aviso, e qual escopo exige (sem ele — ex.: tela bloqueada — a fonte nem é pedida).
@@ -20,13 +20,16 @@ export const FONTES = {
   network: { url: "/api/v1/network", cada: 15_000, escopo: "network:read" },
   internet: { url: "/api/v1/internet", cada: 30_000, escopo: "status:read" },
   storage: { url: "/api/v1/storage", cada: 30_000, escopo: "status:read" },
+  tasks: { url: "/api/v1/tasks", cada: 30_000, escopo: "tasks:read" },
+  mensagens: { url: "/api/v1/agentes/mensagens?limite=40", topicos: ["mensagens"], cada: 60_000, escopo: "agentes:read" },
 };
 
 const SEM_SSE_CADA = 10_000; // sem o fluxo ao vivo, as fontes dos agentes são consultadas mais vezes
 
 export function irParaLogin() {
-  // Volta para esta mesma janela depois do login/desbloqueio (o HUD clássico só aceita /bancada/...).
-  location.href = `/?voltar=${encodeURIComponent(location.pathname + location.search)}`;
+  // O login fica no hub (/). Num satélite, volta para a mesma janela depois de entrar.
+  if (location.pathname === "/" || location.pathname === "/index.html") location.replace("/");
+  else location.href = `/?voltar=${encodeURIComponent(location.pathname + location.search)}`;
 }
 
 export class Store {
@@ -157,7 +160,7 @@ export class Store {
       this.setVivo("ao-vivo");
       this.recarregarTudo(); // pode ter perdido avisos enquanto estava desconectado
     });
-    for (const topico of ["agentes", "decisoes", "atividade"]) {
+    for (const topico of ["agentes", "decisoes", "atividade", "mensagens"]) {
       es.addEventListener(topico, () => {
         for (const f of this.fontes) if (FONTES[f].topicos?.includes(topico)) this.agendar(f, 0);
       });
