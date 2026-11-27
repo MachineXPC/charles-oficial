@@ -4,14 +4,18 @@ Troque um adaptador aqui (ex.: modo demo) sem tocar em domínio, aplicação ou 
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable, Coroutine
 from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import httpx
 
+from .application.agentes import AgentesService
 from .application.auth import AuthService, AuthSettings
+from .application.barramento import Barramento
 from .application.cache import AsyncTTLCache
 from .application.internet import InternetMonitor
 from .application.monitoring import MonitoringService, SondaSnapshots
@@ -30,10 +34,12 @@ from .application.services import ServiceControl
 from .application.storage import StorageService
 from .application.tasks import TaskService
 from .config import ConfigError, SecretStore, Settings
+from .domain.agentes import Decisao, Modo, Risco, TipoDecisao
 from .domain.monitoring import AlertSeverity, NodeInfo, Thresholds
 from .domain.network import HomeLocation
 from .domain.notify import QuietHours, parse_clock
 from .domain.tasks import Column, Priority, TaskDraft
+from .infrastructure.agentes import SqliteAgentesRepository
 from .infrastructure.db import Database
 from .infrastructure.demo import (
     DemoConnectivitySource,
@@ -42,6 +48,7 @@ from .infrastructure.demo import (
     DemoServiceManager,
     DemoSondaGateway,
 )
+from .infrastructure.demo_agentes import seed_demo_agentes, simular
 from .infrastructure.geoip import build_geolocator
 from .infrastructure.prometheus import PrometheusClient, PrometheusConnectivitySource, PrometheusMetricsSource
 from .infrastructure.repositories import (
@@ -73,7 +80,11 @@ class Container:
     storage: StorageService
     services: ServiceControl
     internet: InternetMonitor
+    agentes: AgentesService
+    barramento: Barramento
     notifications: NotificationService | None = None
+    # Tarefas de fundo extras (ex.: a simulação da demo), iniciadas junto com o app.
+    background_jobs: list[tuple[str, Callable[[], Coroutine[Any, Any, None]]]] = field(default_factory=list)
     clients: list[httpx.AsyncClient] = field(default_factory=list)
 
     @property
@@ -189,6 +200,7 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
     nodes = [NodeInfo(n.name, n.label, n.role) for n in settings.nodes]
     snapshots = SondaSnapshots(sondas, cache)
     t = settings.thresholds
+    barramento = Barramento(settings.agentes.max_janelas)
     container = Container(
         settings=settings,
         db=db,
@@ -220,11 +232,23 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
         ),
         services=services,
         internet=InternetMonitor(connectivity, clock, cache),
+        agentes=AgentesService(
+            SqliteAgentesRepository(db),
+            clock,
+            barramento,
+            Modo(settings.agentes.modo),
+            avisar=build_decision_notice(settings, db),
+        ),
+        barramento=barramento,
         clients=clients,
     )
     container.notifications = build_notifications(settings, secrets, container, metrics, db, clients)
     if settings.demo.enabled:
         seed_demo_tasks(container.tasks)
+        seed_demo_agentes(container.agentes)
+        if settings.demo.simulate_agents:
+            agentes = container.agentes
+            container.background_jobs.append(("charles-demo-agentes", lambda: simular(agentes)))
     return container
 
 
@@ -264,6 +288,25 @@ def build_notifications(
         ),
         summary=summary.facts,
     )
+
+
+_RISCO = {Risco.NORMAL: "", Risco.ALTO: " (risco alto)", Risco.IRREVERSIVEL: " (⚠️ irreversível)"}
+
+
+def build_decision_notice(settings: Settings, db: Database) -> Callable[[Decisao], None] | None:
+    """Avisa no Telegram quando um agente fica esperando você. A mensagem leva só o nome do agente
+    e o tipo — nunca o comando (que pode conter caminhos ou dados): os detalhes ficam na bancada."""
+    tg = settings.telegram
+    if tg is None or not tg.enabled or not settings.agentes.aviso_telegram:
+        return None
+    store = SqliteNotificationStore(db)
+    clock = SystemClock()
+
+    def avisar(d: Decisao) -> None:
+        oque = "tem uma pergunta para você" if d.tipo is TipoDecisao.PERGUNTA else "pede sua permissão"
+        store.enqueue(f"⏳ Agente {d.agente} {oque}{_RISCO[d.risco]}. Veja na bancada do Charles.", clock.now())
+
+    return avisar
 
 
 def seed_demo_tasks(tasks: TaskService) -> None:

@@ -5,7 +5,9 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Any
 
+from ..application.agentes import AgenteVisto, Painel
 from ..application.tasks import TaskBoard
+from ..domain.agentes import Atividade, Decisao, Resumo
 from ..domain.internet import InternetReport
 from ..domain.monitoring import Alert, AssistantStatus, Health, NodeHistory, NodeStatus, Overview
 from ..domain.network import Destination, GeoLocation, NetworkPicture, Threat
@@ -244,3 +246,53 @@ def internet(r: InternetReport) -> dict[str, Any]:
         "latency": [[int(t.timestamp()), round(v, 1)] for t, v in r.latency],
         "measured_at": iso(r.measured_at),
     }
+
+
+# ------------------------------------------------------------------ agentes
+def resumo_agentes(r: Resumo) -> dict[str, Any]:
+    return {"ativos": r.ativos, "esperando": r.esperando, "mais_antiga_em": iso(r.mais_antiga_em)}
+
+
+def agente(v: AgenteVisto) -> dict[str, Any]:
+    a = v.agente
+    return {
+        "nome": a.nome,
+        "estado": v.estado.value,
+        "pendentes": v.pendentes,
+        "worktree": a.worktree,
+        "branch": a.branch,
+        "modo_permissao": a.modo_permissao,
+        "ultima_acao": a.ultima_acao,
+        "plano": [{"texto": p.texto, "estado": p.estado.value} for p in a.plano],
+        "iniciado_em": iso(a.iniciado_em),
+        "atualizado_em": iso(a.atualizado_em),
+    }
+
+
+def painel_agentes(p: Painel) -> dict[str, Any]:
+    return {
+        "modo": p.modo.value,
+        "agentes": [agente(v) for v in p.agentes],
+        "resumo": resumo_agentes(p.resumo),
+    }
+
+
+def decisao(d: Decisao) -> dict[str, Any]:
+    return {
+        "id": d.id,
+        "agente": d.agente,
+        "tipo": d.tipo.value,
+        "ferramenta": d.ferramenta,
+        "resumo": d.resumo,
+        "detalhe": d.detalhe,
+        "risco": d.risco.value,
+        "opcoes": list(d.opcoes),
+        "status": d.status.value,
+        "criada_em": iso(d.criada_em),
+        "resolvida_em": iso(d.resolvida_em),
+        "resolvida_por": d.resolvida_por,
+    }
+
+
+def atividade(a: Atividade) -> dict[str, Any]:
+    return {"id": a.id, "agente": a.agente, "em": iso(a.em), "tipo": a.tipo.value, "texto": a.texto}

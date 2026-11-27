@@ -9,6 +9,7 @@ from typing import NoReturn
 from ..domain.auth import (
     ALL_SCOPES,
     LOCKED_SCOPES,
+    SESSION_SCOPES,
     ApiToken,
     Principal,
     Scope,
@@ -215,7 +216,7 @@ class AuthService:
         return Principal(
             kind="session",
             subject=f"user:{session.user_id}",
-            scopes=LOCKED_SCOPES if locked else ALL_SCOPES,
+            scopes=LOCKED_SCOPES if locked else SESSION_SCOPES,
             session_id=session.id,
             locked=locked,
         )

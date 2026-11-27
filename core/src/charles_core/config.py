@@ -138,12 +138,21 @@ class ThresholdsConfig(_Model):
 
 class DemoConfig(_Model):
     enabled: bool = False
+    simulate_agents: bool = True  # agentes de demonstração se mexendo (dá para ver o "ao vivo")
 
 
 class ActionsConfig(_Model):
     """Reinício dos serviços do Charles pelo painel/Claude (lista fechada + regra do polkit)."""
 
     enabled: bool = True
+
+
+class AgentesConfig(_Model):
+    """Agentes (IAs do Claude Code). Na etapa 1 o painel só mostra; trocar de modo vem depois."""
+
+    modo: Literal["autonomo", "copiloto", "manual"] = "copiloto"
+    aviso_telegram: bool = True  # avisa no celular quando um agente fica esperando você
+    max_janelas: Annotated[int, Field(ge=1, le=64)] = 16  # conexões de atualização ao vivo (SSE)
 
 
 class TelegramConfig(_Model):
@@ -188,6 +197,7 @@ class Settings(_Model):
     demo: DemoConfig = DemoConfig()
     actions: ActionsConfig = ActionsConfig()
     telegram: TelegramConfig | None = None
+    agentes: AgentesConfig = AgentesConfig()
     assistant_node: str | None = "backend"
     drive_configured: bool = False
     secrets_dir: Path = Path("/etc/charles/credentials")

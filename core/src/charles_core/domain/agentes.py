@@ -1,0 +1,270 @@
+"""Agentes: as IAs (sessões do Claude Code) que trabalham, cada uma no seu worktree/branch.
+
+Não confundir com as *sondas* (monitoramento dos nós). Aqui ficam só regras puras:
+estados, o que é uma decisão, quanto risco um comando carrega e como esconder segredos
+antes de guardar ou mostrar qualquer texto que veio de um agente."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from enum import StrEnum
+
+from .errors import ValidationFailedError
+
+NOME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,39}$")
+CHAVE_RE = re.compile(r"^[0-9a-f]{16,64}$")
+RESUMO_MAX = 300
+DETALHE_MAX = 2000
+PLANO_MAX = 30
+OPCOES_MAX = 8
+# Sem evento há mais que isto, um agente "trabalhando" aparece como "sem sinal" (a sessão pode ter
+# caído sem avisar). Só muda a exibição: nada é gravado.
+SEM_SINAL_APOS = timedelta(minutes=30)
+
+
+class Estado(StrEnum):
+    TRABALHANDO = "trabalhando"
+    AGUARDANDO = "aguardando"  # tem decisão esperando você
+    OCIOSO = "ocioso"  # terminou a vez e espera um novo pedido
+    SEM_SINAL = "sem_sinal"  # só exibição (ver SEM_SINAL_APOS)
+    ENCERRADO = "encerrado"
+
+
+class TipoEvento(StrEnum):
+    """O que um hook do Claude Code relatou (scripts/agentes/charles_hook.py faz a tradução)."""
+
+    INICIO = "inicio"  # SessionStart
+    PEDIDO = "pedido"  # UserPromptSubmit
+    ACAO = "acao"  # PreToolUse
+    ACAO_OK = "acao_ok"  # PostToolUse
+    ACAO_FALHOU = "acao_falhou"  # PostToolUseFailure
+    PLANO = "plano"  # PreToolUse da ferramenta TodoWrite (a lista de passos)
+    PERMISSAO = "permissao"  # PermissionRequest: vai pedir sua permissão
+    PERGUNTA = "pergunta"  # PreToolUse da ferramenta AskUserQuestion
+    NEGADA = "negada"  # PermissionDenied
+    PARADO = "parado"  # Stop: terminou a vez
+    AVISO = "aviso"  # Notification (ex.: esperando sua resposta)
+    FIM = "fim"  # SessionEnd
+
+
+class TipoDecisao(StrEnum):
+    PERMISSAO = "permissao"
+    PERGUNTA = "pergunta"
+
+
+class Risco(StrEnum):
+    NORMAL = "normal"
+    ALTO = "alto"
+    IRREVERSIVEL = "irreversivel"
+
+    @property
+    def peso(self) -> int:
+        return {Risco.NORMAL: 0, Risco.ALTO: 1, Risco.IRREVERSIVEL: 2}[self]
+
+
+class StatusDecisao(StrEnum):
+    PENDENTE = "pendente"
+    APROVADA = "aprovada"
+    NEGADA = "negada"
+    EXPIRADA = "expirada"  # o agente seguiu adiante (novo pedido, parou ou encerrou)
+
+
+class Modo(StrEnum):
+    """Quem dirige. Na etapa 1 só é exibido (vem do core.toml); trocar pelo painel vem depois."""
+
+    AUTONOMO = "autonomo"
+    COPILOTO = "copiloto"
+    MANUAL = "manual"
+
+
+class EstadoPasso(StrEnum):
+    PENDENTE = "pendente"
+    FAZENDO = "fazendo"
+    FEITO = "feito"
+
+
+@dataclass(frozen=True, slots=True)
+class Passo:
+    texto: str
+    estado: EstadoPasso
+
+
+@dataclass(frozen=True, slots=True)
+class Agente:
+    nome: str
+    estado: Estado
+    sessao: str
+    worktree: str | None
+    branch: str | None
+    modo_permissao: str | None
+    ultima_acao: str | None
+    plano: tuple[Passo, ...]
+    iniciado_em: datetime
+    atualizado_em: datetime
+
+    def estado_em(self, agora: datetime) -> Estado:
+        if self.estado is Estado.TRABALHANDO and agora - self.atualizado_em >= SEM_SINAL_APOS:
+            return Estado.SEM_SINAL
+        return self.estado
+
+
+@dataclass(frozen=True, slots=True)
+class Decisao:
+    id: int
+    agente: str
+    chave: str
+    tipo: TipoDecisao
+    ferramenta: str | None
+    resumo: str
+    detalhe: str | None
+    risco: Risco
+    opcoes: tuple[str, ...]
+    status: StatusDecisao
+    criada_em: datetime
+    resolvida_em: datetime | None
+    resolvida_por: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class Atividade:
+    id: int
+    agente: str
+    em: datetime
+    tipo: TipoEvento
+    texto: str
+
+
+@dataclass(frozen=True, slots=True)
+class Evento:
+    """Um relato já validado de um agente. Textos já passaram por limpar_texto()."""
+
+    agente: str
+    sessao: str
+    tipo: TipoEvento
+    ferramenta: str | None = None
+    resumo: str | None = None
+    detalhe: str | None = None
+    worktree: str | None = None
+    branch: str | None = None
+    modo_permissao: str | None = None
+    chave: str | None = None
+    plano: tuple[Passo, ...] | None = None
+    opcoes: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class Resumo:
+    ativos: int
+    esperando: int
+    mais_antiga_em: datetime | None
+
+
+# ------------------------------------------------------------------ validação
+def validar_nome(nome: str) -> str:
+    limpo = nome.strip().lower()
+    if not NOME_RE.fullmatch(limpo):
+        raise ValidationFailedError("Nome de agente inválido (use a-z, 0-9, '.', '_' e '-', até 40).")
+    return limpo
+
+
+def validar_chave(chave: str | None) -> str | None:
+    if chave is None:
+        return None
+    if not CHAVE_RE.fullmatch(chave):
+        raise ValidationFailedError("Chave de decisão inválida.")
+    return chave
+
+
+# ------------------------------------------------------------------ segredos
+# Um comando pode carregar senha ou token (ex.: "export TOKEN=..."). O Core esconde isso ANTES de
+# gravar ou mostrar: a tela pode estar num monitor que outra pessoa vê, e o texto vai para o banco.
+_SEGREDOS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}"), r"\1 ***"),
+    (
+        re.compile(
+            r"(?i)\b([A-Z0-9_]*(?:token|senha|password|passwd|pwd|secret|segredo|api[_-]?key|apikey|"
+            r"access[_-]?key|private[_-]?key|credential)[A-Z0-9_]*)(\s*[=:]\s*|\s+)(\"[^\"]*\"|'[^']*'|\S+)"
+        ),
+        r"\1\2***",
+    ),
+    (re.compile(r"(?i)(--(?:password|token|secret|api-key)[= ])\S+"), r"\1***"),
+    (re.compile(r"\b(?:sk|pk|rk)-[A-Za-z0-9_-]{16,}"), "***"),  # chaves de API (Anthropic, OpenAI, Stripe...)
+    (re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}|\bgithub_pat_[A-Za-z0-9_]{20,}"), "***"),
+    (re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}"), "***"),  # Slack
+    (re.compile(r"\bAKIA[0-9A-Z]{16}\b"), "***"),  # AWS
+    (re.compile(r"\bcharles_[A-Za-z0-9_-]{20,}"), "***"),  # tokens do próprio Charles
+    (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)"), "***"),
+    (re.compile(r"(?i)(://[^/\s:@]+:)[^@\s/]+@"), r"\1***@"),  # usuário:senha@ em URLs
+)
+_CONTROLE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069]")
+
+
+def ocultar_segredos(texto: str) -> str:
+    for padrao, troca in _SEGREDOS:
+        texto = padrao.sub(troca, texto)
+    return texto
+
+
+def limpar_texto(texto: str | None, limite: int, *, uma_linha: bool = False) -> str | None:
+    """Esconde segredos, tira caracteres de controle (e os que invertem o sentido do texto) e corta."""
+    if texto is None:
+        return None
+    limpo = _CONTROLE.sub("", ocultar_segredos(texto))
+    if uma_linha:
+        limpo = " ".join(limpo.split())
+    limpo = limpo.strip()
+    if len(limpo) > limite:
+        limpo = limpo[: limite - 1].rstrip() + "…"
+    return limpo or None
+
+
+# ------------------------------------------------------------------ risco
+# Ordem importa: a primeira regra que casar decide. Não é uma barreira de segurança (quem barra é
+# o próprio Claude Code, que pede permissão) — serve para ordenar a fila e chamar sua atenção.
+_IRREVERSIVEL = re.compile(
+    r"(?ix)"
+    r"\brm\s+(-[a-z]*[rf][a-z]*\s+)+"  # rm -r / -rf / -f
+    r"|\bgit\s+push\b[^\n]*(\s--force\b|\s-f\b|\s--force-with-lease\b|\s--delete\b|\s:\S)"
+    r"|\bgit\s+reset\s+--hard\b|\bgit\s+clean\s+-[a-z]*f|\bgit\s+branch\s+-D\b"
+    r"|\bgit\s+checkout\s+--\s|\bgit\s+restore\b|\bgit\s+stash\s+(drop|clear)\b|\bgit\s+filter-(branch|repo)\b"
+    r"|\bdrop\s+(table|database|schema)\b|\btruncate\s+table\b|\bdelete\s+from\s+\w+\s*(;|$)"
+    r"|\bmkfs(\.\w+)?\b|\bdd\s+[^\n]*\bof=|\bshred\b|\bwipefs\b|\bfdisk\b|\bparted\b"
+    r"|>\s*/dev/(sd|nvme|mmcblk)|\bchmod\s+-R\s+[0-7]*7[0-7]*\s+/|\bchown\s+-R\s+\S+\s+/(\s|$)"
+    r"|\bdocker\s+(system|volume)\s+prune\b|\bdocker\s+volume\s+rm\b|\bkubectl\s+delete\b"
+    r"|\brestic\s+(forget|prune)\b|\bterraform\s+destroy\b"
+)
+_ALTO = re.compile(
+    r"(?ix)"
+    r"\bsudo\b|\bsu\s|\bgit\s+push\b|\bgit\s+rebase\b|\bgit\s+merge\b|\bgh\s+(pr\s+merge|release)\b"
+    r"|\b(apt|apt-get|dnf|pacman)\s+(install|remove|purge|upgrade)\b|\bpip3?\s+install\b|\bnpm\s+(publish|install\s+-g)\b"
+    r"|\bcurl\b[^\n|]*\|\s*(ba|z)?sh\b|\bwget\b[^\n|]*\|\s*(ba|z)?sh\b"
+    r"|\bsystemctl\s+(stop|restart|disable|mask)\b|\breboot\b|\bshutdown\b|\bpoweroff\b"
+    r"|\bdocker\s+(rm|rmi|stop|kill)\b|\bssh\s|\bscp\s|\brsync\b[^\n]*--delete"
+    r"|\bmv\s|\bchmod\s|\bchown\s|\bcrontab\s+-[er]\b|\bufw\b|\biptables\b"
+)
+_ARQUIVOS_SENSIVEIS = re.compile(
+    r"(?i)(^|/)(\.env(\.|$)|\.git/|\.ssh/|credentials?|secrets?|id_(rsa|ed25519)|\.pem$|\.key$|/etc/)"
+)
+
+
+def classificar_risco(ferramenta: str | None, texto: str | None) -> Risco:
+    alvo = texto or ""
+    if ferramenta in {"Edit", "Write", "MultiEdit", "NotebookEdit"}:
+        return Risco.ALTO if _ARQUIVOS_SENSIVEIS.search(alvo) else Risco.NORMAL
+    if _IRREVERSIVEL.search(alvo):
+        return Risco.IRREVERSIVEL
+    if _ALTO.search(alvo):
+        return Risco.ALTO
+    return Risco.NORMAL
+
+
+def estado_do_passo(raw: str) -> EstadoPasso:
+    # O TodoWrite do Claude Code usa pending / in_progress / completed.
+    return {
+        "completed": EstadoPasso.FEITO,
+        "feito": EstadoPasso.FEITO,
+        "in_progress": EstadoPasso.FAZENDO,
+        "fazendo": EstadoPasso.FAZENDO,
+    }.get(raw, EstadoPasso.PENDENTE)

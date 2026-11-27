@@ -44,7 +44,7 @@ def _merge(base: dict[str, Any], extra: dict[str, Any]) -> dict[str, Any]:
 
 def make_settings(tmp_path: Path, **overrides: Any) -> Settings:
     data: dict[str, Any] = {
-        "demo": {"enabled": True},
+        "demo": {"enabled": True, "simulate_agents": False},
         "secrets_dir": str(tmp_path / "credentials"),
         "server": {"allowed_origins": [ORIGIN], "secure_cookies": True, "web_dir": str(WEB_DIR)},
         "database": {"path": str(tmp_path / "charles.db")},

@@ -1,0 +1,145 @@
+"""Agentes de demonstração (modo demo): os mesmos do mockup da bancada, com um pouco de movimento
+para dar para ver a atualização ao vivo funcionando. Nada aqui roda fora do modo demo."""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import logging
+
+from ..application.agentes import AgentesService
+from ..domain.agentes import EstadoPasso, Evento, Passo, TipoEvento, limpar_texto
+
+log = logging.getLogger(__name__)
+
+PLANO_WEB = [
+    "Ler ARCHITECTURE.md e hud.css",
+    "Esqueleto de agentes.js",
+    "Cartões dos agentes",
+    "PIN no aprovar/negar",
+    "Definir estados e cores",
+    "Fila de decisões",
+    "Atividade ao vivo (SSE)",
+    "Testes e revisão",
+]
+ACOES_WEB = [
+    "Write web/js/panels/agents.js",
+    "Read web/css/hud.css",
+    "Edit web/js/panels/agents.js",
+    "Bash: node --check web/js/panels/agents.js",
+    "Grep: decisionQueue",
+]
+
+
+def _chave(*partes: str) -> str:
+    return hashlib.sha256("|".join(partes).encode()).hexdigest()[:32]
+
+
+def _ev(agente: str, tipo: TipoEvento, **kw: object) -> Evento:
+    branch = f"agent/{agente}"
+    base: dict[str, object] = {
+        "agente": agente,
+        "sessao": f"demo-{agente}",
+        "tipo": tipo,
+        "worktree": f".claude/wt/{agente}",
+        "branch": branch,
+        "modo_permissao": "default",
+    }
+    base.update(kw)
+    for campo in ("resumo", "detalhe"):
+        if isinstance(base.get(campo), str):
+            base[campo] = limpar_texto(str(base[campo]), 300 if campo == "resumo" else 2000)
+    return Evento(**base)  # type: ignore[arg-type]
+
+
+def _plano(feitos: int) -> tuple[Passo, ...]:
+    return tuple(
+        Passo(t, EstadoPasso.FEITO if i < feitos else EstadoPasso.FAZENDO if i == feitos else EstadoPasso.PENDENTE)
+        for i, t in enumerate(PLANO_WEB)
+    )
+
+
+def _pedir_push(agentes: AgentesService) -> None:
+    agentes.registrar(
+        _ev(
+            "refactor-api",
+            TipoEvento.PERMISSAO,
+            ferramenta="Bash",
+            resumo="Bash: git push origin feat/agents-api",
+            detalhe="git push origin feat/agents-api  # envia 3 commits para o GitHub",
+            chave=_chave("refactor-api", "push"),
+        )
+    )
+
+
+def seed_demo_agentes(agentes: AgentesService) -> None:
+    if agentes.painel().agentes:
+        return
+    for nome in ("refactor-api", "homelab-docs", "ads-estudo", "web-hud", "tests-core", "backup-check"):
+        agentes.registrar(_ev(nome, TipoEvento.INICIO))
+        agentes.registrar(_ev(nome, TipoEvento.PEDIDO, resumo=f"tarefa de demonstração para {nome}"))
+    _pedir_push(agentes)
+    agentes.registrar(
+        _ev(
+            "homelab-docs",
+            TipoEvento.PERGUNTA,
+            ferramenta="AskUserQuestion",
+            resumo="Proxy do storage: Caddy ou nginx?",
+            opcoes=("Caddy", "nginx", "Depois"),
+            chave=_chave("homelab-docs", "proxy"),
+        )
+    )
+    agentes.registrar(
+        _ev(
+            "ads-estudo",
+            TipoEvento.PERMISSAO,
+            ferramenta="Bash",
+            resumo="Bash: rm -r ~/atividades/antigas/",
+            detalhe="rm -r ~/atividades/antigas/   # apaga 14 arquivos",
+            chave=_chave("ads-estudo", "rm"),
+        )
+    )
+    agentes.registrar(_ev("web-hud", TipoEvento.PLANO, plano=_plano(2)))
+    agentes.registrar(_ev("web-hud", TipoEvento.ACAO, ferramenta="Write", resumo=ACOES_WEB[0]))
+    agentes.registrar(_ev("tests-core", TipoEvento.ACAO, ferramenta="Bash", resumo="Bash: pytest core/tests -q"))
+    agentes.registrar(_ev("backup-check", TipoEvento.ACAO, ferramenta="Bash", resumo="Bash: restic check"))
+    agentes.registrar(_ev("backup-check", TipoEvento.PARADO))
+
+
+async def simular(agentes: AgentesService, intervalo: float = 6.0) -> None:
+    """Movimento leve: o web-hud avança no plano, os testes andam, o push é aprovado e pedido de novo."""
+    passo = 2
+    tick = 0
+    while True:
+        await asyncio.sleep(intervalo)
+        tick += 1
+        try:
+            acao = ACOES_WEB[tick % len(ACOES_WEB)]
+            agentes.registrar(_ev("web-hud", TipoEvento.ACAO, ferramenta=acao.split(":")[0], resumo=acao))
+            if tick % 2 == 0:
+                feitos = 48 + (tick * 7) % 164
+                agentes.registrar(
+                    _ev(
+                        "tests-core",
+                        TipoEvento.ACAO,
+                        ferramenta="Bash",
+                        resumo=f"Bash: pytest core/tests -q  {feitos}/212",
+                    )
+                )
+            if tick % 8 == 0:
+                passo = passo + 1 if passo < len(PLANO_WEB) else 0
+                agentes.registrar(_ev("web-hud", TipoEvento.PLANO, plano=_plano(passo)))
+            if tick % 12 == 6:  # você "aprovou no terminal": a ação rodou
+                agentes.registrar(
+                    _ev(
+                        "refactor-api",
+                        TipoEvento.ACAO_OK,
+                        ferramenta="Bash",
+                        resumo="Bash: git push origin feat/agents-api",
+                        chave=_chave("refactor-api", "push"),
+                    )
+                )
+            if tick % 12 == 9:
+                _pedir_push(agentes)
+        except Exception:  # pragma: no cover - a demo nunca derruba o Core
+            log.exception("falha na simulação dos agentes")

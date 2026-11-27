@@ -25,6 +25,7 @@ from ..domain.errors import (
     ValidationFailedError,
     WipLimitExceededError,
 )
+from .agentes import agentes_router
 from .middleware import AccessLogMiddleware, BodyLimitMiddleware, SecurityHeadersMiddleware
 from .routes import auth_router, internal_router, status_router, tasks_router
 
@@ -53,11 +54,13 @@ def create_app(container: Container) -> FastAPI:
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         # Avisos no Telegram: tarefa de fundo no mesmo processo (o Core roda com 1 worker só,
         # então não há avisos duplicados).
-        task = None
+        tasks: list[asyncio.Task[None]] = []
         if container.notifications is not None:
-            task = asyncio.create_task(container.notifications.run_forever(), name="charles-avisos")
+            tasks.append(asyncio.create_task(container.notifications.run_forever(), name="charles-avisos"))
+        for name, job in container.background_jobs:
+            tasks.append(asyncio.create_task(job(), name=name))
         yield
-        if task is not None:
+        for task in tasks:
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await task
@@ -97,6 +100,7 @@ def create_app(container: Container) -> FastAPI:
     app.include_router(auth_router)
     app.include_router(status_router)
     app.include_router(tasks_router)
+    app.include_router(agentes_router)
     app.include_router(internal_router)
 
     if server.web_dir.is_dir():
