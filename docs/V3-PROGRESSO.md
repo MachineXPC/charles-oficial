@@ -117,6 +117,9 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - 8h feito (CAB-17 checklists de revisão: preferência `checklists` com 3 modelos de partida,
   validação no servidor, componente `checklist` na Cabine 1 tela (contexto) e 3 telas (centro);
   marcas só na janela).
+- 8i feito (OFI-13 snippets/favoritos: preferência `snippets` validada, segredo recusado pelo
+  `ocultar_segredos`; componente `snippets` na Oficina 1 tela (visão API) e 3 telas (direita); só
+  copia). O "histórico de comandos" do OFI-13 fica para quando houver terminal no painel (OFI-02).
 - **Próximo passo exato (precisa do Daniel / de navegador):** seguir o roteiro de Bloqueios →
   "Virada para a V3": instalar o Chromium do Playwright, `make demo` + `make smoke`, corrigir o que
   falhar, medir o RSS do Core (repouso e com 16 SSE + 3 agentes), e só então trocar o padrão `ui`
@@ -211,6 +214,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 | CAB-08/09 tela | ● | componente `precedentes` (precedentes + regras perguntar/negar) — **não validado no navegador** | Etapa 8f |
 | NUC-11 arquivos | ★ | busca literal nas raízes (rg ou Python), só painel, segredos filtrados; rg real **não validado** (não instalado aqui) | Etapa 8g |
 | CAB-17 | ● | checklists editáveis (preferência validada + componente) — **não validado no navegador** | Etapa 8h |
+| OFI-13 | ● | snippets e favoritos (sem histórico de comandos: falta terminal no painel) — **não validado no navegador** | Etapa 8i |
 | demais | — | pendente | — |
 
 ## 3. Decisões tomadas
@@ -434,7 +438,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - **Oficina ● adiados** (para chegar na Missão, que é ★):
   - OFI-02 terminais múltiplos no painel: precisa de `ttyd` por sessão atrás do Caddy com
     `forward_auth` (mexe em deploy, R14); por ora o "assumir" devolve o comando `tmux attach`.
-  - OFI-09 conflito assistido, OFI-13 snippets, OFI-14 macros, OFI-15 replay, OFI-16 editor do
+  - OFI-09 conflito assistido, OFI-13 histórico de comandos (snippets feitos na 8i), OFI-14 macros, OFI-15 replay, OFI-16 editor do
     `core.toml`, OFI-18 SSH/WoL, OFI-20 REPL, OFI-21 benchmarks.
 - Limitar a frequência de `GET /agentes/{nome}/diff` por token (cada leitura roda `git diff`).
 

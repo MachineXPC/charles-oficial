@@ -37,6 +37,7 @@ export const CATALOGO = {
   notas: { titulo: "Notas e memória", unico: true },
   precedentes: { titulo: "Decisões passadas e regras", unico: true },
   checklist: { titulo: "Checklist de revisão", unico: true },
+  snippets: { titulo: "Snippets e favoritos", unico: true },
   // novos, ainda por fazer
   "arvore-marcada": { titulo: "Arquivos que o agente tocou", etapa: 3 },
   preview: { titulo: "Preview", etapa: 3 },

@@ -57,6 +57,31 @@ def test_checklists_de_revisao_padrao_e_editaveis(client: Any) -> None:
     assert client.delete("/api/v1/preferencias/checklists", headers=H).json()["checklists"] == padrao
 
 
+def test_snippets_do_daniel_sem_segredo(client: Any) -> None:
+    """OFI-13: lista de {titulo, texto}; segredo é recusado (o banco e a tela não são cofre)."""
+    login(client)
+    assert client.get("/api/v1/preferencias").json()["snippets"] == []
+    bom = [{"titulo": " Logs do core ", "texto": "journalctl -u charles-core -n 200\n\n"}]
+    r = client.put("/api/v1/preferencias/snippets", json={"valor": bom}, headers=H)
+    assert r.status_code == 200
+    assert r.json()["snippets"] == [{"titulo": "Logs do core", "texto": "journalctl -u charles-core -n 200"}]
+
+    ruins: list[Any] = [
+        [{"titulo": "x"}],
+        [{"titulo": "x", "texto": "y", "extra": 1}],
+        [{"titulo": "", "texto": "y"}],
+        [{"titulo": "x", "texto": "   "}],
+        [{"titulo": "x", "texto": "y" * 1001}],
+        [{"titulo": "x", "texto": "a\x1bb"}],
+        [{"titulo": "x", "texto": "export TOKEN=abc123"}],
+        [{"titulo": "x", "texto": "curl -H 'Authorization: Bearer abcdefgh12345'"}],
+        [{"titulo": "x", "texto": "y"}] * 31,
+        {"titulo": "x", "texto": "y"},
+    ]
+    for valor in ruins:
+        assert client.put("/api/v1/preferencias/snippets", json={"valor": valor}, headers=H).status_code == 422
+
+
 def test_bloqueada_le_mas_nao_grava_e_token_so_ve_padroes(client: Any) -> None:
     login(client)
     client.put("/api/v1/preferencias/tema", json={"valor": "claro"}, headers=H)

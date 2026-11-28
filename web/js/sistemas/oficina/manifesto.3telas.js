@@ -54,7 +54,7 @@ export const direita = {
         { id: "inspetor", titulo: "Inspetor", componentes: [{ c: "inspetor" }] },
         { id: "banco", titulo: "Banco", componentes: [{ c: "db-leitura" }] },
         { id: "api", titulo: "API", componentes: [{ c: "console-api" }] },
-        { id: "ferramentas", titulo: "Caixa de ferramentas", componentes: [{ c: "caixa-ferramentas" }] },
+        { id: "ferramentas", titulo: "Caixa de ferramentas", componentes: [{ c: "caixa-ferramentas" }, { c: "snippets" }] },
       ],
     },
     lateral: { componentes: [{ c: "chamar-agente" }, { c: "plano" }, { c: "chat" }] },

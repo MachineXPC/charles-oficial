@@ -4,13 +4,37 @@ import assert from "node:assert/strict";
 
 import {
   CAMINHOS_MAX,
+  SNIPPETS_MAX,
+  comSnippet,
   consultaDoLog,
+  filtrarSnippets,
   juntarLog,
   listaDeCaminhos,
   mb,
   pedidoDeInicio,
   rotuloStatus,
+  semSnippet,
 } from "../../web/js/componentes/oficina/regras.js";
+
+test("snippets: novo no topo, título repetido substitui, limites, apagar e filtrar", () => {
+  const um = comSnippet([], { titulo: " logs ", texto: "journalctl -n 50  \n" });
+  assert.deepEqual(um, { lista: [{ titulo: "logs", texto: "journalctl -n 50" }], erros: [] });
+  const dois = comSnippet(um.lista, { titulo: "disco", texto: "df -h" }).lista;
+  assert.deepEqual(dois.map((s) => s.titulo), ["disco", "logs"]);
+  const trocado = comSnippet(dois, { titulo: "logs", texto: "journalctl -f" }).lista;
+  assert.deepEqual(trocado.map((s) => s.texto), ["journalctl -f", "df -h"]);
+  assert.equal(comSnippet([], { titulo: "", texto: "x" }).erros.length, 1);
+  assert.equal(comSnippet([], { titulo: "a\nb", texto: "x" }).erros.length, 1);
+  assert.equal(comSnippet([], { titulo: "x", texto: "y".repeat(1001) }).erros.length, 1);
+  const cheia = Array.from({ length: SNIPPETS_MAX }, (_, i) => ({ titulo: `s${i}`, texto: "x" }));
+  const r = comSnippet(cheia, { titulo: "novo", texto: "x" });
+  assert.equal(r.erros.length, 1);
+  assert.equal(r.lista, cheia); // com erro, não muda nada
+  assert.equal(comSnippet(cheia, { titulo: "s0", texto: "y" }).erros.length, 0); // substituir cabe
+  assert.deepEqual(semSnippet(dois, "logs").map((s) => s.titulo), ["disco"]);
+  assert.deepEqual(filtrarSnippets(dois, "DF").map((s) => s.titulo), ["disco"]);
+  assert.equal(filtrarSnippets(dois, "  ").length, 2);
+});
 
 test("lista de caminhos: vírgula ou linha, sem barra final, sem repetir, com teto", () => {
   assert.deepEqual(listaDeCaminhos("docs/, core/a.py\n  docs/"), ["docs", "core/a.py"]);

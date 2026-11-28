@@ -12,6 +12,7 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
+from ..domain.agentes import ocultar_segredos
 from ..domain.errors import ValidationFailedError
 from .barramento import Barramento
 from .ports import Clock, PreferenciasRepository
@@ -125,7 +126,36 @@ def _checklists(v: Any) -> Any:
     return limpo
 
 
+SNIPPETS_MAX = 30
+SNIPPET_TITULO_MAX = 60
+SNIPPET_TEXTO_MAX = 1000
+
+
+def _snippets(v: Any) -> Any:
+    """OFI-13: [{titulo, texto}] do Daniel — comandos e trechos que ele copia. O painel só copia
+    para a área de transferência: nada daqui roda sozinho nem vai a agente."""
+    if not isinstance(v, list) or len(v) > SNIPPETS_MAX:
+        raise ValidationFailedError(f"Snippets: lista de até {SNIPPETS_MAX}.")
+    limpo: list[dict[str, str]] = []
+    for s in v:
+        if not isinstance(s, dict) or set(s) != {"titulo", "texto"}:
+            raise ValidationFailedError("Cada snippet é {titulo, texto}.")
+        titulo, texto = s["titulo"], s["texto"]
+        if not _item_ok(titulo) or len(titulo) > SNIPPET_TITULO_MAX:
+            raise ValidationFailedError(f"Título do snippet: uma linha de até {SNIPPET_TITULO_MAX} caracteres.")
+        if not isinstance(texto, str) or not texto.strip() or len(texto) > SNIPPET_TEXTO_MAX:
+            raise ValidationFailedError(f"Texto do snippet: até {SNIPPET_TEXTO_MAX} caracteres.")
+        if any(ord(c) < 32 and c not in "\n\t" for c in texto):
+            raise ValidationFailedError("Texto do snippet com caractere de controle.")
+        if ocultar_segredos(texto) != texto or ocultar_segredos(titulo) != titulo:
+            # O banco e a tela não são cofre (R4): segredo fica no charles-secret, não num snippet.
+            raise ValidationFailedError("Esse snippet parece ter um segredo (token/senha). Não guarde segredos aqui.")
+        limpo.append({"titulo": titulo.strip(), "texto": texto.rstrip()})
+    return limpo
+
+
 VALIDADORES: dict[str, Callable[[Any], Any]] = {
+    "snippets": _snippets,
     "checklists": _checklists,
     "missoes_visto_em": _momento,
     "ui": _escolha("v2", "v3"),
@@ -150,6 +180,7 @@ PADROES: dict[str, Any] = {
     "recentes": [],
     "missoes_visto_em": None,
     "checklists": CHECKLISTS_PADRAO,
+    "snippets": [],
 }
 
 

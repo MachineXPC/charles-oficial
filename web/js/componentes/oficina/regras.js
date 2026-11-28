@@ -63,3 +63,31 @@ export function juntarLog(atuais, novas, max = LOG_MAX) {
 export function mb(n) {
   return n >= 1024 ? `${(n / 1024).toFixed(1)} GB` : `${Math.round(n)} MB`;
 }
+
+// OFI-13: snippets do Daniel. Mesmos limites do servidor (que confere de novo e recusa segredo).
+export const SNIPPETS_MAX = 30;
+export const SNIPPET_TITULO_MAX = 60;
+export const SNIPPET_TEXTO_MAX = 1000;
+
+/** Acrescenta um snippet (no topo); devolve {lista, erros}. Título repetido substitui o antigo. */
+export function comSnippet(lista, { titulo, texto }) {
+  const t = String(titulo ?? "").trim();
+  const x = String(texto ?? "").replace(/\s+$/, "");
+  const erros = [];
+  if (!t || t.length > SNIPPET_TITULO_MAX || t.includes("\n")) erros.push(`Título: uma linha de até ${SNIPPET_TITULO_MAX} caracteres.`);
+  if (!x.trim() || x.length > SNIPPET_TEXTO_MAX) erros.push(`Texto: até ${SNIPPET_TEXTO_MAX} caracteres.`);
+  const resto = (lista ?? []).filter((s) => s.titulo !== t);
+  if (resto.length >= SNIPPETS_MAX) erros.push(`No máximo ${SNIPPETS_MAX} snippets.`);
+  return { lista: erros.length ? (lista ?? []) : [{ titulo: t, texto: x }, ...resto], erros };
+}
+
+export function semSnippet(lista, titulo) {
+  return (lista ?? []).filter((s) => s.titulo !== titulo);
+}
+
+/** Filtro por texto (título ou conteúdo), sem diferenciar maiúsculas. */
+export function filtrarSnippets(lista, consulta) {
+  const q = String(consulta ?? "").trim().toLowerCase();
+  if (!q) return lista ?? [];
+  return (lista ?? []).filter((s) => s.titulo.toLowerCase().includes(q) || s.texto.toLowerCase().includes(q));
+}
