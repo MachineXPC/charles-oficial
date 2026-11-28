@@ -74,11 +74,14 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   orçamento no evento e por trava quando alguém lista as missões; escopos `missoes:read`
   (token pode) e `missoes:write` (só painel); SSE `missoes`; demo: o agente de missão planeja e
   termina sozinho depois de 3 s).
-- **Próximo passo exato:** **5c** telas da Missão: componentes `kanban-missoes` (colunas por estado,
-  criar missão), `detalhe-missao` (objetivo, plano, botões da transição certa: aprovar com PIN,
-  reverter com PIN + confirmação, linha do tempo), `relatorio-entrega`, `feito-sozinho`
-  (decisões aprovadas pelo modo); regras puras testadas em Node; passo no smoke. Depois MIS-07
-  resumo da manhã e o MCP somente leitura (`charles_missoes`).
+- 5c feito (telas da Missão: `kanban-missoes` com formulário de missão nova, `detalhe-missao`
+  com só os botões que a transição permite — aprovar/reverter pelo PIN, reverter/cancelar com
+  confirmação —, `relatorio-entrega` com download `.md`, `feito-sozinho`; regras puras testadas
+  em Node; passo de ponta a ponta no smoke — **não rodado**).
+- **Próximo passo exato:** **5d** MIS-07 resumo da manhã (`GET /missoes/resumo?desde=` com o que
+  mudou desde a última visita: missões que andaram, pausas automáticas, pedidos na fila; última
+  visita guardada nas preferências; componente `resumo-manha`; Telegram opcional reaproveitando o
+  agendador da 2g, só contagens) e o MCP somente leitura `charles_missoes`.
   Pendência transversal: rodar `make demo` + `make smoke` num lugar com Chromium.
 - A busca de **arquivos** (ripgrep em raízes permitidas, parte
   do NUC-11) ficou para depois, atrás de uma porta.
@@ -121,7 +124,8 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 | OFI-07 | ★ | backend: `GET /log` (agente, tipos, texto literal, `depois_de` para ao vivo), sanitizado de novo na saída; falta a tela | Etapa 4c |
 | OFI-05 | ★ | backend: trava = regra negar + aviso + marca no diff (limite do Bash documentado); falta a tela | Etapa 4b |
 | MIS-01/02/03/06/08 | ★/● | domínio + banco: estados, portão do plano, coleira, detector, ciclos | Etapa 5a |
-| MIS-01…06, 08 | ★/● | backend completo (maestro, rotas, PIN, relatório, reverter guardando refs, pausa automática); falta a tela | Etapa 5b |
+| MIS-01…06, 08 | ★/● | backend completo (maestro, rotas, PIN, relatório, reverter guardando refs, pausa automática) | Etapa 5b |
+| MIS-01/02/04/05 telas | ★ | quadro, detalhe com ações por estado, relatório, feito sozinho — **não validadas no navegador** | Etapa 5c |
 | OFI-11 | ● | console da API no front: só GET de lista fechada, segredos escondidos, testado | Etapa 4h |
 | OFI-02/09/13/14/15/16/18/20/21 | ★/● | **adiados** (ver Sugestões); OFI-02 fica atrás do `RuntimeAgentes` (attach pelo comando do "assumir") | — |
 | OFI-19 | ● | caixa de ferramentas no front (sem rede), funções puras testadas | Etapa 4g |
@@ -278,6 +282,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - Após 4e: 610 Python, `node --test` 42 passando.
 - Após 4h: 610 Python, `node --test` 58 passando.
 - Após 5a: 623 Python, `node --test` 58 passando.
+- Após 5c: 630 Python, `node --test` 65 passando. Front novo: ~17 KB de JS, ~1 KB de CSS.
 - Após 5b: 630 Python, `node --test` 58 passando. Custo: até 400 ações por missão em memória.
 - Após 4f: 610 Python, `node --test` 48 passando. Front novo: ~14 KB de JS (5 componentes + regras).
 - Após 4d: 605 Python, `node --test` 42 passando.
@@ -297,6 +302,9 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   Os passos V3 do smoke foram escritos mas não rodados.
 - **Componentes da Cabine no navegador** (diff, passos, verificações, checkpoints, cartão): só
   carga dos módulos e regras puras testadas em Node; o passo do smoke foi escrito, não rodado.
+- **Telas da Missão no navegador** (quadro, detalhe, relatório, feito sozinho): só carga dos
+  módulos e regras puras em Node; o passo do smoke (criar → planejar → aprovar com PIN → aceitar)
+  foi escrito, não rodado.
 - **Componentes da Oficina no navegador** (chamar agente, Git, log, inspetor, banco): só carga dos
   módulos e regras puras em Node; o passo do smoke foi escrito, não rodado.
 - `RuntimeTmux` inteiro (git worktree + tmux + `claude --permission-mode`) com sudo, tmux e Claude

@@ -19,7 +19,7 @@ export default {
     radar: { componentes: [{ c: "radar-faixa", variante: "faixa" }] },
     palco: {
       visoes: [
-        { id: "missoes", titulo: "Missões", componentes: [{ c: "kanban-missoes" }] },
+        { id: "missoes", titulo: "Missões", componentes: [{ c: "kanban-missoes" }, { c: "detalhe-missao" }] },
         { id: "radar", titulo: "Radar", componentes: [{ c: "cluster3d", variante: "G" }, { c: "globo", variante: "M" }] },
         { id: "agenda", titulo: "Agenda", componentes: [{ c: "agenda" }] },
         { id: "agentes", titulo: "Agentes", componentes: [{ c: "agentes" }] },

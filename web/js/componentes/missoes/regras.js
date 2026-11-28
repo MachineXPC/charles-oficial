@@ -1,0 +1,123 @@
+// Regras puras dos componentes da Missão (testadas em Node, sem DOM). O servidor confere tudo de
+// novo: aqui é só para a tela mostrar o botão certo e não mandar formulário vazio.
+
+export const COLUNAS = [
+  { estado: "backlog", titulo: "Backlog" },
+  { estado: "planejando", titulo: "Planejando" },
+  { estado: "aguardando_plano", titulo: "Aguardando seu OK" },
+  { estado: "executando", titulo: "Executando" },
+  { estado: "pausada", titulo: "Pausada" },
+  { estado: "em_revisao", titulo: "Em revisão" },
+  { estado: "entregue", titulo: "Entregue" },
+  { estado: "cancelada", titulo: "Cancelada" },
+];
+const ROTULO = Object.fromEntries(COLUNAS.map((c) => [c.estado, c.titulo]));
+export const rotuloEstado = (e) => ROTULO[e] ?? e;
+
+/** {estado: [missões]} na ordem das colunas; finais só com as 10 mais recentes (o quadro não cresce sem fim). */
+export function agrupar(missoes, finaisMax = 10) {
+  const g = Object.fromEntries(COLUNAS.map((c) => [c.estado, []]));
+  for (const m of missoes ?? []) (g[m.estado] ??= []).push(m);
+  for (const e of ["entregue", "cancelada"]) g[e] = g[e].slice(0, finaisMax);
+  return g;
+}
+
+// Ações por estado, na mesma regra do domínio (domain/missoes.transicao). pin/confirmar seguem a
+// matriz 6.7: aprovar plano e reverter pedem PIN; reverter e cancelar pedem confirmação.
+const ACOES = {
+  planejar: { rotulo: "Planejar", rota: "planejar", primaria: true },
+  replanejar: { rotulo: "Pedir outro plano", rota: "planejar" },
+  aprovar: { rotulo: "Aprovar o plano", rota: "aprovar-plano", pin: true, primaria: true },
+  ajustar: { rotulo: "Pedir ajuste", rota: "ajustar", pedirTexto: true },
+  aceitar: { rotulo: "Aceitar entrega", rota: "aceitar", primaria: true },
+  pausar: { rotulo: "Pausar", rota: "pausar" },
+  retomar: { rotulo: "Retomar", rota: "retomar", primaria: true },
+  cancelar: { rotulo: "Cancelar", rota: "cancelar", confirmar: true },
+  reverter: { rotulo: "Reverter (descartar a branch)", rota: "reverter", pin: true, confirmar: true, perigo: true },
+};
+const POR_ESTADO = {
+  backlog: ["planejar", "cancelar"],
+  planejando: ["pausar", "cancelar", "reverter"],
+  aguardando_plano: ["aprovar", "replanejar", "cancelar", "reverter"],
+  executando: ["pausar", "cancelar", "reverter"],
+  pausada: ["retomar", "cancelar", "reverter"],
+  em_revisao: ["aceitar", "ajustar", "cancelar", "reverter"],
+  entregue: [],
+  cancelada: [],
+};
+
+export function acoesPara(estado) {
+  return (POR_ESTADO[estado] ?? []).map((id) => ({ id, ...ACOES[id] }));
+}
+
+/** Corpo do POST de uma ação (sem o PIN, que entra na janela do PIN). */
+export function corpoDaAcao(acao, { segredo, texto } = {}) {
+  const corpo = {};
+  if (acao.pin) corpo.segredo = segredo;
+  if (acao.confirmar) corpo.confirmar = true;
+  if (acao.pedirTexto) corpo.instrucao = String(texto ?? "").trim();
+  if (acao.rota === "pausar") corpo.motivo = null;
+  return corpo;
+}
+
+const linhas = (t) =>
+  String(t ?? "")
+    .split("\n")
+    .map((x) => x.trim())
+    .filter(Boolean);
+const lista = (t) =>
+  String(t ?? "")
+    .split(/[,\n]/)
+    .map((x) => x.trim().replace(/\/+$/, ""))
+    .filter(Boolean);
+const inteiro = (t) => {
+  const s = String(t ?? "").trim();
+  return /^\d{1,6}$/.test(s) && Number(s) > 0 ? Number(s) : null;
+};
+
+/** Formulário de nova missão → {erros, corpo} para POST /missoes. */
+export function corpoDaMissao(f) {
+  const erros = [];
+  const titulo = String(f.titulo ?? "").trim();
+  const objetivo = String(f.objetivo ?? "").trim();
+  if (!titulo) erros.push("Dê um título.");
+  if (!objetivo) erros.push("Descreva o objetivo.");
+  const criterios = linhas(f.criterios);
+  if (criterios.length > 20) erros.push("No máximo 20 critérios.");
+  const horario = String(f.horario ?? "").trim();
+  if (horario && !/^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$/.test(horario)) erros.push("Horário: HH:MM-HH:MM.");
+  for (const [rotulo, v] of [["Máx. de ações", f.max_acoes], ["Máx. de minutos", f.max_minutos]]) {
+    if (String(v ?? "").trim() && inteiro(v) === null) erros.push(`${rotulo}: número inteiro positivo.`);
+  }
+  const corpo = {
+    titulo,
+    objetivo,
+    criterios,
+    prioridade: ["baixa", "media", "alta"].includes(f.prioridade) ? f.prioridade : "media",
+    repositorio: f.repositorio || null,
+    max_acoes: inteiro(f.max_acoes),
+    max_minutos: inteiro(f.max_minutos),
+    coleira: { pastas: lista(f.pastas), ferramentas: lista(f.ferramentas), horario: horario || null },
+  };
+  return { erros, corpo };
+}
+
+/** "2/5 passos" a partir do plano do agente (lista de textos) e quantos estão feitos. */
+export function progresso(plano, feitos = 0) {
+  return plano?.length ? `${Math.min(feitos, plano.length)}/${plano.length} passos` : "sem plano";
+}
+
+/** Missão mostrada no detalhe: a selecionada (se existir), senão a que espera o Daniel, senão a primeira ativa. */
+export function missaoEmFoco(selecionada, missoes) {
+  const ms = missoes ?? [];
+  if (selecionada && ms.some((m) => String(m.id) === String(selecionada))) return Number(selecionada);
+  const espera = ms.find((m) => m.estado === "aguardando_plano" || m.estado === "em_revisao");
+  if (espera) return espera.id;
+  const ativa = ms.find((m) => !["entregue", "cancelada"].includes(m.estado));
+  return ativa ? ativa.id : (ms[0]?.id ?? null);
+}
+
+/** Decisões que o modo aprovou sozinho (só leitura no autônomo, R2): "feito sozinho". */
+export function feitasSozinho(decisoes, max = 30) {
+  return (decisoes ?? []).filter((d) => String(d.resolvida_por ?? "").startsWith("modo")).slice(0, max);
+}

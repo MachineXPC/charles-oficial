@@ -483,6 +483,24 @@ const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".
     await p3.screenshot({ path: `${out}/14-v3-oficina.png` });
     await trocarSistema("cabine", false);
   });
+  await step("V3 Missão: criar, planejar, aprovar o plano com PIN, aceitar a entrega", async () => {
+    await trocarSistema("missao", true);
+    await p3.click(".missoes__nova > summary");
+    await p3.fill(".missoes__nova label:has-text('Título') input", "Smoke: revisar o README");
+    await p3.fill(".missoes__nova label:has-text('Objetivo') textarea", "Deixar o README claro");
+    await p3.selectOption(".missoes__nova label:has-text('Repositório') select", { index: 1 });
+    await p3.click(".missoes__nova button:has-text('Criar missão')");
+    const acao = (id) => `[data-componente='detalhe-missao'] [data-acao='${id}']`;
+    await p3.click(acao("planejar"), { timeout: 8000 });
+    await p3.click(acao("aprovar"), { timeout: 15000 }); // a demo "planeja" em ~3 s
+    await p3.waitForSelector("#pin-dialog[open]", { timeout: 3000 });
+    await p3.fill("#pin-segredo", password);
+    await p3.click("#pin-dialog button[type=submit]");
+    await p3.click(acao("aceitar"), { timeout: 15000 }); // e "termina" em ~3 s
+    await p3.waitForSelector("[data-componente='kanban-missoes'] [data-estado='entregue'] .missao", { timeout: 8000 });
+    await p3.screenshot({ path: `${out}/15-v3-missao.png` });
+    await trocarSistema("cabine", false);
+  });
   for (const [w, hgt] of [[3440, 1440], [2560, 1080], [1366, 768]]) {
     await step(`V3: 1 tela em ${w}×${hgt} sem rolagem lateral`, async () => {
       await p3.setViewportSize({ width: w, height: hgt });

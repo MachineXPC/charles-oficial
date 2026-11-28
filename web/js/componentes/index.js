@@ -14,11 +14,15 @@ import chamarAgente from "./chamar-agente.js";
 import checkpoints from "./checkpoints.js";
 import consoleApi from "./console-api.js";
 import dbLeitura from "./db-leitura.js";
+import detalheMissao from "./detalhe-missao.js";
 import diff from "./diff.js";
+import feitoSozinho from "./feito-sozinho.js";
 import git from "./git.js";
 import inspetor from "./inspetor.js";
+import kanbanMissoes from "./kanban-missoes.js";
 import log from "./log.js";
 import passos from "./passos.js";
+import relatorioEntrega from "./relatorio-entrega.js";
 import verificacoes from "./verificacoes.js";
 
 const DA_V2 = { decisoes, chat, agentes, atividade, cluster3d: cluster, globo };
@@ -36,6 +40,10 @@ const DA_V3 = {
   "chamar-agente": chamarAgente,
   "caixa-ferramentas": caixaFerramentas,
   "console-api": consoleApi,
+  "kanban-missoes": kanbanMissoes,
+  "detalhe-missao": detalheMissao,
+  "relatorio-entrega": relatorioEntrega,
+  "feito-sozinho": feitoSozinho,
 };
 const PRONTOS = { ...DA_V2, ...DA_V3 };
 

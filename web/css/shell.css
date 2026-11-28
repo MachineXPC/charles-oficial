@@ -157,6 +157,17 @@ body.v3.is-locked .v3-main { filter: saturate(0.4); }
 /* Oficina (etapa 4): formulário de chamar agente, log com filtros, tabelas do inspetor e do banco. */
 .field--check { display: flex; align-items: center; gap: 8px; }
 .input--mono { font: 12px/1.45 var(--mono); }
+
+/* Missão (etapa 5): quadro por estado e cartões. Só tokens. */
+.kanban { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; align-items: start; }
+.kanban__coluna { background: var(--sunk); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px; min-width: 0; }
+.kanban__lista { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.missao { display: grid; gap: 2px; width: 100%; text-align: left; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; font: inherit; }
+.missao:hover, .missao:focus-visible { border-color: var(--green-line); }
+.missao--foco { box-shadow: inset 3px 0 0 var(--green-line); }
+.missao__titulo { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.missoes__nova { margin-bottom: 10px; }
+.missoes__nova > summary { cursor: pointer; padding: 4px 0; }
 .log__filtros { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
 .log__filtros .input { flex: 1 1 120px; min-width: 0; }
 .tabela__rolagem { overflow: auto; max-height: 60vh; }

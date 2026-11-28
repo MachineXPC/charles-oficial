@@ -1,0 +1,111 @@
+// Regras puras dos componentes da Missão (etapa 5c).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+import {
+  COLUNAS,
+  acoesPara,
+  agrupar,
+  corpoDaAcao,
+  corpoDaMissao,
+  feitasSozinho,
+  missaoEmFoco,
+  progresso,
+  rotuloEstado,
+} from "../../web/js/componentes/missoes/regras.js";
+
+const ESTADOS = ["backlog", "planejando", "aguardando_plano", "executando", "em_revisao", "entregue", "pausada", "cancelada"];
+
+test("as colunas cobrem os 8 estados da spec 6.4", () => {
+  assert.deepEqual(new Set(COLUNAS.map((c) => c.estado)), new Set(ESTADOS));
+  assert.equal(rotuloEstado("aguardando_plano"), "Aguardando seu OK");
+});
+
+test("agrupar por estado e cortar as finais", () => {
+  const ms = [{ id: 1, estado: "backlog" }, { id: 2, estado: "executando" }, ...Array.from({ length: 15 }, (_, i) => ({ id: 10 + i, estado: "entregue" }))];
+  const g = agrupar(ms);
+  assert.deepEqual(g.backlog.map((m) => m.id), [1]);
+  assert.equal(g.entregue.length, 10);
+  assert.deepEqual(g.pausada, []);
+});
+
+test("ações seguem as transições e a matriz de PIN (6.7)", () => {
+  const ids = (e) => acoesPara(e).map((a) => a.id);
+  assert.deepEqual(ids("backlog"), ["planejar", "cancelar"]);
+  assert.deepEqual(ids("aguardando_plano"), ["aprovar", "replanejar", "cancelar", "reverter"]);
+  assert.deepEqual(ids("em_revisao"), ["aceitar", "ajustar", "cancelar", "reverter"]);
+  assert.deepEqual(ids("entregue"), []);
+  // Nada leva para "executando" sem passar pelo aprovar (com PIN) — exceto ajustar/retomar, que já passaram.
+  for (const e of ESTADOS) {
+    for (const a of acoesPara(e)) {
+      if (a.id === "aprovar" || a.id === "reverter") assert.equal(a.pin, true, `${e}/${a.id} sem PIN`);
+      if (a.id === "reverter" || a.id === "cancelar") assert.equal(a.confirmar, true, `${e}/${a.id} sem confirmação`);
+      if (!["aprovar", "reverter"].includes(a.id)) assert.ok(!a.pin, `${e}/${a.id} pede PIN sem precisar`);
+    }
+  }
+});
+
+test("corpo de cada ação", () => {
+  const [aprovar] = acoesPara("aguardando_plano");
+  assert.deepEqual(corpoDaAcao(aprovar, { segredo: "1234" }), { segredo: "1234" });
+  const reverter = acoesPara("executando").find((a) => a.id === "reverter");
+  assert.deepEqual(corpoDaAcao(reverter, { segredo: "1" }), { segredo: "1", confirmar: true });
+  const ajustar = acoesPara("em_revisao").find((a) => a.id === "ajustar");
+  assert.deepEqual(corpoDaAcao(ajustar, { texto: "  mais testes " }), { instrucao: "mais testes" });
+  assert.deepEqual(corpoDaAcao(acoesPara("backlog")[0]), {});
+});
+
+test("formulário de missão nova", () => {
+  const { erros, corpo } = corpoDaMissao({
+    titulo: " Docs ",
+    objetivo: "README",
+    criterios: "links ok\n\n testes verdes ",
+    prioridade: "alta",
+    repositorio: "/r",
+    max_acoes: "50",
+    max_minutos: "",
+    pastas: "docs/, web",
+    ferramentas: "Read, Edit",
+    horario: "08:00-18:00",
+  });
+  assert.deepEqual(erros, []);
+  assert.deepEqual(corpo, {
+    titulo: "Docs",
+    objetivo: "README",
+    criterios: ["links ok", "testes verdes"],
+    prioridade: "alta",
+    repositorio: "/r",
+    max_acoes: 50,
+    max_minutos: null,
+    coleira: { pastas: ["docs", "web"], ferramentas: ["Read", "Edit"], horario: "08:00-18:00" },
+  });
+  const ruim = corpoDaMissao({ titulo: "", objetivo: " ", horario: "8h", max_acoes: "-1", prioridade: "urgente" });
+  assert.equal(ruim.erros.length, 4);
+  assert.equal(ruim.corpo.prioridade, "media");
+  assert.equal(ruim.corpo.repositorio, null);
+});
+
+test("missão em foco: selecionada, senão a que espera você, senão a primeira ativa", () => {
+  const ms = [
+    { id: 1, estado: "entregue" },
+    { id: 2, estado: "executando" },
+    { id: 3, estado: "aguardando_plano" },
+  ];
+  assert.equal(missaoEmFoco("1", ms), 1);
+  assert.equal(missaoEmFoco("99", ms), 3);
+  assert.equal(missaoEmFoco(null, ms.slice(0, 2)), 2);
+  assert.equal(missaoEmFoco(null, [ms[0]]), 1);
+  assert.equal(missaoEmFoco(null, []), null);
+});
+
+test("feito sozinho = só o que o modo resolveu", () => {
+  const ds = [
+    { id: 1, resolvida_por: "modo autônomo (leitura)" },
+    { id: 2, resolvida_por: "daniel" },
+    { id: 3, resolvida_por: "regra #2" },
+    { id: 4, resolvida_por: null },
+  ];
+  assert.deepEqual(feitasSozinho(ds).map((d) => d.id), [1]);
+  assert.equal(progresso(["a", "b"], 1), "1/2 passos");
+  assert.equal(progresso([], 0), "sem plano");
+});
