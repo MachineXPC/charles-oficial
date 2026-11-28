@@ -31,6 +31,7 @@ from .application.ports import (
     SondaGateway,
     VolumeSpec,
 )
+from .application.preferencias import PreferenciasService
 from .application.ratelimit import FailureLimiter
 from .application.services import ServiceControl
 from .application.storage import StorageService
@@ -44,7 +45,7 @@ from .domain.notify import QuietHours, parse_clock
 from .domain.projects import EntryDraft, EntryKind, EntryStatus, ProjectPatch
 from .domain.tasks import Column, Priority, TaskDraft
 from .infrastructure.agentes import SqliteAgentesRepository
-from .infrastructure.controle import SqliteControleRepository
+from .infrastructure.controle import SqliteControleRepository, SqlitePreferenciasRepository
 from .infrastructure.db import Database
 from .infrastructure.demo import (
     DemoConnectivitySource,
@@ -91,6 +92,7 @@ class Container:
     internet: InternetMonitor
     agentes: AgentesService
     controle: ControleService
+    preferencias: PreferenciasService
     barramento: Barramento
     workspace: WorkspaceService
     notifications: NotificationService | None = None
@@ -257,6 +259,7 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
         internet=InternetMonitor(connectivity, clock, cache),
         agentes=agentes,
         controle=controle,
+        preferencias=PreferenciasService(SqlitePreferenciasRepository(db), clock, barramento),
         barramento=barramento,
         workspace=WorkspaceService(projects, SqliteEntryRepository(db), activity, tasks, clock),
         clients=clients,
