@@ -353,7 +353,7 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
         relatorios=RelatoriosService(
             agentes, caixa_preta, notas, clock, lambda desde: linha_telegram(missoes.resumo(desde))
         ),
-        auditoria=AuditoriaService(SqliteAuditLog(db)),
+        auditoria=AuditoriaService(SqliteAuditLog(db), SqliteAuditLog(db), clock),
         revisao=revisao,
         grafo_codigo=GrafoCodigoService(revisao, LeitorCodigoDemo() if settings.demo.enabled else LeitorCodigoDisco()),
         verificacoes=verificacoes,

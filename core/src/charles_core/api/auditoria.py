@@ -8,12 +8,14 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
+from pydantic import BaseModel, ConfigDict, Field
 
 from ..domain.auditoria import LIMITE_MAX, LIMITE_PADRAO, TEXTO_MAX, filtro_auditoria
 from ..domain.auth import Principal
 from ..domain.errors import PermissionDeniedError, SessionLockedError
-from .deps import ContainerDep, PrincipalDep
+from ..domain.macros import NOME_MAX, PASSOS_MAX
+from .deps import ContainerDep, PrincipalDep, client_ip
 from .presenters import iso
 
 
@@ -53,3 +55,17 @@ def consultar(
 @auditoria_router.get("/auditoria/eventos")
 def eventos(_: Painel, container: ContainerDep) -> dict[str, list[str]]:
     return {"eventos": container.auditoria.eventos()}
+
+
+class MacroRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    nome: str = Field(min_length=1, max_length=NOME_MAX)
+    passos: list[str] = Field(min_length=1, max_length=PASSOS_MAX)
+
+
+@auditoria_router.post("/auditoria/macro")
+def registrar_macro(body: MacroRequest, principal: Painel, request: Request, container: ContainerDep) -> dict[str, Any]:
+    """OFI-14: o painel grava cada execução de macro ANTES de rodar o primeiro passo."""
+    quem = container.auth.describe(principal)[0]
+    m = container.auditoria.registrar_macro(quem, body.nome, body.passos, client_ip(request))
+    return {"nome": m.nome, "passos": list(m.passos)}

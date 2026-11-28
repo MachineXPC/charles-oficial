@@ -210,6 +210,12 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   existiam. **Bug corrigido de quebra:** o horário da coleira era comparado em UTC — em São Paulo
   uma coleira 08:00-18:00 pausava às 15:00; agora a atividade usa a hora local (teste prova com
   11:30 UTC = 08:30 local)).
+- 8ab feito (OFI-14 macros: `domain/macros.py` puro — só ids de ação da paleta, até 15 macros × 10
+  passos, sem PIN/pânico/bloquear/paleta/outra macro; preferência `macros`; `POST /auditoria/macro`
+  só no painel desbloqueado grava `macro_executada` ANTES do 1º passo e o front não roda se falhar;
+  `registro.executar`/`aoExecutar` no registro de ações alimentam o gravador; macros na paleta como
+  "Macro: <nome>" (só Oficina); componente `macros` na Oficina 1 tela (API) e 3 telas (direita).
+  Testes Python e Node; passo no smoke — **não rodado**).
 - **Próximo passo exato (precisa do Daniel / de navegador):** seguir o roteiro de Bloqueios →
   "Virada para a V3": instalar o Chromium do Playwright, `make demo` + `make smoke`, corrigir o que
   falhar, medir o RSS do Core (repouso e com 16 SSE + 3 agentes), e só então trocar o padrão `ui`
@@ -220,9 +226,9 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   chromium`, `charles-admin` e `charles-core` pedem aprovação que a sessão não interativa não dá,
   então o smoke e o RSS continuam bloqueados. Na 3ª sessão saíram 8v–8aa (árvore marcada, Gantt,
   grafo de missões, grafo de código, mapa de impacto, janela de execução + fuso da coleira). Os
-  próximos ● que dá para fazer sem hardware, nesta ordem: OFI-14 macros (sequência de comandos do
-  Daniel, com auditoria), OFI-15 replay (precisa de gravação: depende do OFI-02), MIS-09 papéis
-  (prompts fixos por papel). Ficam para o Daniel: `preview` (CAB-16, CSP), OFI-16 (grava o
+  próximos ● que dá para fazer sem hardware, nesta ordem: ~~OFI-14 macros~~ (8ab, 4ª sessão),
+  MIS-09 papéis (prompts fixos por papel). OFI-15 replay precisa de gravação de terminal, que
+  depende do OFI-02 (ttyd por sessão, deploy): fica para o Daniel. Ficam para o Daniel: `preview` (CAB-16, CSP), OFI-16 (grava o
   `core.toml` real), CAB-11 (2º agente real), Etapa 6.
 
 ### Auto-revisão (seção 14 da spec), 2026-11-28
@@ -328,6 +334,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 | MIS-08 grafo | ● | grafo de dependências desenhado (SVG) — **não validado no navegador** | Etapa 8x |
 | gantt (Missão, etapa 5) | ● | linha do tempo por estado só com transições reais — tela **não validada no navegador** | Etapa 8w |
 | árvore marcada (Cabine, etapa 3) | ★ | componente `arvore-marcada` (log + diff + travas) — **não validado no navegador** | Etapa 8v |
+| OFI-14 | ● | macros de ações da paleta, auditoria antes de rodar, sem PIN dentro — tela **não validada no navegador** | Etapa 8ab |
 | demais | — | pendente | — |
 
 ## 3. Decisões tomadas
@@ -459,6 +466,12 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   "Não acumula" virou **pular a vez** enquanto a cópia anterior não terminou. O laço de 30 s do
   agendador agora roda sempre (antes só com resumo ligado): custo = uma leitura de ≤20 linhas.
   A vez é marcada antes de criar (erro não repete a cada 30 s; o erro vai à auditoria).
+- 8ab — Macro (OFI-14) = sequência de **ações da paleta**, não de comandos de shell: a spec dizia
+  "comandos do Daniel", mas o painel ainda não tem terminal próprio (OFI-02), e mandar texto de
+  shell repetido para uma sessão seria rodar código sem o Daniel ver cada vez. Ações da paleta já
+  passam pelas confirmações de cada uma. Ação com PIN fica fora (repetir num clique o que custa um
+  PIN). Gravação só pela paleta/atalhos (cliques nos painéis não têm id de ação). **Confirmar com
+  o Daniel** se ele queria macros de terminal; nesse caso, entram junto com o OFI-02.
 - 2a — Plano do Daniel como camada separada + mensagem ao agente (não edita o TodoWrite). Escopo
   `agentes:decide`, sem PIN (é o mesmo que mandar mensagem).
 
@@ -579,7 +592,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - **Oficina ● adiados** (para chegar na Missão, que é ★):
   - OFI-02 terminais múltiplos no painel: precisa de `ttyd` por sessão atrás do Caddy com
     `forward_auth` (mexe em deploy, R14); por ora o "assumir" devolve o comando `tmux attach`.
-  - OFI-09 conflito assistido, OFI-13 histórico de comandos (snippets feitos na 8i), OFI-14 macros, OFI-15 replay, OFI-16 editor do
+  - OFI-09 conflito assistido, OFI-13 histórico de comandos (snippets feitos na 8i), ~~OFI-14 macros~~ (8ab), OFI-15 replay, OFI-16 editor do
     `core.toml`, OFI-18 SSH/WoL, OFI-20 REPL, OFI-21 benchmarks.
 - Limitar a frequência de `GET /agentes/{nome}/diff` por token (cada leitura roda `git diff`).
 

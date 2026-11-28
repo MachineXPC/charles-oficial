@@ -9,6 +9,7 @@
 
 export function criarRegistro() {
   const mapa = new Map();
+  const ouvintes = new Set();
   return {
     registrar(acao) {
       if (!/^[a-z0-9:._-]{1,60}$/.test(acao.id)) throw new Error(`id de ação inválido: ${acao.id}`);
@@ -17,6 +18,18 @@ export function criarRegistro() {
     },
     obter: (id) => mapa.get(id),
     todas: () => [...mapa.values()],
+    // Execução pelo Daniel (paleta, atalho). Os ouvintes (o gravador de macros, OFI-14) só ficam
+    // sabendo do id; uma macro rodando chama acao.executar() direto e não se grava de novo.
+    executar(id) {
+      const acao = mapa.get(id);
+      if (!acao) return undefined;
+      for (const f of ouvintes) f(id);
+      return acao.executar();
+    },
+    aoExecutar(fn) {
+      ouvintes.add(fn);
+      return () => ouvintes.delete(fn);
+    },
   };
 }
 

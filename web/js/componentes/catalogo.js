@@ -38,6 +38,7 @@ export const CATALOGO = {
   precedentes: { titulo: "Decisões passadas e regras", unico: true },
   checklist: { titulo: "Checklist de revisão", unico: true },
   snippets: { titulo: "Snippets e favoritos", unico: true },
+  macros: { titulo: "Macros", unico: true },
   // V3: editor e terminal embutidos (os mesmos da V2, sem ids fixos)
   editor: { titulo: "Editor", unico: true },
   terminal: { titulo: "Terminal do Claude", unico: true },

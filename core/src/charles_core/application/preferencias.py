@@ -14,6 +14,7 @@ from typing import Any
 
 from ..domain.agentes import ocultar_segredos
 from ..domain.errors import ValidationFailedError
+from ..domain.macros import validar_macros
 from .barramento import Barramento
 from .ports import Clock, PreferenciasRepository
 
@@ -200,6 +201,7 @@ def _booleano(v: Any) -> Any:
 
 
 VALIDADORES: dict[str, Callable[[Any], Any]] = {
+    "macros": validar_macros,
     "foco": _booleano,
     "modelos_missao": _modelos_missao,
     "snippets": _snippets,
@@ -230,6 +232,7 @@ PADROES: dict[str, Any] = {
     "snippets": [],
     "modelos_missao": [],
     "foco": False,
+    "macros": [],
 }
 
 

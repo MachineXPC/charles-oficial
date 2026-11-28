@@ -64,7 +64,7 @@ export function criarPaleta({ registro, sistema, store }) {
       if (store.dados.preferencias) store.dados.preferencias.recentes = novos;
       gravar("recentes", novos).catch(() => {}); // lembrar é conveniência: falhar não atrapalha a ação
     }
-    await acao.executar();
+    await registro.executar(acao.id);
   }
 
   campo.addEventListener("input", () => {

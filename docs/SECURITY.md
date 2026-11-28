@@ -218,6 +218,11 @@ O Claude pode ler algo malicioso e ser induzido a agir. Por isso:
   `/me`, `/internal/*`, a espera longa do hook, downloads); caminho com `..`, `//`, `#` ou
   caracteres fora da lista é recusado; na resposta, qualquer chave com cara de segredo vira
   "•••" antes de aparecer. Não abre poder novo: só mostra o que a sessão já podia ler;
+- **macros (V3, OFI-14):** guardam só **ids de ação da paleta** (lista fechada de formato), nunca
+  comando de shell nem texto; o servidor recusa ações que pedem PIN (`modo.missao`), pânico,
+  bloquear, a paleta e outra macro (sem recursão). Cada execução grava `macro_executada` na
+  auditoria (`POST /auditoria/macro`, só painel desbloqueado, nenhum token) **antes** do 1º passo,
+  e o painel não roda nada se essa gravação falhar. Cada passo continua pedindo o que pedia;
 - **caixa de ferramentas (V3, OFI-19):** JSON, base64, regex, tempo e hash rodam **no navegador**;
   nada do que você cola vai ao Core nem à rede;
 - **app Electron, preload (V3, etapa 7):** só expõe `charlesApp.telas()` (quantos monitores e a

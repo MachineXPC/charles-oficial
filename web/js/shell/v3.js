@@ -11,6 +11,7 @@ import { bindLock, prepareLock, tickLockClock } from "../views/lock.js";
 import { criarRegistro } from "./acoes.js";
 import { combinar, detectorEscDuplo, ehCampoDeTexto, teclaDoEvento } from "./atalhos.js";
 import { montarBarra } from "./barra.js";
+import { gravadorDaPagina, ligarExecutor, rodarMacro } from "./macros.js";
 import { enderecoTela, lerTela, NOMES, resolverEdicao, rotuloEdicao, SISTEMA_DO_MODO, TELAS } from "./edicao.js";
 import { componentesDoManifesto } from "./layout.js";
 import { montarLayout } from "./motor.js";
@@ -98,7 +99,31 @@ function montarComandos({ store, sistema, edicao, tela, layout, prefs, aviso, ao
         }),
       ]);
   });
-  store.on("preferencias", (p) => p && (atalhos = combinar(p.atalhos)));
+  // OFI-14: macros. Cada execução grava a auditoria antes do 1º passo (rodarMacro); o gravador
+  // anota o que o Daniel executa pela paleta e pelos atalhos enquanto estiver ligado.
+  const rodar = async (m) => {
+    const r = await rodarMacro(m, {
+      obter: (id) => registro.obter(id),
+      auditar: (x) => api("/api/v1/auditoria/macro", { method: "POST", body: { nome: x.nome, passos: x.passos } }),
+    });
+    aviso(r.erro ?? `Macro “${m.nome}”: ${r.feitos} passo(s) feito(s).`, r.erro ? "r" : "g");
+    return r;
+  };
+  ligarExecutor(rodar);
+  registro.aoExecutar((id) => gravadorDaPagina.anotar(id));
+  let doMacro = [];
+  const registrarMacros = (lista) => {
+    for (const tirar of doMacro) tirar();
+    doMacro = (lista ?? []).map((m, i) =>
+      registro.registrar({ id: `macro.${i}`, grupo: "Macro", titulo: `Macro: ${m.nome}`, palavras: m.passos.join(" "), sistemas: ["oficina"], executar: () => rodar(m) }),
+    );
+  };
+  registrarMacros(prefs?.macros);
+  store.on("preferencias", (p) => {
+    if (!p) return;
+    atalhos = combinar(p.atalhos);
+    registrarMacros(p.macros);
+  });
 
   const escDuplo = detectorEscDuplo();
   document.addEventListener("keydown", (e) => {
@@ -114,10 +139,9 @@ function montarComandos({ store, sistema, edicao, tela, layout, prefs, aviso, ao
     }
     const id = atalhos.porTecla[teclaDoEvento(e)];
     if (!id || (emCampo && !e.ctrlKey && !e.metaKey)) return;
-    const acao = registro.obter(id);
-    if (!acao) return;
+    if (!registro.obter(id)) return;
     e.preventDefault();
-    acao.executar();
+    registro.executar(id);
   });
   return { registro, paleta, barra };
 }

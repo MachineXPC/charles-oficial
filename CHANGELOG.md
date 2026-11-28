@@ -23,7 +23,8 @@
 - **Etapa 4 — Oficina.** Chamar/assumir/devolver agente (tmux, worktree nova, nunca
   `--dangerously-skip-permissions`), travas de arquivo, Git com stage por trecho e commit do Daniel
   (sem hooks, sem push), log ao vivo, inspetor, banco somente leitura, console da API (só GET),
-  caixa de ferramentas local.
+  caixa de ferramentas local. Macros (OFI-14): sequências de ações da paleta, cada execução na
+  auditoria; nada que peça PIN entra numa macro.
 - **Etapa 5 — Missão.** Missões com portão de plano (PIN), coleira, pausa automática por laço,
   trava ou orçamento, relatório de entrega (`.md`), aceitar sem merge, reverter guardando refs,
   dependências sem ciclo, resumo da manhã, MCP só leitura (`charles_missoes`, `charles_relatorio`,

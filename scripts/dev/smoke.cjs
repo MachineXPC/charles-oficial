@@ -537,6 +537,22 @@ const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".
     for (const proibida of ["users", "sessions", "api_tokens", "totp"]) {
       if (tabelas.some((t) => t.includes(proibida))) throw new Error(`tabela sensível no visualizador: ${proibida}`);
     }
+    // OFI-14: gravar uma macro pela paleta (Ctrl+K → tema), guardar, rodar e ver na auditoria.
+    await p3.goto(`${base}/?ui=v3#api`);
+    await p3.click("[data-componente='macros'] button:has-text('Gravar')");
+    await p3.keyboard.press("Control+k");
+    await p3.fill("#paleta-busca", "Alternar tema");
+    await p3.keyboard.press("Enter");
+    await p3.fill("[data-componente='macros'] input[aria-label='Nome da macro']", "smoke");
+    await p3.click("[data-componente='macros'] button:has-text('Parar e guardar')");
+    await p3.waitForSelector("[data-componente='macros'] li:has-text('smoke') .mono:has-text('tema')", { timeout: 8000 });
+    await p3.click("[data-componente='macros'] li:has-text('smoke') button:has-text('Rodar')");
+    await p3.waitForSelector("[data-componente='macros'] p:has-text('1 passo(s) feito(s)')", { timeout: 8000 });
+    await p3.click("[data-componente='macros'] li:has-text('smoke') button:has-text('Rodar')"); // volta o tema
+    const audit = await p3.evaluate(() => fetch("/api/v1/auditoria?evento=macro_").then((r) => r.json()));
+    if (!audit.linhas?.length) throw new Error("macro rodou sem auditoria");
+    p3.once("dialog", (d) => d.accept());
+    await p3.click("[data-componente='macros'] li:has-text('smoke') button:has-text('Apagar')");
     await p3.screenshot({ path: `${out}/14-v3-oficina.png` });
     await trocarSistema("cabine", false);
   });
