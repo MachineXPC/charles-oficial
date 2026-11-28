@@ -178,6 +178,13 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   linha; caminhos de fora da worktree à parte; teto de 300 arquivos. Nada novo no backend. Não relê
   a cada `atividade` (cada leitura roda `git diff`, R12): botão Atualizar. Regras puras testadas;
   passo no smoke — **não rodado**).
+- 8w feito (Gantt da Missão: `linha_do_tempo` pura no domínio — intervalos por estado só das
+  transições `de/para` gravadas, estado no começo da janela = `de` da 1ª transição, evento que não
+  muda de estado não parte a barra (achado pelo teste da API), para em entregue/cancelada, até 50;
+  `GET /missoes/linha-do-tempo?dias=1..60` (`missoes:read`); componente `gantt` com barras por
+  variáveis CSS (CSSOM, a CSP segue sem inline), tom só da paleta, prazo como traço. Testes Python e
+  Node; passo no smoke — **não rodado**). Pendentes "em construção": só `preview` (CAB-16, mexe na
+  CSP) e `grafo` (CAB-12/MIS-08).
 - **Próximo passo exato (precisa do Daniel / de navegador):** seguir o roteiro de Bloqueios →
   "Virada para a V3": instalar o Chromium do Playwright, `make demo` + `make smoke`, corrigir o que
   falhar, medir o RSS do Core (repouso e com 16 SSE + 3 agentes), e só então trocar o padrão `ui`
@@ -286,6 +293,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 | NUC-20 | ★ | Infra da V2 (nós, histórico, serviços, internet, armazenamento, conexões, alertas) dentro da V3 — **não validada no navegador** | Etapa 8q |
 | NUC-05 / NUC-09 tela | ★/● | auditoria com filtros + conferir/exportar a caixa-preta — **não validada no navegador** | Etapa 8r |
 | MIS-16 | ● | placar só com contagens reais (missões 30 dias + uso por agente 7 dias) — tela **não validada no navegador** | Etapa 8u |
+| gantt (Missão, etapa 5) | ● | linha do tempo por estado só com transições reais — tela **não validada no navegador** | Etapa 8w |
 | árvore marcada (Cabine, etapa 3) | ★ | componente `arvore-marcada` (log + diff + travas) — **não validado no navegador** | Etapa 8v |
 | demais | — | pendente | — |
 
@@ -470,6 +478,8 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - Após 8n: 681 Python, `node --test` 92 passando.
 - Após 8v: `make check` verde, `node --test` 100 passando. Front novo: ~4 KB de JS (componente +
   regras), sob demanda só na Cabine.
+- Após 8w: 688 Python passando, 15 pulados (~66 s), `node --test` 102 passando. Custo: uma
+  leitura de até 5000 eventos só quando a tela pede.
 - **Peso do front (bytes no disco, sem compressão), medido em 8a:** CSS 55 KB no total
   (`charles.css` + `tokens.css` + `shell.css`); JS da V2 (hub, painéis, views) 156 KB; shell V3
   61 KB; componentes V3 80 KB (agora sob demanda, só os do sistema ativo); manifestos 11 KB (um por
@@ -523,7 +533,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   serviços além da lista que já existe, NUC-25 logs centralizados (fonte de logs no T110), NUC-26
   alertas inteligentes. Todos dependem de máquina real para não virar código "que parece certo".
 - **Missão ● adiados** (o fluxo ★ ficou completo; estes ampliam):
-  - MIS-08 grafo desenhado e Gantt (a lista de dependências na tela foi feita na 8n).
+  - MIS-08 grafo desenhado (a lista de dependências na tela foi feita na 8n; o Gantt na 8w).
   - MIS-09 equipe com papéis, MIS-10 pipeline de entrega, ~~MIS-11 recorrentes~~ (feito na 8l),
     ~~MIS-12 templates~~ (feito na 8j), ~~MIS-13~~ (feito na 8k; falta comparar com a base da branch, não só o não commitado) conflitos entre missões, MIS-14 mapa de impacto, MIS-15
     (= ensaio, já é o planejar), MIS-16 placar, MIS-17 janela/modo noturno (a coleira já tem

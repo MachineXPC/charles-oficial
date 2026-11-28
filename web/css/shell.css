@@ -153,6 +153,18 @@ body.v3.is-locked .v3-main { filter: saturate(0.4); }
 .arvore__arquivo { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .arvore__arquivo code { overflow-wrap: anywhere; }
 .arvore__pasta summary { cursor: pointer; color: var(--text2); }
+.gantt__topo { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.gantt__legenda { margin: 0; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.gantt { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.gantt__linha { display: grid; grid-template-columns: minmax(120px, 22%) minmax(0, 1fr); gap: 8px; align-items: center; }
+.gantt__nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.gantt__faixa { position: relative; height: 14px; background: var(--sunk); border-radius: 4px; }
+.gantt__trecho { position: absolute; top: 2px; bottom: 2px; left: var(--esq); width: var(--larg); min-width: 2px; border-radius: 3px; }
+.gantt__trecho--g { background: var(--green); }
+.gantt__trecho--a { background: var(--amber); }
+.gantt__trecho--n { background: var(--muted); }
+.gantt__prazo { position: absolute; top: -2px; bottom: -2px; left: var(--esq); width: 2px; background: var(--text); }
+.gantt__amostra { display: inline-block; position: static; width: 12px; height: 8px; border-radius: 2px; }
 .cartao { display: grid; gap: 6px; margin: 0; }
 .cartao__linha { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 8px; }
 .cartao__linha dt { color: var(--muted); }

@@ -30,11 +30,13 @@ from ..domain.missoes import (
     Conflito,
     EstadoMissao,
     EventoMissao,
+    LinhaGantt,
     Missao,
     Placar,
     ResumoMissoes,
     conflitos,
     criaria_ciclo,
+    linha_do_tempo,
     montar_placar,
     montar_relatorio,
     montar_tarefa,
@@ -146,6 +148,12 @@ class MissoesService:
     def placar(self, dias: int) -> Placar:
         """MIS-16: os últimos `dias` da linha do tempo (até 5000 eventos; só lê, só quando pedem)."""
         return montar_placar(self._repo.eventos_desde(self._clock.now() - timedelta(days=dias), 5000))
+
+    def linha_do_tempo(self, dias: int) -> tuple[datetime, datetime, list[LinhaGantt]]:
+        """Gantt: estados de cada missão nos últimos `dias` (só lê, só quando pedem)."""
+        agora = self._clock.now()
+        inicio = agora - timedelta(days=dias)
+        return inicio, agora, linha_do_tempo(self._repo.listar(), self._repo.eventos_desde(inicio, 5000), inicio, agora)
 
     def plano_aprovado(self, mid: int) -> bool:
         return bool(self._repo.plano(mid))

@@ -3,6 +3,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  barrasGantt,
+  duracaoCurta,
   linhasDoPlacar,
   usoPorAgente,
   quandoAgenda,
@@ -27,6 +29,47 @@ import {
   progresso,
   rotuloEstado,
 } from "../../web/js/componentes/missoes/regras.js";
+
+test("Gantt: duração curta", () => {
+  assert.equal(duracaoCurta(0), "0 min");
+  assert.equal(duracaoCurta(45 * 60000), "45 min");
+  assert.equal(duracaoCurta(3 * 3600000), "3 h");
+  assert.equal(duracaoCurta(52 * 3600000), "2 d 4 h");
+  assert.equal(duracaoCurta(48 * 3600000), "2 d");
+  assert.equal(duracaoCurta(-5), "0 min");
+});
+
+test("Gantt: barras em % da janela, tom pela paleta única, prazo só dentro da janela", () => {
+  const r = {
+    inicio: "2026-11-20T00:00:00Z",
+    agora: "2026-11-30T00:00:00Z",
+    missoes: [
+      {
+        id: 7,
+        titulo: "Docs",
+        prazo: "2026-11-24",
+        trechos: [
+          { estado: "backlog", de: "2026-11-20T00:00:00Z", ate: "2026-11-21T00:00:00Z", aberto: false },
+          { estado: "aguardando_plano", de: "2026-11-21T00:00:00Z", ate: "2026-11-21T00:01:00Z", aberto: false }, // < 0,3%: some
+          { estado: "executando", de: "2026-11-21T00:01:00Z", ate: "2026-11-30T00:00:00Z", aberto: true },
+        ],
+      },
+      { id: 8, titulo: "Fora", prazo: "2027-01-01", trechos: [{ estado: "cancelada", de: "2026-11-19T00:00:00Z", ate: "2026-11-25T00:00:00Z" }] },
+    ],
+  };
+  const [a, b] = barrasGantt(r);
+  assert.deepEqual(a.trechos.map((t) => [t.estado, t.tom, t.esquerda, t.largura]), [
+    ["backlog", "n", "0.0%", "10.0%"],
+    ["executando", "g", "10.0%", "90.0%"],
+  ]);
+  assert.match(a.trechos[1].titulo, /^Executando · 8 d 23 h \(agora\)$/);
+  assert.equal(a.prazo, "50.0%"); // 24/11 vale até 23:59:59 = 5 dias depois do início
+  assert.equal(b.prazo, null); // fora da janela
+  assert.deepEqual([b.trechos[0].esquerda, b.trechos[0].largura, b.trechos[0].tom], ["0.0%", "50.0%", "n"]); // corta no início
+  assert.ok(!JSON.stringify(barrasGantt(r)).includes('"r"')); // vermelho só para risco/PARAR (R5)
+  assert.deepEqual(barrasGantt({ inicio: "x", agora: "y" }), []);
+  assert.deepEqual(barrasGantt(null), []);
+});
 
 test("conflitos entre missões viram frases", () => {
   assert.deepEqual(frasesDeConflito({}), []);

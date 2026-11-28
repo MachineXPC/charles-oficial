@@ -196,6 +196,30 @@ def placar(_: MissoesRead, container: ContainerDep, dias: Annotated[int, Query(g
     return {"dias": dias, **asdict(p)}
 
 
+@missoes_router.get("/missoes/linha-do-tempo")
+def linha_do_tempo(
+    _: MissoesRead, container: ContainerDep, dias: Annotated[int, Query(ge=1, le=60)] = 14
+) -> dict[str, Any]:
+    """Gantt: quanto tempo cada missão passou em cada estado (só transições gravadas)."""
+    inicio, agora, linhas = container.missoes.linha_do_tempo(dias)
+    return {
+        "inicio": iso(inicio),
+        "agora": iso(agora),
+        "missoes": [
+            {
+                "id": linha.missao_id,
+                "titulo": linha.titulo,
+                "prazo": linha.prazo.isoformat() if linha.prazo else None,
+                "trechos": [
+                    {"estado": t.estado.value, "de": iso(t.de), "ate": iso(t.ate), "aberto": t.aberto}
+                    for t in linha.trechos
+                ],
+            }
+            for linha in linhas
+        ],
+    }
+
+
 _NOMES_TAREFAS = {
     "resumo-agentes": "Resumo dos agentes no Telegram (diário)",
     "resumo-agentes-semanal": "Resumo dos agentes no Telegram (semanal)",

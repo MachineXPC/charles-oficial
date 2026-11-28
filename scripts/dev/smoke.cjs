@@ -559,6 +559,9 @@ const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".
     // A recorrência criada acima aparece na Agenda.
     await p3.goto(`${base}/?ui=v3#agenda`);
     await p3.waitForSelector("[data-componente='agenda'] [data-agenda^='missao-']", { timeout: 8000 });
+    // A missão que acabou de passar por planejar → aprovar → entregue tem barras na linha do tempo.
+    await p3.goto(`${base}/?ui=v3#historico`);
+    await p3.waitForSelector("[data-componente='gantt'] .gantt__linha .gantt__trecho", { state: "attached", timeout: 8000 });
     await trocarSistema("cabine", false);
   });
   for (const [w, hgt] of [[3440, 1440], [2560, 1080], [1366, 768]]) {

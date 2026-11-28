@@ -276,3 +276,58 @@ export function missaoEmFoco(selecionada, missoes) {
 export function feitasSozinho(decisoes, max = 30) {
   return (decisoes ?? []).filter((d) => String(d.resolvida_por ?? "").startsWith("modo")).slice(0, max);
 }
+
+// ------------------------------------------------------------------ Gantt (linha do tempo)
+// Tom por estado, com a paleta única (R5): verde = andando; âmbar = parada esperando você (ou
+// pausada); neutro = ainda não começou. Vermelho fica para risco/PARAR — cancelar não é risco.
+const TOM_GANTT = { executando: "g", planejando: "g", aguardando_plano: "a", em_revisao: "a", pausada: "a", backlog: "n" };
+export const DIAS_GANTT = [3, 7, 14, 30];
+
+/** "45 min", "3 h", "2 d 4 h". */
+export function duracaoCurta(ms) {
+  const min = Math.max(0, Math.round(ms / 60000));
+  if (min < 60) return `${min} min`;
+  const horas = Math.floor(min / 60);
+  if (horas < 24) return `${horas} h`;
+  const d = Math.floor(horas / 24);
+  const resto = horas % 24;
+  return resto ? `${d} d ${resto} h` : `${d} d`;
+}
+
+const pct = (v) => `${(Math.round(v * 1000) / 10).toFixed(1)}%`;
+
+/**
+ * Converte a resposta de /missoes/linha-do-tempo em barras com posição em % da janela. Trecho que
+ * daria menos de 0,3% some (não cabe nem um pixel numa tela comum); o prazo vira um marcador se
+ * cair dentro da janela.
+ */
+export function barrasGantt(r) {
+  const ini = Date.parse(r?.inicio);
+  const fim = Date.parse(r?.agora);
+  const total = fim - ini;
+  if (!(total > 0)) return [];
+  const pos = (t) => Math.min(1, Math.max(0, (Date.parse(t) - ini) / total));
+  return (r.missoes ?? []).map((m) => {
+    const trechos = (m.trechos ?? [])
+      .map((t) => {
+        const a = pos(t.de);
+        const b = pos(t.ate);
+        return {
+          estado: t.estado,
+          tom: TOM_GANTT[t.estado] ?? "n",
+          esquerda: pct(a),
+          largura: pct(b - a),
+          fracao: b - a,
+          titulo: `${rotuloEstado(t.estado)} · ${duracaoCurta(Date.parse(t.ate) - Date.parse(t.de))}${t.aberto ? " (agora)" : ""}`,
+        };
+      })
+      .filter((t) => t.fracao >= 0.003);
+    let prazo = null;
+    if (m.prazo) {
+      // prazo é uma data (sem hora): vale até o fim do dia (UTC, como o resto do banco)
+      const p = (Date.parse(`${m.prazo}T23:59:59Z`) - ini) / total;
+      if (p >= 0 && p <= 1) prazo = pct(p);
+    }
+    return { id: m.id, titulo: m.titulo, trechos, prazo };
+  });
+}

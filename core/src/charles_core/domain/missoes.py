@@ -490,6 +490,73 @@ def conflitos(arquivos_por_missao: Mapping[int, Iterable[str]]) -> list[Conflito
     return [Conflito(arq, tuple(sorted(ids))) for arq, ids in sorted(quem.items()) if len(ids) > 1]
 
 
+# ------------------------------------------------------------------ linha do tempo (Gantt)
+GANTT_MAX = 50
+
+
+@dataclass(frozen=True, slots=True)
+class TrechoEstado:
+    estado: EstadoMissao
+    de: datetime
+    ate: datetime
+    aberto: bool  # a missão ainda está nesse estado agora
+
+
+@dataclass(frozen=True, slots=True)
+class LinhaGantt:
+    missao_id: int
+    titulo: str
+    prazo: date | None
+    trechos: tuple[TrechoEstado, ...]
+
+
+def _estado(valor: object) -> EstadoMissao | None:
+    try:
+        return EstadoMissao(str(valor))
+    except ValueError:
+        return None
+
+
+def linha_do_tempo(
+    missoes: Iterable[Missao],
+    eventos: Iterable[Mapping[str, object]],
+    inicio: datetime,
+    agora: datetime,
+    limite: int = GANTT_MAX,
+) -> list[LinhaGantt]:
+    """Intervalos em cada estado, de `inicio` até `agora`, só a partir das transições gravadas
+    (`de`/`para` de `missao_eventos`): nada é estimado. O estado no começo da janela é o `de` da
+    primeira transição dentro dela (ou o estado atual, se não houve nenhuma). Missão que já tinha
+    terminado antes da janela fica de fora; depois de entregue/cancelada a barra para."""
+    por_missao: dict[int, list[tuple[datetime, EstadoMissao | None, EstadoMissao]]] = {}
+    for e in eventos:
+        em, para, mid = e.get("em"), _estado(e.get("para")), e.get("missao_id")
+        if isinstance(em, datetime) and para is not None and isinstance(mid, int) and inicio <= em <= agora:
+            por_missao.setdefault(mid, []).append((em, _estado(e.get("de")), para))
+    linhas: list[LinhaGantt] = []
+    recentes = sorted(missoes, key=lambda m: (m.atualizada_em, m.id), reverse=True)
+    for m in recentes:
+        trans = sorted(por_missao.get(m.id, []), key=lambda t: t[0])
+        if not trans and (m.estado.final or m.criada_em > agora):
+            continue  # terminou antes da janela (ou relógio torto): nada para desenhar
+        comeco = max(m.criada_em, inicio)
+        atual = (trans[0][1] or trans[0][2]) if trans else m.estado
+        trechos: list[TrechoEstado] = []
+        for em, _de, para in trans:
+            if para is atual:
+                continue  # evento que não mudou de estado (ex.: dependência): a barra segue inteira
+            if em > comeco:
+                trechos.append(TrechoEstado(atual, comeco, em, False))
+            comeco, atual = max(em, comeco), para
+        if not atual.final:
+            trechos.append(TrechoEstado(atual, comeco, agora, True))
+        if trechos:
+            linhas.append(LinhaGantt(m.id, m.dados.titulo, m.dados.prazo, tuple(trechos)))
+        if len(linhas) >= limite:
+            break
+    return sorted(linhas, key=lambda linha: (linha.trechos[0].de, linha.missao_id))
+
+
 @dataclass(frozen=True, slots=True)
 class Placar:
     """MIS-16: só contagens da linha do tempo real das missões (nada estimado)."""

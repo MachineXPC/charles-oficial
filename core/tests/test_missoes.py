@@ -23,6 +23,7 @@ from charles_core.domain.missoes import (
     dentro_do_horario,
     em_loop,
     fora_da_coleira,
+    linha_do_tempo,
     montar_placar,
     montar_tarefa,
     problema,
@@ -191,6 +192,49 @@ def test_placar_so_conta_o_que_aconteceu() -> None:
     assert (p.replanejamentos, p.pausas_automaticas) == (1, 1)
     assert p.horas_ate_entregar == 3.0  # mediana de 2 h e 4 h
     assert montar_placar([]).horas_ate_entregar is None
+
+
+def test_linha_do_tempo_so_com_transicoes_gravadas() -> None:
+    inicio = datetime(2026, 11, 20, tzinfo=UTC)
+    agora = inicio + timedelta(days=2)
+    h = lambda n: inicio + timedelta(hours=n)  # noqa: E731
+    d = validar_dados("Arrumar docs", "Revisar o README")
+    # 1: criada dentro da janela e entregue; 2: criada antes, ainda executando;
+    # 3: terminou antes da janela (fica de fora); 4: criada antes, nenhuma transição (estado atual).
+    missoes = [
+        Missao(1, d, E.ENTREGUE, h(1), h(10)),
+        Missao(2, d, E.EXECUTANDO, inicio - timedelta(days=3), h(5)),
+        Missao(3, d, E.ENTREGUE, inicio - timedelta(days=9), inicio - timedelta(days=8)),
+        Missao(4, d, E.BACKLOG, inicio - timedelta(days=1), inicio - timedelta(days=1)),
+    ]
+    ev = [
+        {"missao_id": 1, "em": h(1), "de": None, "para": "backlog"},
+        {"missao_id": 1, "em": h(2), "de": "backlog", "para": "planejando"},
+        {"missao_id": 1, "em": h(4), "de": "planejando", "para": "aguardando_plano"},
+        {"missao_id": 1, "em": h(5), "de": "aguardando_plano", "para": "executando"},
+        {"missao_id": 1, "em": h(10), "de": "em_revisao", "para": "entregue"},
+        {"missao_id": 2, "em": h(5), "de": "aguardando_plano", "para": "executando"},
+        # evento que não muda de estado: não parte a barra
+        {"missao_id": 2, "em": h(5) + timedelta(minutes=3), "de": "executando", "para": "executando"},
+        {"missao_id": 2, "em": h(6), "de": "executando", "para": "inventado"},  # ignorado
+        {"missao_id": 9, "em": h(3), "de": "backlog", "para": "planejando"},  # missão que não existe
+        {"missao_id": 2, "em": agora + timedelta(hours=1), "de": "executando", "para": "pausada"},  # futuro
+    ]
+    linhas = {linha.missao_id: linha for linha in linha_do_tempo(missoes, ev, inicio, agora)}
+    assert set(linhas) == {1, 2, 4}
+    t1 = [(t.estado, t.de, t.ate, t.aberto) for t in linhas[1].trechos]
+    assert t1 == [
+        (E.BACKLOG, h(1), h(2), False),
+        (E.PLANEJANDO, h(2), h(4), False),
+        (E.AGUARDANDO_PLANO, h(4), h(5), False),
+        (E.EXECUTANDO, h(5), h(10), False),  # sem o em_revisao gravado, não inventa
+    ]
+    t2 = [(t.estado, t.de, t.ate, t.aberto) for t in linhas[2].trechos]
+    assert t2 == [(E.AGUARDANDO_PLANO, inicio, h(5), False), (E.EXECUTANDO, h(5), agora, True)]
+    assert [(t.estado, t.de, t.aberto) for t in linhas[4].trechos] == [(E.BACKLOG, inicio, True)]
+    ordem = [linha.missao_id for linha in linha_do_tempo(missoes, ev, inicio, agora)]
+    assert ordem == [2, 4, 1]  # pelo começo da barra
+    assert len(linha_do_tempo(missoes, ev, inicio, agora, limite=1)) == 1
 
 
 def test_ciclos_de_dependencia() -> None:

@@ -167,6 +167,21 @@ def test_placar_pela_api(client: Any) -> None:
     assert client.get("/api/v1/missoes/placar?dias=0").status_code == 422
 
 
+def test_linha_do_tempo_pela_api(client: Any) -> None:
+    login(client)
+    mid = _modelo(client)
+    client.post(f"/api/v1/missoes/{mid}/cancelar", json={"confirmar": True}, headers=H)
+    r = client.get("/api/v1/missoes/linha-do-tempo?dias=3").json()
+    assert r["inicio"] < r["agora"]
+    minha = next((m for m in r["missoes"] if m["id"] == mid), None)
+    # criada no backlog e cancelada: no máximo um trecho fechado (some se foi no mesmo instante)
+    if minha is not None:
+        assert [t["estado"] for t in minha["trechos"]] == ["backlog"]
+        assert not minha["trechos"][0]["aberto"]
+    assert all(t["de"] <= t["ate"] for m in r["missoes"] for t in m["trechos"])
+    assert client.get("/api/v1/missoes/linha-do-tempo?dias=61").status_code == 422
+
+
 def test_token_le_mas_nao_cria(client: Any) -> None:
     c = client.container
     login(client)

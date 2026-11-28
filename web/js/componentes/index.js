@@ -49,6 +49,7 @@ export const CARREGADORES = {
   agenda: () => import("./agenda.js"),
   placar: () => import("./placar.js"),
   "arvore-marcada": () => import("./arvore-marcada.js"),
+  gantt: () => import("./gantt.js"),
 };
 
 const PRONTOS = {};
