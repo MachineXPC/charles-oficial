@@ -491,6 +491,12 @@ const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".
     await trocarSistema("oficina", false);
     await p3.waitForSelector("[data-componente='chamar-agente'] select option", { state: "attached", timeout: 8000 });
     await p3.waitForSelector("[data-componente='log'] .log__filtros", { timeout: 8000 });
+    // OFI-01/02: editor e terminal embutidos; na demo, aviso honesto e nenhum iframe.
+    for (const [visao, tipo] of [["editor", "editor"], ["terminais", "terminal"]]) {
+      await p3.goto(`${base}/?ui=v3#${visao}`);
+      await p3.waitForSelector(`[data-embutido='${tipo}'] .terminal__placeholder`, { timeout: 8000 });
+      if (await p3.$(`[data-embutido='${tipo}'] iframe`)) throw new Error(`${tipo}: iframe aberto na demo`);
+    }
     await p3.goto(`${base}/?ui=v3#git`);
     await sistemaAtual("oficina");
     await p3.evaluate(() =>

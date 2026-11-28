@@ -138,6 +138,12 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - 8n feito (MIS-08 na tela: bloco "Depende de" no detalhe da missão — lista com "Tirar",
   seletor que já esconde ciclo/cancelada/já ligada, "Esperam esta"; regras puras testadas em Node;
   passo no smoke — **não rodado**). O grafo desenhado e o Gantt continuam em Sugestões.
+- 8o feito (OFI-01 ★ e a parte existente do OFI-02 na V3: componentes `editor` e `terminal`
+  — antes "em construção" na Oficina, o que impediria a virada. Mesma lógica da V2 sem ids fixos:
+  testa `/editor/healthz` e `/terminal/` antes de abrir, aviso claro na falha, iframe **sai da
+  página ao bloquear**, só abre quando visível; pasta = worktree de um agente; digitar dentro do
+  iframe conta como atividade (`charles:atividade`). Regras puras testadas em Node; passo no
+  smoke — **não rodado**).
 - **Próximo passo exato (precisa do Daniel / de navegador):** seguir o roteiro de Bloqueios →
   "Virada para a V3": instalar o Chromium do Playwright, `make demo` + `make smoke`, corrigir o que
   falhar, medir o RSS do Core (repouso e com 16 SSE + 3 agentes), e só então trocar o padrão `ui`
@@ -242,6 +248,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 | MIS-11 | ● | recorrências diário/semanal que só criam no backlog e pulam se a anterior não terminou — tela **não validada no navegador** | Etapa 8l |
 | MIS-18 | ● | modo foco (Telegram só com bloqueios e risco; não mexe na política) — chip/menu **não validados no navegador**; Telegram real não testado | Etapa 8m |
 | MIS-08 tela | ● | lista de dependências no detalhe (sem grafo desenhado) — **não validada no navegador** | Etapa 8n |
+| OFI-01 / OFI-02 (V2) | ★ | editor e terminal do Claude embutidos na V3 — iframes reais **não validados** (precisam do Caddy + code-server/ttyd) | Etapa 8o |
 | demais | — | pendente | — |
 
 ## 3. Decisões tomadas

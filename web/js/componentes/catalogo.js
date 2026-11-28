@@ -38,12 +38,13 @@ export const CATALOGO = {
   precedentes: { titulo: "Decisões passadas e regras", unico: true },
   checklist: { titulo: "Checklist de revisão", unico: true },
   snippets: { titulo: "Snippets e favoritos", unico: true },
+  // V3: editor e terminal embutidos (os mesmos da V2, sem ids fixos)
+  editor: { titulo: "Editor", unico: true },
+  terminal: { titulo: "Terminal do Claude", unico: true },
   // novos, ainda por fazer
   "arvore-marcada": { titulo: "Arquivos que o agente tocou", etapa: 3 },
   preview: { titulo: "Preview", etapa: 3 },
   grafo: { titulo: "Grafo", etapa: 3 },
-  editor: { titulo: "Editor", etapa: 4 },
-  terminal: { titulo: "Terminais", etapa: 4 },
   gantt: { titulo: "Linha do tempo das missões", etapa: 5 },
   "radar-faixa": { titulo: "Radar", etapa: 5 },
   agenda: { titulo: "Agenda", etapa: 5 },

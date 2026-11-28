@@ -2,6 +2,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+import { avisoDoStatus, enderecoEditor, pastasDosAgentes } from "../../web/js/componentes/oficina/embutidos.js";
+
 import {
   CAMINHOS_MAX,
   SNIPPETS_MAX,
@@ -83,4 +85,23 @@ test("juntar log: novas por cima, sem repetir id, com teto", () => {
 test("megabytes legíveis", () => {
   assert.equal(mb(512), "512 MB");
   assert.equal(mb(2048), "2.0 GB");
+});
+
+test("OFI-01/02: editor e terminal embutidos — endereço, pastas e avisos", () => {
+  assert.equal(enderecoEditor(""), "/editor/");
+  assert.equal(enderecoEditor("/wt/a b"), "/editor/?folder=%2Fwt%2Fa%20b");
+  const ags = [
+    { nome: "a", estado: "trabalhando", worktree: "/wt/a" },
+    { nome: "b", estado: "encerrado", worktree: "/wt/b" },
+    { nome: "c", estado: "ocioso", worktree: "/wt/a" },
+    { nome: "d", estado: "ocioso", worktree: null },
+  ];
+  assert.deepEqual(pastasDosAgentes(ags), ["/wt/a"]);
+  assert.equal(avisoDoStatus("editor", 200), null);
+  assert.equal(avisoDoStatus("terminal", 200), null);
+  assert.match(avisoDoStatus("terminal", 403).titulo, /Bloqueado/);
+  assert.match(avisoDoStatus("terminal", 404).texto, /Caddy/);
+  assert.match(avisoDoStatus("terminal", 502).texto, /charles-ttyd/);
+  assert.match(avisoDoStatus("editor", 502).texto, /CHARLES_EDITOR_UPSTREAM/);
+  assert.match(avisoDoStatus("editor", 200, { demo: true }).texto, /demo/); // demo nunca abre iframe
 });

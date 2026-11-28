@@ -146,7 +146,8 @@ function sessao(store, { aoMudar }) {
       api("/api/v1/auth/activity", { method: "POST" }).catch(() => {});
     }
   };
-  for (const ev of ["keydown", "pointerdown", "wheel", "touchstart"]) document.addEventListener(ev, atividade, { passive: true });
+  // "charles:atividade": digitação dentro do editor/terminal embutidos (iframes da mesma origem).
+  for (const ev of ["keydown", "pointerdown", "wheel", "touchstart", "charles:atividade"]) document.addEventListener(ev, atividade, { passive: true });
   store.on("me", (me) => {
     aoMudar(Boolean(me?.locked));
     armar();

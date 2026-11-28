@@ -39,6 +39,8 @@ export const CARREGADORES = {
   precedentes: () => import("./precedentes.js"),
   checklist: () => import("./checklist.js"),
   snippets: () => import("./snippets.js"),
+  editor: () => import("./editor.js"),
+  terminal: () => import("./terminal.js"),
 };
 
 const PRONTOS = {};
