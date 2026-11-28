@@ -135,6 +135,9 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   — pedido, pânico, segurança, alerta crítico; no `NotificationService` o foco vale como horário
   de silêncio para alertas e corta o resumo diário; o resumo dos agentes da agenda também; chip
   "foco" na barra, item no menu do selo e ação no Ctrl+K; passo no smoke — **não rodado**).
+- 8n feito (MIS-08 na tela: bloco "Depende de" no detalhe da missão — lista com "Tirar",
+  seletor que já esconde ciclo/cancelada/já ligada, "Esperam esta"; regras puras testadas em Node;
+  passo no smoke — **não rodado**). O grafo desenhado e o Gantt continuam em Sugestões.
 - **Próximo passo exato (precisa do Daniel / de navegador):** seguir o roteiro de Bloqueios →
   "Virada para a V3": instalar o Chromium do Playwright, `make demo` + `make smoke`, corrigir o que
   falhar, medir o RSS do Core (repouso e com 16 SSE + 3 agentes), e só então trocar o padrão `ui`
@@ -144,7 +147,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - **Se de novo não houver navegador** (sessão de 2026-11-28, 2ª): `npx playwright install
   chromium`, `charles-admin` e `charles-core` pedem aprovação que a sessão não interativa não dá,
   então o smoke e o RSS continuam bloqueados. O próximo ● sem hardware: ~~MIS-11~~ (feito na 8l),
-  ~~MIS-18~~ (feito na 8m) e o **MIS-08 na tela** (lista de dependências no detalhe da missão; o backend existe).
+  ~~MIS-18~~ (feito na 8m) e ~~MIS-08 na tela~~ (feito na 8n).
 
 ### Auto-revisão (seção 14 da spec), 2026-11-28
 
@@ -238,6 +241,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 | MIS-13 | ● | conflitos entre missões ativas (só mudanças não commitadas; só avisa) — tela **não validada no navegador** | Etapa 8k |
 | MIS-11 | ● | recorrências diário/semanal que só criam no backlog e pulam se a anterior não terminou — tela **não validada no navegador** | Etapa 8l |
 | MIS-18 | ● | modo foco (Telegram só com bloqueios e risco; não mexe na política) — chip/menu **não validados no navegador**; Telegram real não testado | Etapa 8m |
+| MIS-08 tela | ● | lista de dependências no detalhe (sem grafo desenhado) — **não validada no navegador** | Etapa 8n |
 | demais | — | pendente | — |
 
 ## 3. Decisões tomadas
@@ -415,6 +419,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   `node --test` 85 passando.
 - Após 8l: 677 Python passando, 15 pulados (~64 s), `node --test` 91 passando.
 - Após 8m: 681 Python passando, 15 pulados (~65 s), `node --test` 91 passando.
+- Após 8n: 681 Python, `node --test` 92 passando.
 - **Peso do front (bytes no disco, sem compressão), medido em 8a:** CSS 55 KB no total
   (`charles.css` + `tokens.css` + `shell.css`); JS da V2 (hub, painéis, views) 156 KB; shell V3
   61 KB; componentes V3 80 KB (agora sob demanda, só os do sistema ativo); manifestos 11 KB (um por
@@ -468,7 +473,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   serviços além da lista que já existe, NUC-25 logs centralizados (fonte de logs no T110), NUC-26
   alertas inteligentes. Todos dependem de máquina real para não virar código "que parece certo".
 - **Missão ● adiados** (o fluxo ★ ficou completo; estes ampliam):
-  - MIS-08 na tela (grafo de dependências) e Gantt — o backend das dependências já existe.
+  - MIS-08 grafo desenhado e Gantt (a lista de dependências na tela foi feita na 8n).
   - MIS-09 equipe com papéis, MIS-10 pipeline de entrega, ~~MIS-11 recorrentes~~ (feito na 8l),
     ~~MIS-12 templates~~ (feito na 8j), ~~MIS-13~~ (feito na 8k; falta comparar com a base da branch, não só o não commitado) conflitos entre missões, MIS-14 mapa de impacto, MIS-15
     (= ensaio, já é o planejar), MIS-16 placar, MIS-17 janela/modo noturno (a coleira já tem

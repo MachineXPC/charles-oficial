@@ -523,6 +523,8 @@ const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".
     await p3.waitForSelector("#pin-dialog[open]", { timeout: 3000 });
     await p3.fill("#pin-segredo", password);
     await p3.click("#pin-dialog button[type=submit]");
+    // MIS-08: o bloco de dependências aparece (a demo tem a missão-modelo para escolher).
+    await p3.waitForSelector("[data-componente='detalhe-missao'] [data-dependencias] select option[value]:not([value=''])", { state: "attached", timeout: 8000 });
     // MIS-11: repetir a missão aberta (só cria a recorrência; nada é planejado sozinho).
     await p3.fill("[data-componente='detalhe-missao'] [data-repetir] input", "semanal seg 08:00");
     await p3.click("[data-componente='detalhe-missao'] [data-repetir] button:has-text('Repetir')");

@@ -3,6 +3,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  candidatasADependencia,
+  dependenciasDe,
   fraseRecorrencia,
   horarioDaRecorrencia,
   recorrenciasDe,
@@ -140,6 +142,23 @@ test("feito sozinho = só o que o modo resolveu", () => {
   assert.deepEqual(feitasSozinho(ds).map((d) => d.id), [1]);
   assert.equal(progresso(["a", "b"], 1), "1/2 passos");
   assert.equal(progresso([], 0), "sem plano");
+});
+
+test("MIS-08: dependências da missão e candidatas sem ciclo", () => {
+  const ms = [
+    { id: 1, titulo: "a", estado: "backlog" },
+    { id: 2, titulo: "b", estado: "executando" },
+    { id: 3, titulo: "c", estado: "backlog" },
+    { id: 4, titulo: "d", estado: "cancelada" },
+  ];
+  const arestas = [[3, 2], [2, 1]]; // 3 espera 2, 2 espera 1
+  const d = dependenciasDe(arestas, ms, 2);
+  assert.deepEqual(d.antes.map((x) => x.id), [1]);
+  assert.deepEqual(d.depois.map((x) => x.id), [3]);
+  // 1 não pode esperar 2 nem 3 (ciclo), nem a si mesma, nem a cancelada.
+  assert.deepEqual(candidatasADependencia(arestas, ms, 1).map((x) => x.id), []);
+  assert.deepEqual(candidatasADependencia(arestas, ms, 3).map((x) => x.id), [1]); // 2 já ligada
+  assert.equal(dependenciasDe([[5, 9]], ms, 5).antes[0].titulo, "#9"); // missão fora da lista
 });
 
 test("MIS-11: horário da recorrência nos dois formatos do agendador", () => {

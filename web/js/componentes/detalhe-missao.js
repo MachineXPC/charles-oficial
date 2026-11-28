@@ -8,7 +8,7 @@ import { hhmm } from "../format.js";
 import { confirmar } from "../shell/confirmar.js";
 import { moldura, vazio } from "../ui.js";
 import { seguirMissoes } from "./missoes/base.js";
-import { acoesPara, corpoDaAcao, fraseRecorrencia, horarioDaRecorrencia, recorrenciasDe, rotuloEstado } from "./missoes/regras.js";
+import { acoesPara, candidatasADependencia, corpoDaAcao, dependenciasDe, fraseRecorrencia, horarioDaRecorrencia, recorrenciasDe, rotuloEstado } from "./missoes/regras.js";
 import { botao } from "./revisao/base.js";
 
 const linha = (rotulo, valor) => (valor ? h("div", { class: "cartao__linha" }, h("dt", { text: rotulo }), h("dd", {}, valor)) : null);
@@ -78,6 +78,44 @@ async function blocoRepetir(mid, msg) {
   );
 }
 
+// MIS-08: de quais missões esta depende (só planeja depois que elas forem entregues) e quem a espera.
+function blocoDependencias(lista, mid, msg) {
+  const { antes, depois } = dependenciasDe(lista.dependencias, lista.missoes, mid);
+  const nome = (x) => `#${x.id} ${x.titulo} (${rotuloEstado(x.estado)})`;
+  const candidatas = candidatasADependencia(lista.dependencias, lista.missoes, mid);
+  const escolha = h(
+    "select",
+    { class: "input", "aria-label": "Missão de que esta depende" },
+    h("option", { value: "", text: "escolha a missão…" }),
+    ...candidatas.map((x) => h("option", { value: String(x.id), text: nome(x) })),
+  );
+  const ligar = botao("Depender", msg, async () => {
+    if (!escolha.value) throw new Error("Escolha a missão.");
+    await api(`/api/v1/missoes/${mid}/dependencias`, { method: "POST", body: { depende_de: Number(escolha.value) } });
+  });
+  return h(
+    "div",
+    { "data-dependencias": String(mid) },
+    h("h3", { class: "subhead", text: "Depende de" }),
+    antes.length
+      ? h(
+          "ul",
+          { class: "passos" },
+          antes.map((x) =>
+            h(
+              "li",
+              { "data-depende": String(x.id) },
+              h("span", { text: nome(x) }),
+              botao("Tirar", msg, () => api(`/api/v1/missoes/${mid}/dependencias/${x.id}`, { method: "DELETE" })),
+            ),
+          ),
+        )
+      : h("p", { class: "muted", text: "Nenhuma: pode planejar quando quiser." }),
+    candidatas.length ? h("div", { class: "passos__acoes" }, escolha, ligar) : null,
+    depois.length ? h("p", { class: "muted", text: `Esperam esta: ${depois.map((x) => `#${x.id}`).join(", ")}` }) : null,
+  );
+}
+
 export default {
   id: "detalhe-missao",
   titulo: "Missão aberta",
@@ -85,7 +123,7 @@ export default {
   montar(store) {
     const m = moldura({ id: "detalhe-missao", titulo: this.titulo, popout: false });
     const msg = h("p", { class: "muted", "aria-live": "polite" });
-    seguirMissoes(store, m.corpo, async (_lista, foco) => {
+    seguirMissoes(store, m.corpo, async (lista, foco) => {
       if (foco === null) {
         m.meta.textContent = "";
         m.corpo.replaceChildren(vazio("Nenhuma missão. Crie uma no quadro."));
@@ -126,6 +164,7 @@ export default {
         d.plano.length ? h("ol", { class: "passos" }, d.plano.map((p) => h("li", { text: p }))) : vazio("Ainda sem plano."),
         acoes.length ? h("div", { class: "passos__acoes", "data-missao-acoes": String(x.id) }, ...botoes, acoes.some((a) => a.pedirTexto) ? ajuste : null) : null,
         msg,
+        blocoDependencias(lista, x.id, msg),
         repetir,
         h("h3", { class: "subhead", text: "Linha do tempo" }),
         h("ol", { class: "feed" }, d.eventos.slice(0, 30).map((e) => h("li", {}, h("time", { datetime: e.em, text: hhmm(new Date(e.em)) }), h("span", { class: "who", text: e.por }), h("span", { class: "what", text: e.texto ? `${e.tipo}: ${e.texto}` : e.tipo })))),

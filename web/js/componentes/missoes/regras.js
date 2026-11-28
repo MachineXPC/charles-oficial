@@ -130,6 +130,36 @@ export function fraseRecorrencia(r) {
   return [r.horario, r.ativa ? "ligada" : "desligada", r.ultima_missao ? `última vez criou #${r.ultima_missao}` : "ainda não criou"].join(" · ");
 }
 
+// MIS-08: dependências. `arestas` = [[missão, depende_de], ...] como vem de GET /missoes.
+
+/** {antes: missões de que `mid` depende, depois: missões que esperam `mid`}. */
+export function dependenciasDe(arestas, missoes, mid) {
+  const porId = new Map((missoes ?? []).map((m) => [m.id, m]));
+  const pega = (ids) => ids.map((id) => porId.get(id) ?? { id, titulo: `#${id}`, estado: "?" });
+  const lista = arestas ?? [];
+  return { antes: pega(lista.filter(([a]) => a === mid).map(([, b]) => b)), depois: pega(lista.filter(([, b]) => b === mid).map(([a]) => a)) };
+}
+
+/** Chega de `de` até `ate` seguindo "depende de"? (o servidor confere de novo; aqui só some da lista). */
+function alcanca(arestas, de, ate) {
+  const vistos = new Set();
+  const pilha = [de];
+  while (pilha.length) {
+    const x = pilha.pop();
+    if (x === ate) return true;
+    if (vistos.has(x)) continue;
+    vistos.add(x);
+    for (const [a, b] of arestas) if (a === x) pilha.push(b);
+  }
+  return false;
+}
+
+/** Missões que `mid` pode passar a esperar: não ela mesma, não as já ligadas, não canceladas, sem ciclo. */
+export function candidatasADependencia(arestas, missoes, mid) {
+  const ja = new Set((arestas ?? []).filter(([a]) => a === mid).map(([, b]) => b));
+  return (missoes ?? []).filter((m) => m.id !== mid && !ja.has(m.id) && m.estado !== "cancelada" && !alcanca(arestas ?? [], m.id, mid));
+}
+
 /** Formulário de nova missão → {erros, corpo} para POST /missoes. */
 export function corpoDaMissao(f) {
   const erros = [];
