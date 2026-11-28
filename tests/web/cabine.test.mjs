@@ -4,8 +4,13 @@ import assert from "node:assert/strict";
 
 import {
   agenteDaCabine,
+  ARVORE_MAX,
   classeLinha,
   decisaoDoCartao,
+  foraDaWorktree,
+  marcarArquivos,
+  marcasDe,
+  montarArvore,
   progressoPlano,
   resumoDiff,
   situacaoVerificacao,
@@ -60,4 +65,71 @@ test("progresso do plano e decisão do cartão", () => {
   assert.equal(decisaoDoCartao(pend, "a").id, 2);
   assert.equal(decisaoDoCartao(pend, "z").id, 2); // ninguém desse agente: a mais antiga de todas
   assert.equal(decisaoDoCartao([], "a"), null);
+});
+
+test("árvore marcada: junta log, diff e travas", () => {
+  const linhas = [
+    { texto: "Read README.md" },
+    { texto: "Read README.md" },
+    { texto: "Edit core/app.py" },
+    { texto: "Write ./core/novo.py" },
+    { texto: "Bash: ls -la" }, // não é ferramenta de arquivo: ignorado
+    { texto: "Grep: TODO" },
+    { texto: "Read /etc/hosts" },
+    { texto: "Read ../fora.txt" },
+    { texto: "ReadX nada" },
+    { texto: null },
+  ];
+  const diff = {
+    arquivos: [
+      { caminho: "core/app.py", novo: false, apagado: false },
+      { caminho: "core/novo.py", novo: true, apagado: false },
+      { caminho: "scripts/gerado.sh", novo: false, apagado: false },
+      { caminho: "velho.txt", novo: false, apagado: true },
+    ],
+    travados_tocados: ["scripts/gerado.sh"],
+  };
+  const travas = [{ caminho: "scripts/gerado.sh" }, { caminho: "LICENSE" }];
+  const { arquivos, cortado } = marcarArquivos({ linhas, diff, travas });
+  assert.equal(cortado, false);
+  const por = Object.fromEntries(arquivos.map((a) => [a.caminho, a]));
+  assert.deepEqual(Object.keys(por), ["core/app.py", "core/novo.py", "LICENSE", "README.md", "scripts/gerado.sh", "velho.txt", "../fora.txt", "/etc/hosts"].sort((x, y) => {
+    const fx = foraDaWorktree(x);
+    const fy = foraDaWorktree(y);
+    return fx === fy ? x.localeCompare(y) : fx ? 1 : -1;
+  }));
+  assert.equal(por["README.md"].lido, 2);
+  assert.equal(por["README.md"].alterado, false);
+  assert.equal(por["core/novo.py"].editado, 1); // "./" tirado: casa com o caminho do diff
+  assert.equal(por["core/novo.py"].novo, true);
+  assert.equal(por["/etc/hosts"].fora, true);
+  assert.equal(por["../fora.txt"].fora, true);
+  assert.equal(por["scripts/gerado.sh"].travadoTocado, true);
+  assert.equal(por["LICENSE"].travado, true);
+  assert.equal(por["LICENSE"].travadoTocado, false);
+
+  const t = (c) => marcasDe(por[c]).map((x) => x.texto);
+  assert.deepEqual(t("scripts/gerado.sh"), ["travado e mudou", "mudou", "mudou sem Edit/Write"]);
+  assert.deepEqual(t("core/app.py"), ["mudou", "editou 1×"]);
+  assert.deepEqual(t("velho.txt"), ["apagado", "mudou sem Edit/Write"]);
+  assert.deepEqual(t("README.md"), ["leu 2×"]);
+  assert.equal(marcasDe(por["scripts/gerado.sh"])[0].tom, "r");
+});
+
+test("árvore marcada: pastas antes de arquivos, fora da worktree à parte, limite", () => {
+  const { arquivos } = marcarArquivos({
+    linhas: [{ texto: "Read b.txt" }, { texto: "Read a/z.py" }, { texto: "Read a/b/c.py" }, { texto: "Read /tmp/x" }],
+  });
+  const arv = montarArvore(arquivos);
+  assert.deepEqual(arv.pastas.map((p) => p.nome), ["a"]);
+  assert.deepEqual(arv.pastas[0].pastas.map((p) => p.nome), ["b"]);
+  assert.deepEqual(arv.pastas[0].arquivos.map((f) => f.nome), ["z.py"]);
+  assert.deepEqual(arv.arquivos.map((f) => f.nome), ["b.txt"]);
+  assert.deepEqual(arv.fora.map((f) => f.nome), ["/tmp/x"]);
+
+  const muitas = Array.from({ length: ARVORE_MAX + 5 }, (_, i) => ({ texto: `Read f${i}.txt` }));
+  const r = marcarArquivos({ linhas: muitas });
+  assert.equal(r.arquivos.length, ARVORE_MAX);
+  assert.equal(r.cortado, true);
+  assert.deepEqual(marcarArquivos(), { arquivos: [], cortado: false });
 });

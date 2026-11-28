@@ -148,8 +148,8 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   **adota** as seções da V2 que já estão na página em vez de reescrever o kanban; a `tela.html`
   ganhou uma cópia estática da marcação (teste Node prova que é igual à do `index.html`); véu e
   limpeza ao bloquear; passo no smoke — **não rodado**). Com isso, nenhum componente usado pelos
-  manifestos da Oficina está mais "em construção"; seguem pendentes: `arvore-marcada`, `preview`,
-  `grafo`, `gantt`, `radar-faixa`, `agenda`, `placar` (`sondas` e `alertas` feitos na 8q).
+  manifestos da Oficina está mais "em construção"; seguem pendentes: `preview`, `grafo`, `gantt`
+  (`sondas`/`alertas` na 8q, `radar-faixa` 8s, `agenda` 8t, `placar` 8u, `arvore-marcada` 8v).
 - 8q feito (NUC-20 Infra da V2 na V3: componentes `sondas` — nós com histórico e reinício de
   serviços, internet, armazenamento/backup, conexões — e `alertas`, adotando as seções da V2 como o
   kanban; `tela.html` ganhou a cópia da Infra e dos diálogos de histórico (o mesmo teste Node
@@ -172,6 +172,12 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   canceladas/revertidas, ajustes (retrabalho), planos refeitos, pausas automáticas, mediana
   criada→aceita; `GET /missoes/placar?dias=` (`missoes:read`); componente com a tabela de uso por
   agente (tokens "n/d"). Fica na direita da Missão 3 telas).
+- 8v feito (`arvore-marcada` da Cabine — exigido na etapa 3: árvore que junta o log da
+  caixa-preta (`Read` ⇒ leu; `Edit/Write/MultiEdit/NotebookEdit` ⇒ editou), o diff da worktree e as
+  travas; marca "mudou sem Edit/Write" (mudou por Bash) e "travado e mudou"; travar/destravar por
+  linha; caminhos de fora da worktree à parte; teto de 300 arquivos. Nada novo no backend. Não relê
+  a cada `atividade` (cada leitura roda `git diff`, R12): botão Atualizar. Regras puras testadas;
+  passo no smoke — **não rodado**).
 - **Próximo passo exato (precisa do Daniel / de navegador):** seguir o roteiro de Bloqueios →
   "Virada para a V3": instalar o Chromium do Playwright, `make demo` + `make smoke`, corrigir o que
   falhar, medir o RSS do Core (repouso e com 16 SSE + 3 agentes), e só então trocar o padrão `ui`
@@ -280,6 +286,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 | NUC-20 | ★ | Infra da V2 (nós, histórico, serviços, internet, armazenamento, conexões, alertas) dentro da V3 — **não validada no navegador** | Etapa 8q |
 | NUC-05 / NUC-09 tela | ★/● | auditoria com filtros + conferir/exportar a caixa-preta — **não validada no navegador** | Etapa 8r |
 | MIS-16 | ● | placar só com contagens reais (missões 30 dias + uso por agente 7 dias) — tela **não validada no navegador** | Etapa 8u |
+| árvore marcada (Cabine, etapa 3) | ★ | componente `arvore-marcada` (log + diff + travas) — **não validado no navegador** | Etapa 8v |
 | demais | — | pendente | — |
 
 ## 3. Decisões tomadas
@@ -461,6 +468,8 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - Após 8l: 677 Python passando, 15 pulados (~64 s), `node --test` 91 passando.
 - Após 8m: 681 Python passando, 15 pulados (~65 s), `node --test` 91 passando.
 - Após 8n: 681 Python, `node --test` 92 passando.
+- Após 8v: `make check` verde, `node --test` 100 passando. Front novo: ~4 KB de JS (componente +
+  regras), sob demanda só na Cabine.
 - **Peso do front (bytes no disco, sem compressão), medido em 8a:** CSS 55 KB no total
   (`charles.css` + `tokens.css` + `shell.css`); JS da V2 (hub, painéis, views) 156 KB; shell V3
   61 KB; componentes V3 80 KB (agora sob demanda, só os do sistema ativo); manifestos 11 KB (um por
@@ -519,7 +528,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
     ~~MIS-12 templates~~ (feito na 8j), ~~MIS-13~~ (feito na 8k; falta comparar com a base da branch, não só o não commitado) conflitos entre missões, MIS-14 mapa de impacto, MIS-15
     (= ensaio, já é o planejar), MIS-16 placar, MIS-17 janela/modo noturno (a coleira já tem
     horário), ~~MIS-18 modo foco~~ (feito na 8m), ~~MIS-16 placar~~ (feito na 8u).
-  - `radar-faixa` e `agenda` da Missão continuam "em construção".
+  - ~~`radar-faixa` e `agenda` da Missão~~ (feitos na 8s/8t).
 - **Oficina ● adiados** (para chegar na Missão, que é ★):
   - OFI-02 terminais múltiplos no painel: precisa de `ttyd` por sessão atrás do Caddy com
     `forward_auth` (mexe em deploy, R14); por ora o "assumir" devolve o comando `tmux attach`.

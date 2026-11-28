@@ -461,6 +461,10 @@ const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".
     // Deixa a demo como estava para os próximos passos.
     await p3.evaluate(() => fetch("/api/v1/agentes/refactor-api/checkpoints/1/restaurar", { method: "POST" }));
   });
+  await step("V3 Cabine: árvore marcada mostra os arquivos do diff com a marca 'mudou'", async () => {
+    await p3.click("[data-componente='arvore-marcada'] button:has-text('Atualizar')");
+    await p3.waitForSelector("[data-componente='arvore-marcada'] .arvore__arquivo .pill:has-text('mudou')", { timeout: 8000 });
+  });
   await step("V3 Cabine: busca universal acha a nota da demo e destaca o termo", async () => {
     await p3.fill("[data-componente='busca'] input[type=search]", "SQLite");
     await p3.press("[data-componente='busca'] input[type=search]", "Enter");
