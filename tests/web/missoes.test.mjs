@@ -3,6 +3,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  CAMPOS_MODELO,
+  MODELOS_MAX,
+  comModelo,
+  valoresDoModelo,
   COLUNAS,
   acoesPara,
   agrupar,
@@ -13,6 +17,22 @@ import {
   progresso,
   rotuloEstado,
 } from "../../web/js/componentes/missoes/regras.js";
+
+test("modelos de missão: salva só campos preenchidos, substitui pelo nome, limite, preencher", () => {
+  const r = comModelo([], " Revisar docs ", { titulo: "Docs", objetivo: "", prioridade: "media", lixo: "x" });
+  assert.deepEqual(r, { erros: [], modelos: [{ nome: "Revisar docs", campos: { titulo: "Docs", prioridade: "media" } }] });
+  const trocado = comModelo(r.modelos, "Revisar docs", { objetivo: "Ler tudo" }).modelos;
+  assert.deepEqual(trocado, [{ nome: "Revisar docs", campos: { objetivo: "Ler tudo" } }]);
+  assert.equal(comModelo([], "", { titulo: "x" }).erros.length, 1);
+  assert.equal(comModelo([], "só prioridade", { prioridade: "alta" }).erros.length, 1);
+  const cheios = Array.from({ length: MODELOS_MAX }, (_, i) => ({ nome: `m${i}`, campos: { titulo: "t" } }));
+  assert.equal(comModelo(cheios, "novo", { titulo: "t" }).erros.length, 1);
+  assert.equal(comModelo(cheios, "novo", { titulo: "t" }).modelos, cheios);
+  const v = valoresDoModelo({ nome: "x", campos: { titulo: "T" } });
+  assert.deepEqual(Object.keys(v), CAMPOS_MODELO);
+  assert.equal(v.titulo, "T");
+  assert.equal(v.objetivo, "");
+});
 
 const ESTADOS = ["backlog", "planejando", "aguardando_plano", "executando", "em_revisao", "entregue", "pausada", "cancelada"];
 

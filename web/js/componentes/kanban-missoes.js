@@ -4,14 +4,49 @@ import { api } from "../api.js";
 import { h } from "../dom.js";
 import { moldura, vazio } from "../ui.js";
 import { seguirMissoes, selecionarMissao } from "./missoes/base.js";
-import { COLUNAS, agrupar, corpoDaMissao } from "./missoes/regras.js";
+import { gravar } from "../shell/preferencias.js";
+import { COLUNAS, agrupar, comModelo, corpoDaMissao, valoresDoModelo } from "./missoes/regras.js";
 import { botao } from "./revisao/base.js";
 
 function campo(rotulo, el) {
   return h("label", { class: "field" }, h("span", { text: rotulo }), el);
 }
 
-function formulario(repositorios, msg, aoCriar) {
+// MIS-12: escolher um modelo preenche o formulário (você revisa antes de criar); "salvar como
+// modelo" guarda o que está no formulário. Os modelos são seus (preferências), nunca de agente.
+function modelos(store, f, msg) {
+  const lista = () => store.dados.preferencias?.modelos_missao ?? [];
+  const escolha = h("select", { class: "input", "aria-label": "Modelo de missão" });
+  const nome = h("input", { class: "input", maxlength: "40", placeholder: "nome do modelo", "aria-label": "Nome do modelo" });
+  const pintar = () => {
+    const atual = escolha.value;
+    escolha.replaceChildren(h("option", { value: "", text: "sem modelo" }), ...lista().map((x) => h("option", { value: x.nome, text: x.nome })));
+    escolha.value = lista().some((x) => x.nome === atual) ? atual : "";
+  };
+  escolha.addEventListener("change", () => {
+    const mod = lista().find((x) => x.nome === escolha.value);
+    if (!mod) return;
+    for (const [k, v] of Object.entries(valoresDoModelo(mod))) if (f[k]) f[k].value = v || (f[k].tagName === "SELECT" ? f[k].value : "");
+    nome.value = mod.nome;
+    msg.textContent = `Modelo “${mod.nome}” aplicado. Revise e crie.`;
+  });
+  const salvar = botao("Salvar como modelo", msg, async () => {
+    const valores = Object.fromEntries(Object.entries(f).map(([k, el]) => [k, el.value]));
+    const r = comModelo(lista(), nome.value, valores);
+    if (r.erros.length) throw new Error(r.erros.join(" "));
+    await gravar("modelos_missao", r.modelos);
+    msg.textContent = `Modelo “${nome.value.trim()}” salvo.`;
+  });
+  const apagar = botao("Apagar modelo", msg, async () => {
+    if (!escolha.value || !window.confirm(`Apagar o modelo “${escolha.value}”?`)) return;
+    await gravar("modelos_missao", lista().filter((x) => x.nome !== escolha.value));
+  });
+  store.on("preferencias", pintar);
+  pintar();
+  return h("div", { class: "log__filtros" }, escolha, nome, salvar, apagar);
+}
+
+function formulario(store, repositorios, msg, aoCriar) {
   const f = {
     titulo: h("input", { class: "input", maxlength: "120" }),
     objetivo: h("textarea", { class: "input", rows: "3", maxlength: "4000" }),
@@ -43,6 +78,7 @@ function formulario(repositorios, msg, aoCriar) {
     h(
       "form",
       { class: "form", on: { submit: (e) => e.preventDefault() } },
+      campo("Modelo", modelos(store, f, msg)),
       campo("Título", f.titulo),
       campo("Objetivo", f.objetivo),
       campo("Critérios de aceite", f.criterios),
@@ -79,7 +115,7 @@ function cartao(m, foco) {
 export default {
   id: "kanban-missoes",
   titulo: "Quadro de missões",
-  fontes: [],
+  fontes: ["preferencias"],
   montar(store) {
     const m = moldura({ id: "kanban-missoes", titulo: this.titulo, popout: false });
     const msg = h("p", { class: "muted", "aria-live": "polite" });
@@ -98,7 +134,7 @@ export default {
           ),
         ),
       );
-      form ??= formulario(lista.repositorios, msg, (id) => {
+      form ??= formulario(store, lista.repositorios, msg, (id) => {
         selecionarMissao(id);
         recarregar();
       });

@@ -120,6 +120,9 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - 8i feito (OFI-13 snippets/favoritos: preferência `snippets` validada, segredo recusado pelo
   `ocultar_segredos`; componente `snippets` na Oficina 1 tela (visão API) e 3 telas (direita); só
   copia). O "histórico de comandos" do OFI-13 fica para quando houver terminal no painel (OFI-02).
+- 8j feito (MIS-12 modelos de missão: preferência `modelos_missao` com campos fechados do
+  formulário; escolher preenche, salvar guarda, apagar com confirmação; `VALOR_MAX` das
+  preferências subiu de 8 KB para 32 KB — o corpo continua limitado a 64 KB pelo middleware).
 - **Próximo passo exato (precisa do Daniel / de navegador):** seguir o roteiro de Bloqueios →
   "Virada para a V3": instalar o Chromium do Playwright, `make demo` + `make smoke`, corrigir o que
   falhar, medir o RSS do Core (repouso e com 16 SSE + 3 agentes), e só então trocar o padrão `ui`
@@ -215,6 +218,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 | NUC-11 arquivos | ★ | busca literal nas raízes (rg ou Python), só painel, segredos filtrados; rg real **não validado** (não instalado aqui) | Etapa 8g |
 | CAB-17 | ● | checklists editáveis (preferência validada + componente) — **não validado no navegador** | Etapa 8h |
 | OFI-13 | ● | snippets e favoritos (sem histórico de comandos: falta terminal no painel) — **não validado no navegador** | Etapa 8i |
+| MIS-12 | ● | modelos de missão no formulário (preferência validada) — **não validado no navegador** | Etapa 8j |
 | demais | — | pendente | — |
 
 ## 3. Decisões tomadas
@@ -329,6 +333,10 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   a busca já fazia para a fonte auditoria. Porta `AuditoriaConsulta` separada do `AuditLog` (quem
   só grava não ganha leitura). Sem índice novo: o `audit_log` tem teto de 5000 linhas.
 - 2e — Teste de migrações agora compara com a pasta (não precisa editar a lista a cada migração).
+- 8h/8i/8j — Checklists (CAB-17), snippets (OFI-13) e modelos de missão (MIS-12) são
+  **preferências** com validação própria, não tabelas novas (a spec citava `templates_missao`):
+  são textos do Daniel, por usuário, sem consulta nem junção; a tabela de preferências já tem SSE
+  e sincroniza as janelas. Snippet com cara de segredo é recusado.
 - 2a — Plano do Daniel como camada separada + mensagem ao agente (não edita o TodoWrite). Escopo
   `agentes:decide`, sem PIN (é o mesmo que mandar mensagem).
 
@@ -431,7 +439,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - **Missão ● adiados** (o fluxo ★ ficou completo; estes ampliam):
   - MIS-08 na tela (grafo de dependências) e Gantt — o backend das dependências já existe.
   - MIS-09 equipe com papéis, MIS-10 pipeline de entrega, MIS-11 recorrentes (o agendador da 2g
-    serve), MIS-12 templates, MIS-13 conflitos entre missões, MIS-14 mapa de impacto, MIS-15
+    serve), ~~MIS-12 templates~~ (feito na 8j), MIS-13 conflitos entre missões, MIS-14 mapa de impacto, MIS-15
     (= ensaio, já é o planejar), MIS-16 placar, MIS-17 janela/modo noturno (a coleira já tem
     horário), MIS-18 modo foco.
   - `radar-faixa` e `agenda` da Missão continuam "em construção".

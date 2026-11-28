@@ -82,6 +82,27 @@ def test_snippets_do_daniel_sem_segredo(client: Any) -> None:
         assert client.put("/api/v1/preferencias/snippets", json={"valor": valor}, headers=H).status_code == 422
 
 
+def test_modelos_de_missao(client: Any) -> None:
+    """MIS-12: modelos do Daniel com os campos do formulário; nome único; campos fechados."""
+    login(client)
+    assert client.get("/api/v1/preferencias").json()["modelos_missao"] == []
+    bom = [{"nome": " Docs ", "campos": {"titulo": "Revisar docs", "objetivo": "o" * 4000, "max_acoes": "50"}}]
+    r = client.put("/api/v1/preferencias/modelos_missao", json={"valor": bom}, headers=H)
+    assert r.status_code == 200 and r.json()["modelos_missao"][0]["nome"] == "Docs"
+
+    ruins: list[Any] = [
+        [{"nome": "a", "campos": {"comando": "rm -rf /"}}],  # campo fora da lista
+        [{"nome": "a", "campos": {"titulo": 1}}],
+        [{"nome": "a", "campos": {"titulo": "t" * 121}}],
+        [{"nome": "a"}],
+        [{"nome": "a", "campos": {}}, {"nome": "a", "campos": {}}],  # nome repetido
+        [{"nome": "", "campos": {}}],
+        [{"nome": f"m{i}", "campos": {}} for i in range(16)],
+    ]
+    for valor in ruins:
+        assert client.put("/api/v1/preferencias/modelos_missao", json={"valor": valor}, headers=H).status_code == 422
+
+
 def test_bloqueada_le_mas_nao_grava_e_token_so_ve_padroes(client: Any) -> None:
     login(client)
     client.put("/api/v1/preferencias/tema", json={"valor": "claro"}, headers=H)

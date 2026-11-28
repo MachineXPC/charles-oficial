@@ -17,7 +17,7 @@ from ..domain.errors import ValidationFailedError
 from .barramento import Barramento
 from .ports import Clock, PreferenciasRepository
 
-VALOR_MAX = 8000
+VALOR_MAX = 32_000  # bytes do JSON de UMA chave (os modelos de missão têm objetivos longos)
 _ATALHO_RE = re.compile(r"^[a-z0-9:._-]{1,60}$")
 _TECLA_RE = re.compile(r"^(Ctrl\+|Alt\+|Shift\+|Meta\+){0,3}[A-Za-z0-9.,;/\[\]\\`'=+\-]{1,10}$")
 
@@ -154,7 +154,47 @@ def _snippets(v: Any) -> Any:
     return limpo
 
 
+MODELOS_MAX = 15
+# Campos do formulário de missão nova (os mesmos nomes do front). Valores são o TEXTO do formulário:
+# a missão criada a partir do modelo passa pela validação normal de POST /missoes.
+CAMPOS_MODELO = {
+    "titulo": 120,
+    "objetivo": 4000,
+    "criterios": 2000,
+    "prioridade": 10,
+    "repositorio": 300,
+    "max_acoes": 10,
+    "max_minutos": 10,
+    "pastas": 1000,
+    "ferramentas": 500,
+    "horario": 20,
+}
+
+
+def _modelos_missao(v: Any) -> Any:
+    """MIS-12: [{nome, campos}] — modelos que o DANIEL escreveu (nunca texto de agente, R11)."""
+    if not isinstance(v, list) or len(v) > MODELOS_MAX:
+        raise ValidationFailedError(f"Modelos de missão: lista de até {MODELOS_MAX}.")
+    nomes: set[str] = set()
+    limpo: list[dict[str, Any]] = []
+    for mod in v:
+        if not isinstance(mod, dict) or set(mod) != {"nome", "campos"}:
+            raise ValidationFailedError("Cada modelo é {nome, campos}.")
+        nome, campos = mod["nome"], mod["campos"]
+        if not _item_ok(nome) or len(nome) > 40 or nome.strip() in nomes:
+            raise ValidationFailedError("Nome do modelo: uma linha de até 40 caracteres, sem repetir.")
+        if not isinstance(campos, dict) or not set(campos) <= set(CAMPOS_MODELO):
+            raise ValidationFailedError(f"Campos do modelo: só {', '.join(CAMPOS_MODELO)}.")
+        for chave, valor in campos.items():
+            if not isinstance(valor, str) or len(valor) > CAMPOS_MODELO[chave]:
+                raise ValidationFailedError(f"Campo {chave} do modelo: texto de até {CAMPOS_MODELO[chave]}.")
+        nomes.add(nome.strip())
+        limpo.append({"nome": nome.strip(), "campos": dict(campos)})
+    return limpo
+
+
 VALIDADORES: dict[str, Callable[[Any], Any]] = {
+    "modelos_missao": _modelos_missao,
     "snippets": _snippets,
     "checklists": _checklists,
     "missoes_visto_em": _momento,
@@ -181,6 +221,7 @@ PADROES: dict[str, Any] = {
     "missoes_visto_em": None,
     "checklists": CHECKLISTS_PADRAO,
     "snippets": [],
+    "modelos_missao": [],
 }
 
 

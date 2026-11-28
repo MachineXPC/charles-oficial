@@ -75,6 +75,29 @@ const inteiro = (t) => {
   return /^\d{1,6}$/.test(s) && Number(s) > 0 ? Number(s) : null;
 };
 
+// MIS-12: modelos de missão (preferência `modelos_missao`). Guardam o TEXTO do formulário; a missão
+// criada a partir de um modelo passa pela mesma validação de sempre (e pelo portão do plano).
+export const CAMPOS_MODELO = ["titulo", "objetivo", "criterios", "prioridade", "repositorio", "max_acoes", "max_minutos", "pastas", "ferramentas", "horario"];
+export const MODELOS_MAX = 15;
+
+/** Salva os valores do formulário como modelo `nome` (substitui um de mesmo nome). */
+export function comModelo(modelos, nome, valores) {
+  const n = String(nome ?? "").trim();
+  const erros = [];
+  if (!n || n.length > 40 || n.includes("\n")) erros.push("Nome do modelo: uma linha de até 40 caracteres.");
+  const campos = Object.fromEntries(CAMPOS_MODELO.filter((k) => String(valores?.[k] ?? "") !== "").map((k) => [k, String(valores[k])]));
+  // A prioridade sempre tem valor (é um select): o que conta é ter título ou objetivo.
+  if (!campos.titulo && !campos.objetivo) erros.push("Preencha título ou objetivo antes de salvar como modelo.");
+  const resto = (modelos ?? []).filter((m) => m.nome !== n);
+  if (resto.length >= MODELOS_MAX) erros.push(`No máximo ${MODELOS_MAX} modelos.`);
+  return { erros, modelos: erros.length ? (modelos ?? []) : [...resto, { nome: n, campos }] };
+}
+
+/** Valores para preencher o formulário: todos os campos, vazio quando o modelo não tem. */
+export function valoresDoModelo(modelo) {
+  return Object.fromEntries(CAMPOS_MODELO.map((k) => [k, String(modelo?.campos?.[k] ?? "")]));
+}
+
 /** Formulário de nova missão → {erros, corpo} para POST /missoes. */
 export function corpoDaMissao(f) {
   const erros = [];
