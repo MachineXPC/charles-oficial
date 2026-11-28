@@ -1,0 +1,116 @@
+/* Charles 3.0 — identidade única. A MESMA paleta em todos os sistemas (Missão, Cabine, Oficina) e
+   edições (1 tela, 3 telas): o sistema se reconhece pelo nome, ícone e organização da tela, nunca
+   pela cor (regra R5). Verde = principal; âmbar = atenção/espera; vermelho = risco, PARAR, queda.
+   Sem ciano, sem cantoneiras, sem caixa alta espaçada. Só fontes do sistema (CSP, offline).
+   O contraste dos pares de texto é conferido por tests/web/contraste.test.mjs (mínimo 4,5:1). */
+
+:root {
+  color-scheme: dark;
+  /* superfícies (3 níveis) */
+  --bg: #0d0f0c;
+  --panel: #141712;
+  --panel2: #1a1e17;
+  --sunk: #0e100d;
+  --line: #2a3026;
+  --line2: #3a4234;
+  /* texto */
+  --text: #ece9dd;
+  --text2: #c3c8b8;
+  --muted: #8f9786;
+  --dim: #5d6556; /* só decoração (pontos, divisórias): nunca texto que precise ser lido */
+  /* cores com significado */
+  --green: #7be05a;
+  --green-ink: #10200b;
+  --green-bg: rgba(123, 224, 90, 0.12);
+  --green-line: rgba(123, 224, 90, 0.28);
+  --amber: #f2a93b;
+  --amber-bg: rgba(242, 169, 59, 0.13);
+  --amber-line: rgba(242, 169, 59, 0.45);
+  --red: #e8604c;
+  --red-ink: #1f0804;
+  --red-bg: rgba(232, 96, 76, 0.13);
+  --red-line: rgba(232, 96, 76, 0.55);
+  /* tipografia e forma */
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  --mono: ui-monospace, "DejaVu Sans Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  --fonte: 15px;
+  --radius: 12px;
+  --gap: 10px;
+  --pad: 12px;
+  --barra-h: 48px;
+  --pontilhado: radial-gradient(circle at 1px 1px, rgba(236, 233, 221, 0.05) 1px, transparent 0);
+  /* apelidos usados pelos componentes da V2 */
+  --accent: var(--green);
+  --good: var(--green);
+  --warning: var(--amber);
+  --critical: var(--red);
+  --surface: var(--panel);
+  --track: #262c22;
+  --grid: #2a3026;
+  --series-2: #c39bff;
+}
+
+/* Tema claro: a MESMA matiz principal, só mais escura para ter contraste em fundo claro. */
+:root[data-tema="claro"] {
+  color-scheme: light;
+  --bg: #f4f2ea;
+  --panel: #ffffff;
+  --panel2: #ecebe3;
+  --sunk: #e7e5dc;
+  --line: #d3d1c6;
+  --line2: #bdbbaf;
+  --text: #1c1f19;
+  --text2: #3b4136;
+  --muted: #5a6153;
+  --dim: #9aa192;
+  --green: #2b7215;
+  --green-ink: #f4fbef;
+  --green-bg: rgba(43, 114, 21, 0.1);
+  --green-line: rgba(43, 114, 21, 0.35);
+  --amber: #8a5200;
+  --amber-bg: rgba(138, 82, 0, 0.1);
+  --amber-line: rgba(138, 82, 0, 0.4);
+  --red: #b3261e;
+  --red-ink: #fff5f4;
+  --red-bg: rgba(179, 38, 30, 0.1);
+  --red-line: rgba(179, 38, 30, 0.45);
+  --track: #dedcd2;
+  --grid: #d3d1c6;
+  --pontilhado: radial-gradient(circle at 1px 1px, rgba(28, 31, 25, 0.06) 1px, transparent 0);
+}
+
+/* Densidade: Missão baixa, Cabine média, Oficina alta (o manifesto escolhe; 3 telas pode subir). */
+[data-densidade="baixa"] {
+  --gap: 14px;
+  --pad: 16px;
+  --fonte-rel: 1.04;
+}
+[data-densidade="media"] {
+  --gap: 10px;
+  --pad: 12px;
+  --fonte-rel: 1;
+}
+[data-densidade="alta"] {
+  --gap: 6px;
+  --pad: 8px;
+  --fonte-rel: 0.94;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --movimento: 0;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+:root[data-movimento="reduzido"] *,
+:root[data-movimento="reduzido"] *::before,
+:root[data-movimento="reduzido"] *::after {
+  animation-duration: 0.01ms !important;
+  transition-duration: 0.01ms !important;
+}
