@@ -149,6 +149,16 @@ def resumo(_: MissoesRead, container: ContainerDep, desde: datetime | None = Non
     }
 
 
+@missoes_router.get("/missoes/conflitos")
+def conflitos(_: MissoesRead, container: ContainerDep) -> dict[str, Any]:
+    """MIS-13: só avisa. Caminhos já saem sanitizados do diff da Cabine."""
+    lista, sem_leitura = container.missoes.conflitos()
+    return {
+        "conflitos": [{"arquivo": c.arquivo, "missoes": list(c.missoes)} for c in lista],
+        "sem_leitura": sem_leitura,
+    }
+
+
 @missoes_router.get("/missoes/{mid}")
 def detalhe(mid: Mid, _: MissoesRead, container: ContainerDep) -> dict[str, Any]:
     s = container.missoes

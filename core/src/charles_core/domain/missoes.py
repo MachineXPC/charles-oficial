@@ -10,7 +10,7 @@ regras de "pausar" (trava, loop, orçamento, coleira) só pausam — pausar é s
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from enum import StrEnum
@@ -467,3 +467,24 @@ def criaria_ciclo(arestas: Iterable[tuple[int, int]], nova: tuple[int, int]) -> 
         vistos.add(n)
         pilha.extend(grafo.get(n, ()))
     return False
+
+
+# ------------------------------------------------------------------ conflitos (MIS-13)
+# Missões que ainda mexem no código. Entregue/cancelada já saíram; backlog e planejando ainda não
+# tocaram em nada (planejar é modo plan).
+ESTADOS_COM_MUDANCA = frozenset({EstadoMissao.EXECUTANDO, EstadoMissao.EM_REVISAO, EstadoMissao.PAUSADA})
+
+
+@dataclass(frozen=True, slots=True)
+class Conflito:
+    arquivo: str
+    missoes: tuple[int, ...]
+
+
+def conflitos(arquivos_por_missao: Mapping[int, Iterable[str]]) -> list[Conflito]:
+    """Arquivos tocados por 2+ missões. Só AVISA (quem decide a ordem do merge é o Daniel)."""
+    quem: dict[str, set[int]] = {}
+    for mid, arquivos in arquivos_por_missao.items():
+        for arq in set(arquivos):
+            quem.setdefault(arq, set()).add(mid)
+    return [Conflito(arq, tuple(sorted(ids))) for arq, ids in sorted(quem.items()) if len(ids) > 1]

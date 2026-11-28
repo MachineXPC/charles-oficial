@@ -23,13 +23,16 @@ from typing import Any
 from ..domain.agentes import Agente, Estado, Evento, TipoEvento, limpar_texto
 from ..domain.errors import ConflictError, DomainError, NotFoundError, ValidationFailedError
 from ..domain.missoes import (
+    ESTADOS_COM_MUDANCA,
     TRAVA_MINUTOS,
     ArquivoMudado,
     Coleira,
+    Conflito,
     EstadoMissao,
     EventoMissao,
     Missao,
     ResumoMissoes,
+    conflitos,
     criaria_ciclo,
     montar_relatorio,
     montar_tarefa,
@@ -120,6 +123,23 @@ class MissoesService:
         """MIS-07: desde a última visita (ou 24 h). Só lê."""
         inicio = desde or self._clock.now() - timedelta(hours=24)
         return resumir(self._repo.listar(), self._repo.eventos_desde(inicio), len(self._agentes.pendentes()), inicio)
+
+    def conflitos(self) -> tuple[list[Conflito], list[int]]:
+        """MIS-13: arquivos que 2+ missões ativas mudaram (mudanças não commitadas da worktree, as
+        mesmas que a Cabine mostra). Um `git diff` por missão ativa, só quando alguém pede — nada
+        em segundo plano (R12). Devolve também as missões cuja worktree não deu para ler."""
+        por_missao: dict[int, list[str]] = {}
+        sem_leitura: list[int] = []
+        for m in self._repo.listar(ESTADOS_COM_MUDANCA):
+            if m.agente is None:
+                continue
+            try:
+                diff, _ = self._revisao.diff(m.agente)
+            except DomainError:
+                sem_leitura.append(m.id)
+                continue
+            por_missao[m.id] = [a.caminho for a in diff.arquivos]
+        return conflitos(por_missao), sem_leitura
 
     def plano_aprovado(self, mid: int) -> bool:
         return bool(self._repo.plano(mid))

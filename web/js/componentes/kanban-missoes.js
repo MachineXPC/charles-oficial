@@ -5,7 +5,7 @@ import { h } from "../dom.js";
 import { moldura, vazio } from "../ui.js";
 import { seguirMissoes, selecionarMissao } from "./missoes/base.js";
 import { gravar } from "../shell/preferencias.js";
-import { COLUNAS, agrupar, comModelo, corpoDaMissao, valoresDoModelo } from "./missoes/regras.js";
+import { COLUNAS, agrupar, comModelo, corpoDaMissao, frasesDeConflito, valoresDoModelo } from "./missoes/regras.js";
 import { botao } from "./revisao/base.js";
 
 function campo(rotulo, el) {
@@ -121,6 +121,13 @@ export default {
     const msg = h("p", { class: "muted", "aria-live": "polite" });
     let form = null;
     const quadro = h("div", { class: "kanban" });
+    // MIS-13: um git diff por missão ativa no servidor — por isso só quando você pede.
+    const listaConflitos = h("ul", { class: "rlist", "aria-live": "polite" });
+    const verConflitos = botao("Ver conflitos entre missões", msg, async () => {
+      const frases = frasesDeConflito(await api("/api/v1/missoes/conflitos"));
+      listaConflitos.replaceChildren(...(frases.length ? frases.map((f) => h("li", { text: f })) : [h("li", { class: "muted", text: "Nenhum arquivo mexido por duas missões." })]));
+    });
+    const conflitos = h("div", {}, verConflitos, listaConflitos);
     const { recarregar } = seguirMissoes(store, m.corpo, (lista, foco) => {
       m.meta.textContent = `${lista.missoes.length} missões`;
       const g = agrupar(lista.missoes);
@@ -138,7 +145,7 @@ export default {
         selecionarMissao(id);
         recarregar();
       });
-      if (!m.corpo.contains(quadro)) m.corpo.replaceChildren(form, msg, quadro);
+      if (!m.corpo.contains(quadro)) m.corpo.replaceChildren(form, msg, quadro, conflitos);
     });
     return m.sec;
   },

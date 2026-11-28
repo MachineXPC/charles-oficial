@@ -98,6 +98,13 @@ export function valoresDoModelo(modelo) {
   return Object.fromEntries(CAMPOS_MODELO.map((k) => [k, String(modelo?.campos?.[k] ?? "")]));
 }
 
+/** MIS-13: resposta de GET /missoes/conflitos → frases para a tela. */
+export function frasesDeConflito({ conflitos = [], sem_leitura = [] } = {}) {
+  const frases = conflitos.map((c) => `${c.arquivo}: missões ${c.missoes.map((id) => `#${id}`).join(", ")}`);
+  if (sem_leitura.length) frases.push(`Sem leitura da worktree: ${sem_leitura.map((id) => `#${id}`).join(", ")}`);
+  return frases;
+}
+
 /** Formulário de nova missão → {erros, corpo} para POST /missoes. */
 export function corpoDaMissao(f) {
   const erros = [];

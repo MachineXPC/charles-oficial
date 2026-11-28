@@ -212,6 +212,38 @@ def test_resumo_da_manha_e_linha_do_telegram(client: Any) -> None:
     assert "Revisar o README" not in texto and "make test" not in texto  # R3: só contagens
 
 
+def test_conflitos_entre_missoes_puro() -> None:
+    from charles_core.domain.missoes import Conflito, conflitos
+
+    assert conflitos({}) == []
+    assert conflitos({1: ["a.py", "b.py"], 2: ["c.py"]}) == []
+    assert conflitos({3: ["b.py", "a.py", "a.py"], 1: ["a.py"], 2: ["b.py", "a.py"]}) == [
+        Conflito("a.py", (1, 2, 3)),
+        Conflito("b.py", (2, 3)),
+    ]
+
+
+def test_conflitos_entre_missoes_ativas(client: Any) -> None:
+    """MIS-13: duas missões executando na demo mudam o README; backlog não conta."""
+    login(client)
+    ids = []
+    for titulo in ("Missão A", "Missão B"):
+        mid = _criar(client, titulo=titulo)["id"]
+        client.post(f"/api/v1/missoes/{mid}/planejar", headers=H)
+        _plano(client, f"missao-{mid}")
+        _ev(f"missao-{mid}", TipoEvento.PARADO, client)
+        r = client.post(f"/api/v1/missoes/{mid}/aprovar-plano", json={"segredo": SENHA}, headers=H)
+        assert r.json()["estado"] == "executando"
+        ids.append(mid)
+    _criar(client, titulo="Parada no backlog")
+    corpo = client.get("/api/v1/missoes/conflitos").json()
+    assert corpo == {"conflitos": [{"arquivo": "README.md", "missoes": ids}], "sem_leitura": []}
+
+    token, _ = client.container.auth.create_token(f"mcp-{secrets.token_hex(3)}", ["missoes:read"], None)
+    lido = client.get("/api/v1/missoes/conflitos", headers={"Authorization": f"Bearer {token}"})
+    assert lido.status_code == 200  # só leitura: o token do MCP pode
+
+
 def test_runtime_tmux_continuar_e_descartar() -> None:
     feitos: list[list[str]] = []
 

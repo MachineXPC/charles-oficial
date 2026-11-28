@@ -123,6 +123,8 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - 8j feito (MIS-12 modelos de missão: preferência `modelos_missao` com campos fechados do
   formulário; escolher preenche, salvar guarda, apagar com confirmação; `VALOR_MAX` das
   preferências subiu de 8 KB para 32 KB — o corpo continua limitado a 64 KB pelo middleware).
+- 8k feito (MIS-13 conflitos entre missões: `conflitos()` puro, `GET /missoes/conflitos`
+  (`missoes:read`), botão no quadro; demo: toda worktree `missao-*` muda o README).
 - **Próximo passo exato (precisa do Daniel / de navegador):** seguir o roteiro de Bloqueios →
   "Virada para a V3": instalar o Chromium do Playwright, `make demo` + `make smoke`, corrigir o que
   falhar, medir o RSS do Core (repouso e com 16 SSE + 3 agentes), e só então trocar o padrão `ui`
@@ -219,6 +221,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 | CAB-17 | ● | checklists editáveis (preferência validada + componente) — **não validado no navegador** | Etapa 8h |
 | OFI-13 | ● | snippets e favoritos (sem histórico de comandos: falta terminal no painel) — **não validado no navegador** | Etapa 8i |
 | MIS-12 | ● | modelos de missão no formulário (preferência validada) — **não validado no navegador** | Etapa 8j |
+| MIS-13 | ● | conflitos entre missões ativas (só mudanças não commitadas; só avisa) — tela **não validada no navegador** | Etapa 8k |
 | demais | — | pendente | — |
 
 ## 3. Decisões tomadas
@@ -439,7 +442,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - **Missão ● adiados** (o fluxo ★ ficou completo; estes ampliam):
   - MIS-08 na tela (grafo de dependências) e Gantt — o backend das dependências já existe.
   - MIS-09 equipe com papéis, MIS-10 pipeline de entrega, MIS-11 recorrentes (o agendador da 2g
-    serve), ~~MIS-12 templates~~ (feito na 8j), MIS-13 conflitos entre missões, MIS-14 mapa de impacto, MIS-15
+    serve), ~~MIS-12 templates~~ (feito na 8j), ~~MIS-13~~ (feito na 8k; falta comparar com a base da branch, não só o não commitado) conflitos entre missões, MIS-14 mapa de impacto, MIS-15
     (= ensaio, já é o planejar), MIS-16 placar, MIS-17 janela/modo noturno (a coleira já tem
     horário), MIS-18 modo foco.
   - `radar-faixa` e `agenda` da Missão continuam "em construção".

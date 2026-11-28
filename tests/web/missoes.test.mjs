@@ -6,6 +6,7 @@ import {
   CAMPOS_MODELO,
   MODELOS_MAX,
   comModelo,
+  frasesDeConflito,
   valoresDoModelo,
   COLUNAS,
   acoesPara,
@@ -17,6 +18,14 @@ import {
   progresso,
   rotuloEstado,
 } from "../../web/js/componentes/missoes/regras.js";
+
+test("conflitos entre missões viram frases", () => {
+  assert.deepEqual(frasesDeConflito({}), []);
+  assert.deepEqual(frasesDeConflito({ conflitos: [{ arquivo: "README.md", missoes: [1, 2] }], sem_leitura: [3] }), [
+    "README.md: missões #1, #2",
+    "Sem leitura da worktree: #3",
+  ]);
+});
 
 test("modelos de missão: salva só campos preenchidos, substitui pelo nome, limite, preencher", () => {
   const r = comModelo([], " Revisar docs ", { titulo: "Docs", objetivo: "", prioridade: "media", lixo: "x" });

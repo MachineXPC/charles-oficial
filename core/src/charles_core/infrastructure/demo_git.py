@@ -58,7 +58,21 @@ index 4444444..5555555 100644
    raiz.replaceChildren(el('h2', {}, 'Agentes'));
 """
 
+_MISSAO = """diff --git a/README.md b/README.md
+index 6666666..7777777 100644
+--- a/README.md
++++ b/README.md
+@@ -1,3 +1,3 @@
+ # Charles
+-Painel do homelab.
++Painel do homelab com agentes e PARAR em toda janela.
+
+"""
+
 DIFFS = {"refactor-api": _API, "web-hud": _WEB}
+# Toda worktree de missão na demo muda o README: com duas missões ativas, o aviso de conflito
+# (MIS-13) aparece sem preparar nada.
+DIFF_MISSAO = _MISSAO
 LOG_DEMO = [
     f"{'2' * 40}\0{1764300000}\0Daniel\0Etapa 2h: consulta da auditoria\n",
     f"{'3' * 40}\0{1764200000}\0Daniel\0Etapa 2g: agendador mínimo\n",
@@ -99,7 +113,8 @@ class GitDemo:
 
     def _blocos_de(self, repo: str) -> list[str]:
         nome = PurePath(repo).name
-        return self._estado.setdefault(repo, _blocos(DIFFS.get(nome, "")))
+        padrao = DIFF_MISSAO if nome.startswith("missao-") else ""
+        return self._estado.setdefault(repo, _blocos(DIFFS.get(nome, padrao)))
 
     def diff(self, repo: str) -> str:
         with self._trava:
