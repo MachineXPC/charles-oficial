@@ -198,6 +198,27 @@ class AuditLog(Protocol):
     def last_id(self) -> int: ...
 
 
+@dataclass(frozen=True, slots=True)
+class Checkpoint:
+    ref: str
+    sha: str
+    em: datetime
+    rotulo: str
+
+
+class GitPort(Protocol):
+    """Git numa worktree (V3, Cabine/Oficina). `repo` já vem validado (dentro das raízes permitidas).
+
+    Nada aqui faz commit, push, merge ou troca de branch (R10): só lê, aplica/reverte um patch na
+    worktree e guarda checkpoints em refs/charles/... (que não mexem na worktree nem no índice)."""
+
+    def diff(self, repo: str) -> str: ...
+    def aplicar(self, repo: str, patch: str, *, reverso: bool) -> None: ...
+    def checkpoint(self, repo: str, ref: str, rotulo: str) -> str: ...
+    def checkpoints(self, repo: str, prefixo: str) -> list[Checkpoint]: ...
+    def restaurar(self, repo: str, ref: str) -> None: ...
+
+
 class AuditoriaConsulta(Protocol):
     """Leitura filtrada da auditoria (V3). Separada do AuditLog: quem só grava não precisa disto."""
 

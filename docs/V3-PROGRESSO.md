@@ -22,7 +22,16 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   pausada, `GET /agentes/uso` com sugestão pela RAM medida), 2g (agendador mínimo
   `diario|semanal`, resumo dos agentes por Telegram desligado por padrão, `GET /relatorios/agentes`
   e `.md`), 2h (consulta da auditoria: `GET /auditoria` e `/auditoria/eventos`, só painel
-  desbloqueado). A busca de **arquivos** (ripgrep em raízes permitidas, parte
+  desbloqueado). **Etapa 2 fechada no backend** (falta só o que depende do navegador e a medição de
+  RSS, ver Bloqueios).
+- **Etapa 3 (CABINE) em andamento:** 3a feito (`domain/git.py`: trechos, patch de um trecho,
+  caminhos, refs de checkpoint, config perigosa; `GitPort` + `infrastructure/git_cli.py` real,
+  testado em repositórios temporários; ADR-29). Próximo: **3b** `application/revisao.py` + rotas
+  (`GET /agentes/{nome}/diff`, `POST .../trechos/{id}/rejeitar` com checkpoint antes e agente
+  pausado durante, `POST .../trechos/{id}/comentar` → mensagem com `arquivo:linha`, checkpoints
+  listar/criar/restaurar), raízes permitidas em `[agentes] raizes_git`, `GitPort` falso para a demo.
+  Depois 3c executor (CAB-05), 3d passo a passo (CAB-03), 3e cartão de pedido (CAB-04).
+- A busca de **arquivos** (ripgrep em raízes permitidas, parte
   do NUC-11) ficou para depois, atrás de uma porta.
 - Componente `plano` do front (editar a camada do Daniel) ainda é "em construção": a API está pronta.
 
@@ -42,7 +51,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 | NUC-29 | ★ | seleção compartilhada entre janelas (BroadcastChannel) | Etapa 1d |
 | OFI-06 / 2.1 | ★ | plano editável no backend (camada do Daniel vira mensagem; TodoWrite segue fonte do progresso); falta o componente de tela | Etapa 2a |
 | NUC-09 | ● | caixa-preta no backend (hash, retenção, exportação); falta a tela | Etapa 2b |
-| NUC-11 | ★ | busca FTS5 no backend (decisões, mensagens, caixa-preta, auditoria só no painel); faltam notas, missões, arquivos e a tela | Etapa 2c |
+| NUC-11 | ★ | busca FTS5 no backend (decisões, mensagens, caixa-preta, notas desde a 2d, auditoria só no painel); faltam missões (etapa 5), arquivos e a tela | Etapa 2c/2d |
 | NUC-12 | ● | notas no backend (escopos, tags, busca, sugestão de agente só o Daniel promove, "usar como contexto"); falta a tela e o lado do agente que sugere | Etapa 2d |
 | CAB-08 | ● | regras ensinadas no backend (perguntar/negar, nunca aprovar, propriedade testada; motivo chega ao agente); falta a tela | Etapa 2e |
 | CAB-09 | ● | precedentes no backend (assinatura ferramenta + 2 palavras, só decisões do Daniel); falta o cartão | Etapa 2e |
@@ -105,6 +114,9 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - 2g — Agendador próprio (dois formatos, regex fechada), estado em `agentes_config` (sem migração
   nova), marcado antes de rodar; atraso roda uma vez; primeira partida espera o próximo horário.
   O resumo de agentes é separado do `daily_summary` da V2 (que avisa saúde/infra). ADR-28.
+- 3a — Git pela CLI com ambiente isolado e recusa de repositório com config que executa (o agente
+  escreve no `.git/config` da própria worktree). Arquivos não rastreados entram no diff como
+  "novos" (`--no-index`, até 50, até 200 KB, sem links simbólicos). ADR-29.
 - 2h — Auditoria sem escopo novo: a rota exige **sessão desbloqueada** (dependência própria), como
   a busca já fazia para a fonte auditoria. Porta `AuditoriaConsulta` separada do `AuditLog` (quem
   só grava não ganha leitura). Sem índice novo: o `audit_log` tem teto de 5000 linhas.
@@ -129,6 +141,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - Após 2g: 566 Python passando, 14 pulados (~38 s); `node --test` 33. Custo novo: um laço de
   30 s só quando há resumo ligado.
 - Após 2h: 570 Python passando, 14 pulados (~38 s).
+- Após 3a: 575 Python passando, 14 pulados (~38 s).
 - RSS do Core e bytes do hub: **não medidos ainda**.
 
 ## 5. NÃO VALIDADO
@@ -139,6 +152,8 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - **Todo o shell V3 no navegador** (barra, paleta, menus, grade, palco, bloqueio, `tela.html`,
   barra no `painel.html`): só verificado por testes em Node (regras puras + carga dos módulos).
   Os passos V3 do smoke foram escritos mas não rodados.
+- `git_cli.py` nas worktrees reais dos agentes (dono diferente do Core → o git pode exigir
+  `safe.directory`; permissão de escrita do usuário do Core na worktree).
 - Resumo dos agentes chegando num bot de Telegram real (testado só o texto e o agendamento).
 - Retomar após pânico: se o Daniel cancelar a janela do PIN, a ação fica pendente em silêncio (sem
   efeito, mas sem aviso) — revisar quando o smoke rodar.

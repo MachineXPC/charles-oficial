@@ -627,6 +627,24 @@ do dia. Atraso vira **uma** execução ao voltar. O laço só existe se houver t
 são internas do Charles; nada de comando arbitrário. *Descartado:* `croniter`/APScheduler
 (dependência para dois formatos); timer do systemd (o estado ficaria fora do Core e da demo).
 
+**ADR-29 — V3: Git das worktrees pela linha de comando, com ambiente isolado e recusa por config.**
+*Contexto:* a Cabine mostra o diff do agente e aceita/rejeita por trecho; a Oficina terá Git
+completo. A worktree é do agente, e ele consegue escrever no `.git/config` dela. Chaves como
+`core.fsmonitor`, `filter.*.clean`, `diff.*.textconv`, `include.path` ou `alias.*` fazem um
+simples `git status`/`git diff` rodado pelo Core **executar comandos** — com o usuário do Core.
+*Decisão:* `infrastructure/git_cli.py` chama o `git` com ambiente zerado (sem config do sistema nem
+global, `HOME` inexistente, sem `GIT_DIR` herdado), `-c` desligando hooks e fsmonitor, `--no-ext-diff
+--no-textconv`, e **antes de cada operação** lê a config do repositório (`git config --list` não
+executa nada) e recusa o repositório se houver chave perigosa (lista em `domain/git.py`, falha
+fechada). O diff é separado em trechos no domínio (`ler_diff`), cada trecho com id pelo conteúdo:
+aceitar/rejeitar um id velho dá conflito em vez de mexer no lugar errado. Rejeitar = `git apply
+--reverse` do patch de **um** trecho, com `--check` antes (aplica inteiro ou nada). Checkpoints =
+`git stash create` + `update-ref refs/charles/checkpoints/<agente>/<n>`: não mexe na worktree, no
+índice nem na lista de stashes do Daniel. Nada aqui faz commit, push, merge ou troca de branch (R10).
+*Descartado:* `pygit2`/`dulwich` (dependência nativa nova e o diff do git real é o que o Daniel vê
+no terminal); confiar em `safe.directory` (protege só contra dono diferente, não contra o próprio
+agente que é dono da worktree).
+
 ## 6. Como testamos
 
 | Nível | O que cobre |
