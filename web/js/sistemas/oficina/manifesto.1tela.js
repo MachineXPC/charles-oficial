@@ -29,6 +29,7 @@ export default {
         // A atividade saiu do palco (máximo de 9 visões, Ctrl+1…9): o log ao vivo das ferramentas
         // mostra o mesmo fluxo, com filtros.
         { id: "tarefas", titulo: "Tarefas", componentes: [{ c: "tarefas" }] },
+        { id: "auditoria", titulo: "Auditoria", componentes: [{ c: "auditoria" }] },
       ],
     },
     ferramentas: { componentes: [{ c: "chamar-agente" }, { c: "plano" }, { c: "decisoes" }, { c: "log" }] },

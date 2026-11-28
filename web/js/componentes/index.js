@@ -44,6 +44,7 @@ export const CARREGADORES = {
   tarefas: () => import("./tarefas.js"),
   sondas: () => import("./sondas.js"),
   alertas: () => import("./alertas.js"),
+  auditoria: () => import("./auditoria.js"),
 };
 
 const PRONTOS = {};

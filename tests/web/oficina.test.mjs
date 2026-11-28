@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
+import { consultaDaAuditoria, fraseVerificacao } from "../../web/js/componentes/auditoria/regras.js";
 import { avisoDoStatus, enderecoEditor, pastasDosAgentes } from "../../web/js/componentes/oficina/embutidos.js";
 
 import {
@@ -86,6 +87,18 @@ test("juntar log: novas por cima, sem repetir id, com teto", () => {
 test("megabytes legíveis", () => {
   assert.equal(mb(512), "512 MB");
   assert.equal(mb(2048), "2.0 GB");
+});
+
+test("NUC-05/09: consulta da auditoria e frase da caixa-preta", () => {
+  const q = new URLSearchParams(consultaDaAuditoria({ evento: "login", texto: "  ip novo ", desde: "2026-11-01", ate: "", antes_de: 40 }));
+  assert.equal(q.get("evento"), "login");
+  assert.equal(q.get("texto"), "ip novo");
+  assert.ok(q.get("desde").endsWith("Z") && !q.has("ate"));
+  assert.equal(q.get("antes_de"), "40");
+  assert.equal(q.get("limite"), "100");
+  assert.equal(new URLSearchParams(consultaDaAuditoria({ texto: "x".repeat(300) })).get("texto").length, 100);
+  assert.equal(fraseVerificacao({ ok: true, conferidos: 12 }), "Cadeia íntegra: 12 registro(s) conferido(s).");
+  assert.match(fraseVerificacao({ ok: false, quebra_em: 7, motivo: null }), /QUEBRADA no registro #7/);
 });
 
 test("tarefas/projetos/infra: a cópia da marcação na tela.html é igual à do index.html", () => {

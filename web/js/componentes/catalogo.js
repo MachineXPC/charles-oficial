@@ -44,6 +44,7 @@ export const CATALOGO = {
   tarefas: { titulo: "Tarefas e projetos", unico: true },
   sondas: { titulo: "Infra: nós, internet, armazenamento e conexões", unico: true },
   alertas: { titulo: "Alertas", unico: true },
+  auditoria: { titulo: "Auditoria e caixa-preta", unico: true },
   // novos, ainda por fazer
   "arvore-marcada": { titulo: "Arquivos que o agente tocou", etapa: 3 },
   preview: { titulo: "Preview", etapa: 3 },

@@ -156,6 +156,10 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   vigia); Oficina 1 tela → visão Infra com os dois. **Bug corrigido de quebra:** na V3 o cluster 3D
   abria o histórico do nó, mas ninguém ligava o diálogo (Fechar e período mortos);
   `bindNodeDetail` agora é idempotente e o cluster liga. Passo no smoke — **não rodado**).
+- 8r feito (NUC-05 ★ e NUC-09 na tela: componente `auditoria` — filtros evento/texto/datas,
+  páginas por `antes_de`, conferir a cadeia da caixa-preta, exportar `.jsonl`; véu bloqueado;
+  visão "Auditoria" na Oficina 1 tela e na direita da 3 telas; a esquerda da Oficina 3 telas
+  ganhou a visão "Infra". Regras puras testadas em Node; passo no smoke — **não rodado**).
 - **Próximo passo exato (precisa do Daniel / de navegador):** seguir o roteiro de Bloqueios →
   "Virada para a V3": instalar o Chromium do Playwright, `make demo` + `make smoke`, corrigir o que
   falhar, medir o RSS do Core (repouso e com 16 SSE + 3 agentes), e só então trocar o padrão `ui`
@@ -262,6 +266,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 | MIS-08 tela | ● | lista de dependências no detalhe (sem grafo desenhado) — **não validada no navegador** | Etapa 8n |
 | OFI-01 / OFI-02 (V2) | ★ | editor e terminal do Claude embutidos na V3 — iframes reais **não validados** (precisam do Caddy + code-server/ttyd) | Etapa 8o |
 | NUC-20 | ★ | Infra da V2 (nós, histórico, serviços, internet, armazenamento, conexões, alertas) dentro da V3 — **não validada no navegador** | Etapa 8q |
+| NUC-05 / NUC-09 tela | ★/● | auditoria com filtros + conferir/exportar a caixa-preta — **não validada no navegador** | Etapa 8r |
 | demais | — | pendente | — |
 
 ## 3. Decisões tomadas

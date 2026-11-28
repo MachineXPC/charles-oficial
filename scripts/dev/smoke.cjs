@@ -505,6 +505,11 @@ const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".
     await p3.goto(`${base}/?ui=v3#infra`);
     await p3.waitForSelector("[data-componente='sondas'] #nodes > *", { timeout: 8000 });
     await p3.waitForSelector("[data-componente='alertas'] #alerts", { state: "attached", timeout: 8000 });
+    // NUC-05/09: auditoria (o login do smoke já gravou linhas) e a cadeia da caixa-preta íntegra.
+    await p3.goto(`${base}/?ui=v3#auditoria`);
+    await p3.waitForSelector("[data-componente='auditoria'] tbody tr", { timeout: 8000 });
+    await p3.click("[data-componente='auditoria'] button:has-text('Conferir a cadeia')");
+    await p3.waitForSelector("[data-componente='auditoria'] p:has-text('Cadeia íntegra')", { timeout: 8000 });
     await p3.goto(`${base}/?ui=v3#git`);
     await sistemaAtual("oficina");
     await p3.evaluate(() =>
