@@ -37,7 +37,7 @@ def test_004_on_existing_database_keeps_data(tmp_path: Path) -> None:
         assert conn.execute("SELECT count(*) FROM totp_challenges").fetchone() == (0,)
         versions = [r[0] for r in conn.execute("SELECT version FROM schema_migrations ORDER BY version")]
     assert "004_totp_challenges.sql" in versions and versions == sorted(versions)
-    assert versions[-8:] == [
+    assert versions[-9:] == [
         "005_agentes.sql",
         "006_workspace.sql",
         "007_decisoes_pelo_painel.sql",
@@ -46,6 +46,7 @@ def test_004_on_existing_database_keeps_data(tmp_path: Path) -> None:
         "010_plano_daniel.sql",
         "011_caixa_preta.sql",
         "012_busca.sql",
+        "013_notas.sql",
     ]
     Database(path).initialize()  # rodar de novo não muda nada
 
@@ -59,7 +60,8 @@ def test_009_sobre_banco_v2_preserva_agentes_e_decisoes(tmp_path: Path) -> None:
         sql_gatilhos = "SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'busca_%'"
         for gatilho in [r[0] for r in conn.execute(sql_gatilhos)]:
             conn.execute(f"DROP TRIGGER {gatilho}")
-        for tabela in ("agente_controle", "controle_geral", "preferencias", "plano_daniel", "caixa_preta", "busca"):
+        v3 = ("agente_controle", "controle_geral", "preferencias", "plano_daniel", "caixa_preta", "busca", "notas")
+        for tabela in v3:
             conn.execute(f"DROP TABLE {tabela}")
         conn.execute("DELETE FROM schema_migrations WHERE version >= '009'")
         conn.execute(

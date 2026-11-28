@@ -15,11 +15,11 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   **Etapa 2**. Feito: 2a (plano de passos: `Passo.origem`, camada "plano do Daniel", migração 010,
   API `GET|PUT|DELETE /agentes/{nome}/plano`), 2b (caixa-preta: migração 011, cadeia de hash,
   retenção, `GET /caixa-preta`, `/verificar`, `/exportar`), 2c (busca FTS5: migração 012 com
-  gatilhos, `GET /busca`). Próximo: **2d notas/memória** (R11: migração 013 `notas` + gatilhos na
-  `busca` com código de fonte 5; sugestões de agente numa fila que só o Daniel promove), depois
-  regras ensinadas `perguntar|negar` + precedentes, orçamento/limite de agentes, agendador mínimo +
+  gatilhos, `GET /busca`), 2d (notas/memória: migração 013, R11, `/notas`, sugestão pelo hook).
+  Próximo: **2e regras ensinadas** `perguntar|negar` + precedentes (migração 014; avaliadas ANTES
+  da `politica()`; nenhuma regra aprova), depois orçamento/limite de agentes, agendador mínimo +
   resumo diário, consulta da auditoria. A busca de **arquivos** (ripgrep em raízes permitidas, parte
-  do NUC-11) ficou para depois das notas, atrás de uma porta.
+  do NUC-11) ficou para depois, atrás de uma porta.
 - Componente `plano` do front (editar a camada do Daniel) ainda é "em construção": a API está pronta.
 
 ## 2. Funções
@@ -39,6 +39,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 | OFI-06 / 2.1 | ★ | plano editável no backend (camada do Daniel vira mensagem; TodoWrite segue fonte do progresso); falta o componente de tela | Etapa 2a |
 | NUC-09 | ● | caixa-preta no backend (hash, retenção, exportação); falta a tela | Etapa 2b |
 | NUC-11 | ★ | busca FTS5 no backend (decisões, mensagens, caixa-preta, auditoria só no painel); faltam notas, missões, arquivos e a tela | Etapa 2c |
+| NUC-12 | ● | notas no backend (escopos, tags, busca, sugestão de agente só o Daniel promove, "usar como contexto"); falta a tela e o lado do agente que sugere | Etapa 2d |
 | NUC-33 | ★ | edições 1 tela / 3 telas, `tela.html`, 12 manifestos-esqueleto validados em Node | Etapa 1d |
 | demais | — | pendente | — |
 
@@ -76,6 +77,10 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - 2c — Busca: um índice FTS5 só, mantido por gatilhos; `rowid = id*8 + fonte`; consulta montada
   só com palavras (`"termo"*`), nunca a sintaxe crua. Auditoria só para sessão do painel. O separador
   de migrações agora entende gatilhos (`sqlite3.complete_statement`). ADR-26.
+- 2d — Notas: escrita do Daniel com `agentes:decide` (painel, sem PIN), sugestão de agente com
+  `agentes:report`. **Toda** nota (inclusive as do Daniel) só vai para um agente com a marca
+  "usar como contexto" — regra uniforme, mais simples de auditar. O `CHECK` do banco também impede
+  contexto=1 fora de nota ativa (defesa em profundidade). Escopo/alvo não mudam depois de criada.
 - 2a — Plano do Daniel como camada separada + mensagem ao agente (não edita o TodoWrite). Escopo
   `agentes:decide`, sem PIN (é o mesmo que mandar mensagem).
 
@@ -89,6 +94,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   agente (não medido no hardware).
 - Após 2c: 534 Python passando, 14 pulados (~34 s); `node --test` 33. Custo novo: o texto indexado
   é duplicado no FTS5 (pior caso ≈ 100 MB com a caixa-preta cheia; não medido no hardware).
+- Após 2d: 542 Python passando, 14 pulados (~36 s).
 - RSS do Core e bytes do hub: **não medidos ainda**.
 
 ## 5. NÃO VALIDADO

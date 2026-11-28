@@ -10,8 +10,10 @@ from collections.abc import Callable
 
 from ..application.agentes import AgentesService
 from ..application.controle import ControleService
+from ..application.notas import NotasService
 from ..application.plano import PlanoService
 from ..domain.agentes import EstadoPasso, Evento, Passo, TipoEvento, limpar_texto
+from ..domain.notas import Escopo
 
 log = logging.getLogger(__name__)
 
@@ -135,6 +137,35 @@ def seed_demo_plano(plano: PlanoService) -> None:
             ],
             "demo",
         )
+
+
+def seed_demo_notas(notas: NotasService) -> None:
+    """Notas de cada tipo: global com contexto, de projeto, e uma sugestão de agente esperando."""
+    if notas.listar(limite=1):
+        return
+    notas.criar(
+        Escopo.GLOBAL,
+        None,
+        "Convenções do Charles",
+        "Textos em português do Brasil. Nada de push, merge ou PR sem o Daniel.",
+        ["convencoes"],
+        "demo",
+        contexto=True,
+    )
+    notas.criar(
+        Escopo.PROJETO,
+        "charles-v1",
+        "Por que SQLite",
+        "Um processo só, hardware pequeno: SQLite com WAL basta e não precisa de servidor.",
+        ["decisao", "banco"],
+        "demo",
+    )
+    notas.sugerir(
+        "refactor-api",
+        "Rotas sem testes",
+        "As rotas de /tasks não têm teste de permissão. Sugiro cobrir antes de refatorar.",
+        ["testes"],
+    )
 
 
 def encerrar_demo(agentes: AgentesService, nome: str) -> None:

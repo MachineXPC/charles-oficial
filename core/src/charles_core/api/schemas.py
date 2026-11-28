@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -163,6 +163,31 @@ class RetomarRequest(_In):
 
 class EncerrarRequest(_In):
     confirmar: bool
+
+
+_TagsCampo = Annotated[list[Annotated[str, Field(max_length=30)]], Field(max_length=10)]
+
+
+class NotaEdicaoRequest(_In):
+    titulo: Annotated[str, Field(min_length=1, max_length=200)]
+    texto: Annotated[str, Field(max_length=4000)] = ""
+    tags: _TagsCampo = []
+
+
+class NotaRequest(NotaEdicaoRequest):
+    escopo: Literal["global", "projeto", "agente"] = "global"
+    alvo: Annotated[str | None, Field(max_length=40)] = None
+    contexto: bool = False
+
+
+class NotaSugestaoRequest(NotaEdicaoRequest):
+    """Um agente sugere uma nota (token do hook). Ela espera o Daniel; nunca vira contexto sozinha."""
+
+    agente: Annotated[str, Field(min_length=1, max_length=40)]
+
+
+class NotaContextoRequest(_In):
+    usar: bool
 
 
 class PlanoRequest(_In):

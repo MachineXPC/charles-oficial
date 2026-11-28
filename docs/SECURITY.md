@@ -173,6 +173,10 @@ O Claude pode ler algo malicioso e ser induzido a agir. Por isso:
   que o token pode fazer (as barreiras são os escopos, não o texto);
 - um projeto não enxerga o outro: o resumo é montado só com os dados daquele projeto, e ligar um
   registro a outro de projeto diferente é recusado com a mesma mensagem de "não existe";
+- **entre agentes (V3, R11):** nota escrita por agente nasce "sugerida" e nunca chega ao prompt
+  de outro agente sem você promover **e** marcar "usar como contexto" (ver `docs/AGENTES.md`);
+- **busca universal (V3):** o texto digitado vira só termos entre aspas (nunca sintaxe FTS5 crua) e
+  a auditoria (logins, IPs) só aparece para a sessão do painel, nunca para um token;
 - o usuário `charles` não tem sudo nem acesso aos segredos do Core;
 - as permissões próprias do Claude Code (pedido de confirmação de comandos) continuam valendo —
   **não** use `--dangerously-skip-permissions` nesse Pi.

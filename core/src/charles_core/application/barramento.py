@@ -18,7 +18,7 @@ from collections.abc import AsyncIterator, Iterable
 
 from ..domain.errors import ServiceUnavailableError
 
-TOPICOS = frozenset({"agentes", "decisoes", "atividade", "mensagens", "controle", "preferencias"})
+TOPICOS = frozenset({"agentes", "decisoes", "atividade", "mensagens", "controle", "preferencias", "notas"})
 
 
 class Assinatura:

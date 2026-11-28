@@ -32,6 +32,7 @@ from .busca import busca_router
 from .caixa_preta import caixa_preta_router
 from .controle import controle_router
 from .middleware import AccessLogMiddleware, BodyLimitMiddleware, SecurityHeadersMiddleware
+from .notas import notas_router
 from .plano import plano_router
 from .preferencias import preferencias_router
 from .routes import auth_router, internal_router, status_router, tasks_router
@@ -115,6 +116,7 @@ def create_app(container: Container) -> FastAPI:
     app.include_router(plano_router)
     app.include_router(caixa_preta_router)
     app.include_router(busca_router)
+    app.include_router(notas_router)
     app.include_router(workspace_router)
     app.include_router(internal_router)
 

@@ -23,6 +23,7 @@ from .application.controle import ControleService
 from .application.internet import InternetMonitor
 from .application.monitoring import MonitoringService, SondaSnapshots
 from .application.network import NetworkService
+from .application.notas import NotasService
 from .application.notifications import DailySummary, NotificationService, NotifySettings
 from .application.plano import PlanoService
 from .application.ports import (
@@ -63,10 +64,12 @@ from .infrastructure.demo_agentes import (
     encerrar_demo,
     seed_demo_agentes,
     seed_demo_controle,
+    seed_demo_notas,
     seed_demo_plano,
     simular,
 )
 from .infrastructure.geoip import build_geolocator
+from .infrastructure.notas import SqliteNotasRepository
 from .infrastructure.plano import SqlitePlanoRepository
 from .infrastructure.prometheus import PrometheusClient, PrometheusConnectivitySource, PrometheusMetricsSource
 from .infrastructure.repositories import (
@@ -108,6 +111,7 @@ class Container:
     plano: PlanoService
     caixa_preta: CaixaPretaService
     busca: BuscaService
+    notas: NotasService
     barramento: Barramento
     workspace: WorkspaceService
     notifications: NotificationService | None = None
@@ -279,6 +283,7 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
         plano=PlanoService(SqlitePlanoRepository(db), agentes, clock, barramento, SqliteAuditLog(db)),
         caixa_preta=caixa_preta,
         busca=BuscaService(SqliteBuscaRepository(db)),
+        notas=NotasService(SqliteNotasRepository(db), clock, barramento, SqliteAuditLog(db)),
         barramento=barramento,
         workspace=WorkspaceService(projects, SqliteEntryRepository(db), activity, tasks, clock),
         clients=clients,
@@ -295,6 +300,7 @@ def semear_demo(container: Container, simular_agentes: bool) -> None:
     seed_demo_agentes(container.agentes)
     seed_demo_controle(container.controle)
     seed_demo_plano(container.plano)
+    seed_demo_notas(container.notas)
     if simular_agentes:
         agentes, controle = container.agentes, container.controle
         container.background_jobs.append(("charles-demo-agentes", lambda: simular(agentes, controle.pausado)))

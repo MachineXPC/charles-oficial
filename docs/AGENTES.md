@@ -215,6 +215,25 @@ Cada agente tem **duas camadas** de plano:
 - Editar o plano é como mandar mensagem: só pelo painel desbloqueado (escopo `agentes:decide`), sem
   PIN, com auditoria (`agentes_plano`) e segredos escondidos.
 
+## Notas e memória (Charles 3.0)
+
+Notas por escopo (**global**, de um **projeto** ou de um **agente**), com tags e busca
+(`/api/v1/notas`, e também na busca universal `/api/v1/busca`).
+
+- **Você** cria, edita e apaga notas pelo painel desbloqueado (escopo `agentes:decide`, sem PIN, com
+  auditoria `notas_*`).
+- **Um agente só sugere** (`POST /api/v1/agentes/notas/sugerir`, com o token do hook). A sugestão
+  nasce `sugerida`, fica numa fila e espera você **promover** ou **rejeitar**. No máximo 20 sugestões
+  pendentes por agente (um agente em laço não enche sua fila).
+- **"Usar como contexto"** é uma marca à parte que **só você liga**, nota por nota. Só nota ativa e
+  marcada pode entrar no prompt de um agente (`contexto_para` no domínio; vai ser usado pelas
+  missões). Promover uma sugestão **não** liga a marca.
+- Por quê tanta cerimônia (regra R11): texto escrito por um agente é **dado**, não instrução. Sem
+  isso, um agente que leu algo malicioso poderia escrever uma "nota" com ordens e ela viraria
+  instrução para os outros agentes (injeção de prompt entre agentes).
+- **Limite atual:** a rota de sugestão existe e está testada, mas o lado do agente (um comando ou
+  ferramenta para ele sugerir) ainda não foi feito.
+
 ## Um worktree por agente
 
 Cada agente trabalha no próprio worktree/branch para não pisar na sua edição manual nem na de

@@ -16,6 +16,7 @@ from ..domain.controle import ControleAgente, EstadoGeral
 from ..domain.internet import InternetSeries, ProbeReading
 from ..domain.monitoring import Alert, NodeHistory, NodeInfo, NodeMetrics
 from ..domain.network import GeoLocation, SondaSnapshot
+from ..domain.notas import Escopo, EstadoNota, Nota
 from ..domain.notify import TrackedAlert
 from ..domain.projects import Activity, Entry, EntryDraft, EntryKind, EntryStatus, Progress, Project, ProjectDraft
 from ..domain.services import ServiceStatus
@@ -287,6 +288,19 @@ class BuscaRepository(Protocol):
     """Índice FTS5 (migração 012). `consulta` já vem montada e segura (domain.busca.montar_consulta)."""
 
     def buscar(self, consulta: str, fontes: frozenset[Fonte], limite: int, agente: str | None) -> list[Resultado]: ...
+
+
+class NotasRepository(Protocol):
+    """Notas e memória (migração 013)."""
+
+    def criar(self, n: Nota) -> Nota: ...
+    def salvar(self, n: Nota) -> None: ...
+    def obter(self, nid: int) -> Nota | None: ...
+    def apagar(self, nid: int) -> bool: ...
+    def listar(
+        self, escopo: Escopo | None, alvo: str | None, estado: EstadoNota | None, tag: str | None, limite: int
+    ) -> list[Nota]: ...
+    def sugeridas_de(self, agente: str) -> int: ...
 
 
 class PlanoRepository(Protocol):
