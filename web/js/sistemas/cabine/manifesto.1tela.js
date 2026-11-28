@@ -23,6 +23,6 @@ export default {
         { id: "atividade", titulo: "Atividade", componentes: [{ c: "atividade" }] },
       ],
     },
-    conversa: { componentes: [{ c: "chat" }, { c: "decisoes", variante: "cartao" }] },
+    conversa: { componentes: [{ c: "decisoes", variante: "cartao" }, { c: "cartao-pedido" }, { c: "chat" }] },
   },
 };

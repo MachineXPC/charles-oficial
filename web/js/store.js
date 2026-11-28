@@ -27,7 +27,7 @@ export const FONTES = {
   preferencias: { url: "/api/v1/preferencias", topicos: ["preferencias"], cada: 300_000, escopo: "status:read" },
 };
 
-const TOPICOS_SSE = ["agentes", "decisoes", "atividade", "mensagens", "controle", "preferencias"];
+const TOPICOS_SSE = ["agentes", "decisoes", "atividade", "mensagens", "controle", "preferencias", "revisao"];
 
 const SEM_SSE_CADA = 10_000; // sem o fluxo ao vivo, as fontes dos agentes são consultadas mais vezes
 
@@ -168,6 +168,8 @@ export class Store {
     for (const topico of TOPICOS_SSE) {
       es.addEventListener(topico, () => {
         for (const f of this.fontes) if (FONTES[f].topicos?.includes(topico)) this.agendar(f, 0);
+        // Componentes V3 que buscam sozinhos (ex.: o diff do agente selecionado) ouvem "sse:<tópico>".
+        this.emitir(`sse:${topico}`);
       });
     }
     es.addEventListener("sessao", async (ev) => {

@@ -437,6 +437,22 @@ const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".
     await barraVisivel(p3, "missão 1 tela");
     await trocarSistema("cabine", false);
   });
+  await step("V3 Cabine: diff por trecho, rejeitar com confirmação (checkpoint) e cartão de pedido", async () => {
+    await p3.evaluate(() =>
+      window.dispatchEvent(new CustomEvent("charles:selecionar", { detail: { tipo: "agente", id: "refactor-api" } })),
+    );
+    await p3.waitForFunction(() => document.querySelectorAll(".diff__trecho").length === 3, null, { timeout: 8000 });
+    if (await p3.locator(".diff__corpo:has-text('ghp_demo')").count()) throw new Error("segredo apareceu no diff (R4)");
+    await p3.click(".diff__trecho >> nth=0 >> button:has-text('Rejeitar')");
+    await p3.waitForSelector("#confirmar-dialog[open]", { timeout: 3000 });
+    await p3.click("#confirmar-dialog button[value=sim]");
+    await p3.waitForSelector("[data-componente='diff'] p:has-text('Checkpoint 1')", { timeout: 8000 });
+    await p3.waitForFunction(() => document.querySelectorAll(".diff__trecho").length === 2, null, { timeout: 8000 });
+    await p3.waitForSelector(".cartao .cartao__linha", { timeout: 8000 });
+    await p3.screenshot({ path: `${out}/13-v3-cabine-diff.png` });
+    // Deixa a demo como estava para os próximos passos.
+    await p3.evaluate(() => fetch("/api/v1/agentes/refactor-api/checkpoints/1/restaurar", { method: "POST" }));
+  });
   for (const [w, hgt] of [[3440, 1440], [2560, 1080], [1366, 768]]) {
     await step(`V3: 1 tela em ${w}×${hgt} sem rolagem lateral`, async () => {
       await p3.setViewportSize({ width: w, height: hgt });

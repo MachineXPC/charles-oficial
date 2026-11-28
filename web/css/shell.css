@@ -126,5 +126,31 @@ body.v3.is-locked .v3-main { filter: saturate(0.4); }
 .paleta__titulo { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .paleta__dica { color: var(--muted); font-size: 11px; margin-top: 8px; }
 
+/* Cabine (etapa 3): diff por trecho, passo a passo, verificações, checkpoints, cartão. Só tokens. */
+.diff__arquivo { border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 8px; background: var(--sunk); }
+.diff__arquivo > summary { padding: 6px 10px; cursor: pointer; }
+.diff__trecho { border-top: 1px solid var(--line); }
+.diff__trecho--aceito { box-shadow: inset 3px 0 0 var(--green-line); }
+.diff__cab { display: flex; align-items: center; gap: 8px; padding: 4px 10px; color: var(--muted); flex-wrap: wrap; }
+.diff__cab code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.diff__acoes { display: flex; gap: 6px; }
+.diff__corpo { margin: 0; padding: 4px 0; font: 12px/1.45 var(--mono); overflow-x: auto; }
+.diff__corpo span { display: block; padding: 0 10px; white-space: pre; }
+.diff__add { background: var(--green-bg); color: var(--text); }
+.diff__del { background: var(--red-bg); color: var(--text); }
+.diff__meta, .diff__ctx { color: var(--text2); }
+.diff__comentar { display: grid; gap: 6px; padding: 6px 10px 10px; }
+.passos__acoes, .verificacoes__linha { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.passos { list-style: none; padding: 0; display: grid; gap: 3px; }
+.passo--feito { color: var(--muted); }
+.passo--atual { color: var(--text); font-weight: 600; }
+.verificacoes, .checkpoints { list-style: none; padding: 0; display: grid; gap: 8px; }
+.log { margin: 6px 0 0; max-height: 280px; overflow: auto; font: 12px/1.45 var(--mono); background: var(--sunk); padding: 8px; border-radius: 8px; white-space: pre; }
+.cartao { display: grid; gap: 6px; margin: 0; }
+.cartao__linha { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 8px; }
+.cartao__linha dt { color: var(--muted); }
+.cartao__linha dd { margin: 0; overflow-wrap: anywhere; }
+.cartao__linha ul { margin: 0; padding-left: 16px; }
+
 @media (prefers-reduced-motion: reduce) { .pill--live i { animation: none; } }
 :root[data-movimento="reduzido"] .pill--live i { animation: none; }

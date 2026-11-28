@@ -33,11 +33,14 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   por nome, uma por vez, tempo limite; ADR-30), 3d feito (passo a passo CAB-03: migração 015,
   `domain/passos.py`, pausa automática ao concluir um passo, liberar um/todos), 3e feito (cartão
   de pedido CAB-04: `domain/cartao.py`, `GET /agentes/decisoes/{id}/cartao`). **Backend dos ★ da
-  Cabine pronto.** Próximo: **3f** componentes de tela da Cabine em `web/js/componentes/`
-  (`diff` com aceitar/rejeitar/comentar por trecho, `cartao-pedido`, `passos`, `verificacoes`,
-  `checkpoints`), ligados nos manifestos `cabine/manifesto.1tela.js` e `.3telas.js`, com testes
-  Node de carga (`tests/web/modulos.test.mjs`) e das regras puras; depois CAB-21 (atalhos A/N/R/E/J/K
-  na fila com PIN inline).
+  Cabine pronto.** 3f feito (componentes `diff`, `passos`, `testes`, `checkpoints`,
+  `cartao-pedido` em `web/js/componentes/`, regras puras em `componentes/revisao/regras.js` com
+  teste Node, estilos só com tokens em `shell.css`, `store` emite `sse:<tópico>`, passo novo no
+  smoke — **não rodado**). Próximo: **3g** CAB-21 (atalhos A/N/R/E/J/K na fila "Esperando você",
+  cada decisão ainda pede PIN; regra pura de navegação testada em Node), depois os ● da Cabine na
+  ordem do catálogo (CAB-07 duas alternativas, CAB-10 "por que você fez isso?", CAB-13 pergunta
+  lateral, CAB-15 mensagem de commit sugerida, CAB-18 modo Aula — os que forem só mensagem ao agente
+  são baratos; CAB-11/12/16/17 podem virar sugestão), e então a **Etapa 4 (OFICINA)**.
 - A busca de **arquivos** (ripgrep em raízes permitidas, parte
   do NUC-11) ficou para depois, atrás de uma porta.
 - Componente `plano` do front (editar a camada do Daniel) ainda é "em construção": a API está pronta.
@@ -127,6 +130,10 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - 2g — Agendador próprio (dois formatos, regex fechada), estado em `agentes_config` (sem migração
   nova), marcado antes de rodar; atraso roda uma vez; primeira partida espera o próximo horário.
   O resumo de agentes é separado do `daily_summary` da V2 (que avisa saúde/infra). ADR-28.
+- 3f — Componentes da Cabine buscam a API sozinhos (o endereço depende do agente selecionado) e
+  recarregam com o aviso `sse:revisao`/`controle`/`agentes`. Agente mostrado = o selecionado (em
+  qualquer janela) se tiver worktree; senão quem espera você; senão o primeiro. Aprovar/negar fica
+  só na fila (PIN); o cartão só mostra. Rejeitar e restaurar pedem confirmação (sem PIN, matriz 6.7).
 - 3e — Cartão com textos fixos (sem modelo). Arquivos de um `Bash` são estimativa por `shlex` e
   avisam isso; a "intenção" é o passo `fazendo` do TodoWrite (sem plano, fica vazia — não inventa).
 - 3d — Passo a passo = pausa automática pelo Charles (pausar é seguro; retomar só o Daniel), na
@@ -172,6 +179,9 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - Após 3c: 584 Python passando, 14 pulados (~40 s).
 - Após 3d: 586 Python passando, 14 pulados (~40 s).
 - Após 3e: 589 Python passando, 14 pulados (~40 s).
+- Após 3f: 589 Python, `node --test` 38 passando. Front novo: ~17 KB de JS (5 componentes + 2 de
+  apoio) e ~2,5 KB de CSS; ainda carregados junto com o shell V3 (import dinâmico por sistema fica
+  para a etapa 8).
 - RSS do Core e bytes do hub: **não medidos ainda**.
 
 ## 5. NÃO VALIDADO
@@ -182,6 +192,8 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - **Todo o shell V3 no navegador** (barra, paleta, menus, grade, palco, bloqueio, `tela.html`,
   barra no `painel.html`): só verificado por testes em Node (regras puras + carga dos módulos).
   Os passos V3 do smoke foram escritos mas não rodados.
+- **Componentes da Cabine no navegador** (diff, passos, verificações, checkpoints, cartão): só
+  carga dos módulos e regras puras testadas em Node; o passo do smoke foi escrito, não rodado.
 - `ExecutorComPrefixo` com `sudo -n -u agentes` real (testado só com `env` como prefixo).
 - `git_cli.py` nas worktrees reais dos agentes (dono diferente do Core → o git pode exigir
   `safe.directory`; permissão de escrita do usuário do Core na worktree).
