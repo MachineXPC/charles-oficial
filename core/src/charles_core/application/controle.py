@@ -7,7 +7,8 @@ Tudo vai para a auditoria e para a linha do tempo dos agentes, e publica "contro
 from __future__ import annotations
 
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 
 from ..domain.agentes import Estado, TipoEvento, limpar_texto, validar_nome
@@ -181,6 +182,29 @@ class ControleService:
         # Um laço de propósito (não all(...)): all pararia no primeiro False e deixaria os outros rodando.
         resultados = [self._runtime.interromper(n) for n in nomes]
         return bool(resultados) and all(resultados)
+
+    @contextmanager
+    def pausa_temporaria(self, agente: str, quem: str, motivo: str) -> Iterator[None]:
+        """Pausa o agente enquanto o Charles mexe na worktree dele (aceitar/rejeitar trecho,
+        restaurar checkpoint). Na saída, só libera se a pausa ainda for ESTA: se o Daniel apertou
+        PARAR no meio, ou se já estava pausado antes, continua pausado."""
+        nome = self._existente(agente)
+        with self._trava:
+            if self.veredito(nome).pausado:
+                minha = None
+            else:
+                minha = ControleAgente(
+                    nome, Comando.PAUSAR, limpar_texto(motivo, MOTIVO_MAX, uma_linha=True), quem, self._clock.now()
+                )
+                self._repo.mandar(minha)
+        try:
+            yield
+        finally:
+            if minha is not None:
+                with self._trava:
+                    if self._repo.controle(nome) == minha and not self._repo.geral().pausa_geral:
+                        self._repo.liberar(nome)
+                self._barramento.publicar("controle", "agentes")
 
     def pausar_por_limite(self, agente: str, motivo: str) -> None:
         """Chamado de DENTRO da trava do AgentesService (sessão nova além do limite). Por isso não

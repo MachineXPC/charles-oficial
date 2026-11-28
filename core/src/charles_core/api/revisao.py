@@ -1,0 +1,117 @@
+"""Revisão da Cabine (V3, CAB-01/02/06): diff do agente por trecho e checkpoints.
+
+Ler: agentes:read (o diff já sai sanitizado). Rejeitar, aceitar, comentar, gravar e restaurar
+checkpoint: agentes:decide (só a sessão do painel desbloqueada; nenhum token tem), sem PIN — matriz
+6.7: o agente fica pausado durante a mudança e um checkpoint é gravado antes (nada se perde)."""
+
+from __future__ import annotations
+
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, Path
+from pydantic import BaseModel, ConfigDict, Field
+
+from ..application.ports import Checkpoint
+from ..domain.auth import Principal, Scope
+from ..domain.git import Diff
+from .deps import ContainerDep, require
+from .presenters import iso
+
+AgentesRead = Annotated[Principal, Depends(require(Scope.AGENTES_READ))]
+AgentesDecide = Annotated[Principal, Depends(require(Scope.AGENTES_DECIDE))]
+Nome = Annotated[str, Path(min_length=1, max_length=40, pattern=r"^[a-z0-9][a-z0-9._-]{0,39}$")]
+TrechoId = Annotated[str, Path(pattern=r"^[0-9a-f]{16}$")]
+Numero = Annotated[int, Path(ge=1, le=1_000_000)]
+
+revisao_router = APIRouter(prefix="/api/v1", tags=["revisao"])
+
+
+class _Corpo(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class ComentarioRequest(_Corpo):
+    texto: str = Field(min_length=1, max_length=2000)
+
+
+class CheckpointRequest(_Corpo):
+    rotulo: str | None = Field(default=None, max_length=80)
+
+
+@revisao_router.get("/agentes/{nome}/diff")
+def diff(nome: Nome, _: AgentesRead, container: ContainerDep) -> dict[str, Any]:
+    d, aceitos = container.revisao.diff(nome)
+    return _diff(d, aceitos)
+
+
+@revisao_router.post("/agentes/{nome}/trechos/{trecho}/rejeitar")
+def rejeitar(nome: Nome, trecho: TrechoId, principal: AgentesDecide, container: ContainerDep) -> dict[str, Any]:
+    cp = container.revisao.rejeitar(nome, trecho, _quem(principal, container))
+    return {"checkpoint": _cp(cp)}
+
+
+@revisao_router.post("/agentes/{nome}/trechos/{trecho}/aceitar", status_code=204)
+def aceitar(nome: Nome, trecho: TrechoId, principal: AgentesDecide, container: ContainerDep) -> None:
+    container.revisao.aceitar(nome, trecho, _quem(principal, container))
+
+
+@revisao_router.post("/agentes/{nome}/trechos/{trecho}/comentar", status_code=204)
+def comentar(
+    nome: Nome, trecho: TrechoId, body: ComentarioRequest, principal: AgentesDecide, container: ContainerDep
+) -> None:
+    container.revisao.comentar(nome, trecho, body.texto, _quem(principal, container))
+
+
+@revisao_router.get("/agentes/{nome}/checkpoints")
+def checkpoints(nome: Nome, _: AgentesRead, container: ContainerDep) -> dict[str, Any]:
+    return {"checkpoints": [_cp(c) for c in container.revisao.checkpoints(nome)]}
+
+
+@revisao_router.post("/agentes/{nome}/checkpoints", status_code=201)
+def criar_checkpoint(
+    nome: Nome, body: CheckpointRequest, principal: AgentesDecide, container: ContainerDep
+) -> dict[str, Any]:
+    return {"checkpoint": _cp(container.revisao.criar_checkpoint(nome, _quem(principal, container), body.rotulo))}
+
+
+@revisao_router.post("/agentes/{nome}/checkpoints/{numero}/restaurar")
+def restaurar(nome: Nome, numero: Numero, principal: AgentesDecide, container: ContainerDep) -> dict[str, Any]:
+    antes = container.revisao.restaurar(nome, numero, _quem(principal, container))
+    return {"antes": _cp(antes)}
+
+
+def _quem(principal: Principal, container: ContainerDep) -> str:
+    return container.auth.describe(principal)[0]
+
+
+def _cp(c: Checkpoint) -> dict[str, Any]:
+    numero = c.ref.rsplit("/", 1)[-1]
+    return {"numero": int(numero) if numero.isdigit() else None, "sha": c.sha[:12], "em": iso(c.em), "rotulo": c.rotulo}
+
+
+def _diff(d: Diff, aceitos: frozenset[str]) -> dict[str, Any]:
+    return {
+        "cortado": d.cortado,
+        "arquivos": [
+            {
+                "caminho": a.caminho,
+                "novo": a.novo,
+                "apagado": a.apagado,
+                "binario": a.binario,
+                "trechos": [
+                    {
+                        "id": t.id,
+                        "cabecalho": t.cabecalho,
+                        "linhas": list(t.linhas),
+                        "inicio_antigo": t.inicio_antigo,
+                        "inicio_novo": t.inicio_novo,
+                        "adicionadas": t.adicionadas,
+                        "removidas": t.removidas,
+                        "aceito": t.id in aceitos,
+                    }
+                    for t in a.trechos
+                ],
+            }
+            for a in d.arquivos
+        ],
+    }

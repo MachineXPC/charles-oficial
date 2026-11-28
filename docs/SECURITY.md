@@ -177,6 +177,11 @@ O Claude pode ler algo malicioso e ser induzido a agir. Por isso:
   de outro agente sem você promover **e** marcar "usar como contexto" (ver `docs/AGENTES.md`);
 - **busca universal (V3):** o texto digitado vira só termos entre aspas (nunca sintaxe FTS5 crua) e
   a auditoria (logins, IPs) só aparece para a sessão do painel, nunca para um token;
+- **Git nas worktrees dos agentes (V3, Cabine):** só dentro de `[agentes] raizes_git` (caminho
+  resolvido, links seguidos); ambiente do git zerado (sem config do sistema/global), hooks e
+  fsmonitor desligados por `-c`, `--no-ext-diff --no-textconv`; e recusa total do repositório se a
+  config dele tiver chave que executa comando ou inclui outro arquivo (ADR-29). Alterar a worktree
+  (rejeitar trecho, restaurar) só pelo painel, com checkpoint antes e o agente pausado durante;
 - **consulta da auditoria (V3):** `GET /api/v1/auditoria` (filtro por prefixo de evento, texto,
   datas; página por id) e `/auditoria/eventos` só respondem à sessão do painel **desbloqueada**
   (token: 403; bloqueada: 423). O texto do filtro é procurado literalmente (`%` e `_` escapados, SQL

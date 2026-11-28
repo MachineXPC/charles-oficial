@@ -162,6 +162,17 @@ class AgentesConfig(_Model):
     # conta de ~700 MB por agente; num Pi de 1 GB use 1. GET /api/v1/agentes/uso mostra a sugestão
     # calculada com a RAM medida desta máquina.
     max_simultaneos: Annotated[int, Field(ge=1, le=32)] = 8
+    # Cabine (V3): pastas onde ficam as worktrees dos agentes. O Charles só roda git DENTRO delas
+    # (o caminho da worktree vem do hook, ou seja, do agente). Vazio = diff/checkpoints desligados.
+    raizes_git: Annotated[list[Path], Field(max_length=10)] = []
+
+    @field_validator("raizes_git")
+    @classmethod
+    def _raizes_absolutas(cls, value: list[Path]) -> list[Path]:
+        for p in value:
+            if not p.is_absolute() or p == Path("/"):
+                raise ValueError(f"raizes_git: use caminhos absolutos e específicos (não '{p}').")
+        return value
 
 
 class TelegramConfig(_Model):

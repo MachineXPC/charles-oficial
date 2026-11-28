@@ -38,6 +38,7 @@ from .plano import plano_router
 from .preferencias import preferencias_router
 from .regras import regras_router
 from .relatorios import relatorios_router
+from .revisao import revisao_router
 from .routes import auth_router, internal_router, status_router, tasks_router
 from .uso import uso_router
 from .workspace_routes import router as workspace_router
@@ -125,6 +126,7 @@ def create_app(container: Container) -> FastAPI:
     app.include_router(uso_router)
     app.include_router(relatorios_router)
     app.include_router(auditoria_router)
+    app.include_router(revisao_router)
     app.include_router(workspace_router)
     app.include_router(internal_router)
 

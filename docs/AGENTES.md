@@ -315,7 +315,31 @@ max_janelas = 16         # conexões ao vivo (SSE) ao mesmo tempo
 max_simultaneos = 8      # agentes vivos ao mesmo tempo; a sessão além disso nasce PAUSADA (V3)
 caixa_preta_dias = 30    # retenção da caixa-preta (o menor entre dias e linhas)
 caixa_preta_linhas = 50000
+raizes_git = ["/home/agentes/wt"]  # Cabine: só roda git em worktrees DENTRO destas pastas (vazio = desligado)
 ```
+
+## Revisão na Cabine: diff por trecho e checkpoints (Charles 3.0)
+
+- `GET /api/v1/agentes/{nome}/diff`: o que o agente mudou na worktree dele (contra o `HEAD`, mais os
+  arquivos novos ainda não rastreados), separado em **trechos**. Cada trecho tem um `id` calculado
+  pelo conteúdo: se o agente mexer de novo, o id muda e uma ação com o id velho dá **409** em vez de
+  mexer no lugar errado. O texto passa por `limpar_texto` (segredos escondidos, recuo mantido).
+- `POST .../trechos/{id}/rejeitar`: desfaz **só aquele trecho** (`git apply --reverse`). Antes,
+  grava um checkpoint; durante, o agente fica **pausado**. Se você apertar PARAR no meio, ou se ele
+  já estava pausado, continua pausado depois (a liberação automática só desfaz a própria pausa).
+- `POST .../trechos/{id}/aceitar`: só uma **marca de revisão** (não faz stage nem commit). Fica em
+  memória: reiniciar o Core apaga as marcas, de propósito — é ajuda visual, não estado do Git.
+- `POST .../trechos/{id}/comentar` `{"texto": …}`: vira **mensagem** ao agente, com
+  `arquivo:linha` e o trecho junto (ele recebe na próxima vez que o hook entregar mensagens).
+- `GET|POST /agentes/{nome}/checkpoints` e `POST .../checkpoints/{n}/restaurar`: checkpoints em
+  `refs/charles/checkpoints/<agente>/<n>` (via `git stash create`: não mexem na worktree, no índice
+  nem na sua lista de stashes). Restaurar grava **antes** um checkpoint do estado atual.
+- Escopos: ler com `agentes:read`; tudo que altera, com `agentes:decide` (só o painel; sem PIN,
+  conforme a matriz 6.7). Nada aqui faz commit, push ou merge.
+- **Por que `raizes_git`:** o caminho da worktree vem do hook — do agente. Sem a lista, um agente
+  poderia dizer que a "worktree" dele é qualquer pasta. Links simbólicos e `..` são resolvidos
+  antes de comparar. E o Charles se recusa a rodar git num repositório cuja configuração faça o
+  git executar comandos (`core.fsmonitor`, filtros, `include.path`…; ver ADR-29 e `docs/SECURITY.md`).
 
 ## Uso e limite de agentes (Charles 3.0)
 

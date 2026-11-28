@@ -296,6 +296,15 @@ def limpar_texto(texto: str | None, limite: int, *, uma_linha: bool = False) -> 
     return limpo or None
 
 
+def limpar_linha(texto: str, limite: int) -> str:
+    """Como limpar_texto, para UMA linha de diff, log ou terminal: mantém o recuo do começo (no
+    diff, o primeiro caractere é o sinal " ", "+" ou "-") e troca tabulação por espaços."""
+    limpo = _CONTROLE.sub("", ocultar_segredos(texto)).replace("\t", "    ").replace("\n", " ").rstrip()
+    if len(limpo) > limite:
+        limpo = limpo[: limite - 1] + "…"
+    return limpo
+
+
 # ------------------------------------------------------------------ risco
 # Ordem importa: a primeira regra que casar decide. Não é uma barreira de segurança (quem barra é
 # o próprio Claude Code, que pede permissão) — serve para ordenar a fila e chamar sua atenção.

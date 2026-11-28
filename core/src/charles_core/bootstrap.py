@@ -31,6 +31,7 @@ from .application.plano import PlanoService
 from .application.ports import (
     ConnectivitySource,
     GeoLocator,
+    GitPort,
     MetricsSource,
     RuntimeAgentes,
     ServiceManager,
@@ -41,6 +42,7 @@ from .application.preferencias import PreferenciasService
 from .application.ratelimit import FailureLimiter
 from .application.regras import RegrasService
 from .application.relatorios import RelatoriosService
+from .application.revisao import RevisaoService
 from .application.services import ServiceControl
 from .application.storage import StorageService
 from .application.tasks import TaskService
@@ -76,7 +78,9 @@ from .infrastructure.demo_agentes import (
     seed_demo_regras,
     simular,
 )
+from .infrastructure.demo_git import GitDemo
 from .infrastructure.geoip import build_geolocator
+from .infrastructure.git_cli import GitCli
 from .infrastructure.notas import SqliteNotasRepository
 from .infrastructure.plano import SqlitePlanoRepository
 from .infrastructure.prometheus import PrometheusClient, PrometheusConnectivitySource, PrometheusMetricsSource
@@ -103,6 +107,8 @@ from .infrastructure.unavailable import UnavailablePrometheus
 
 log = logging.getLogger(__name__)
 
+DEMO_WORKTREES = ".claude/wt"  # onde os agentes de demonstração "estão" (só nome; nada é criado)
+
 
 @dataclass
 class Container:
@@ -125,6 +131,7 @@ class Container:
     regras: RegrasService
     relatorios: RelatoriosService
     auditoria: AuditoriaService
+    revisao: RevisaoService
     barramento: Barramento
     workspace: WorkspaceService
     notifications: NotificationService | None = None
@@ -306,6 +313,7 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
         regras=regras,
         relatorios=RelatoriosService(agentes, caixa_preta, notas, clock),
         auditoria=AuditoriaService(SqliteAuditLog(db)),
+        revisao=build_revisao(settings, db, agentes, controle, barramento),
         barramento=barramento,
         workspace=WorkspaceService(projects, SqliteEntryRepository(db), activity, tasks, clock),
         clients=clients,
@@ -411,6 +419,19 @@ def build_caixa_preta(settings: Settings, db: Database, agentes: AgentesService)
     caixa_preta.podar()  # retenção na partida; depois, a cada poucas centenas de registros
     agentes.ligar_caixa_preta(caixa_preta.registrar)
     return caixa_preta
+
+
+def build_revisao(
+    settings: Settings, db: Database, agentes: AgentesService, controle: ControleService, barramento: Barramento
+) -> RevisaoService:
+    """Cabine. Na demo, git em memória e a raiz é a pasta das worktrees de demonstração."""
+    git: GitPort
+    raizes: tuple[Path, ...]
+    if settings.demo.enabled:
+        git, raizes = GitDemo(), (Path(DEMO_WORKTREES),)
+    else:
+        git, raizes = GitCli(), tuple(settings.agentes.raizes_git)
+    return RevisaoService(git, agentes, controle, SystemClock(), barramento, SqliteAuditLog(db), raizes)
 
 
 def _tarefa_resumo(
