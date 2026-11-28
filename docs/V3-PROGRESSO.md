@@ -37,10 +37,15 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   `cartao-pedido` em `web/js/componentes/`, regras puras em `componentes/revisao/regras.js` com
   teste Node, estilos só com tokens em `shell.css`, `store` emite `sse:<tópico>`, passo novo no
   smoke — **não rodado**), 3g feito (CAB-21: atalhos J/K/A/N/R/E na fila, só com foco nela, cada
-  decisão abre o PIN; `web/js/decisoes-teclas.js` testado em Node). Próximo: os ● da Cabine na
-  ordem do catálogo (CAB-07 duas alternativas, CAB-10 "por que você fez isso?", CAB-13 pergunta
-  lateral, CAB-15 mensagem de commit sugerida, CAB-18 modo Aula — os que forem só mensagem ao agente
-  são baratos; CAB-11/12/16/17 podem virar sugestão), e então a **Etapa 4 (OFICINA)**.
+  decisão abre o PIN; `web/js/decisoes-teclas.js` testado em Node), 3h feito (pedidos prontos
+  CAB-07/10/13/15/18 por modelos fixos, botões no diff). **Etapa 3 (Cabine) fechada no código**
+  (falta o smoke no navegador). Próximo: **Etapa 4 (OFICINA)**, começando por **4a** a porta
+  `RuntimeAgentes` completa (iniciar agente em worktree/tmux com escopo explícito — OFI-03,
+  assumir/devolver — OFI-04, listar worktrees) com o falso estendido e um `runtime_tmux.py` real
+  NÃO VALIDADO; depois 4b travar arquivos (OFI-05: lista por agente + aviso no prompt + verificação
+  no diff), 4c log ao vivo com filtros (OFI-07), 4d Git da Oficina (stage por trecho, branches,
+  log, blame — OFI-08; commit só pelo Daniel), 4e inspetor e banco somente leitura (OFI-10/12),
+  4f componentes e manifestos da Oficina.
 - A busca de **arquivos** (ripgrep em raízes permitidas, parte
   do NUC-11) ficou para depois, atrás de uma porta.
 - Componente `plano` do front (editar a camada do Daniel) ainda é "em construção": a API está pronta.
@@ -73,6 +78,8 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 | CAB-03 | ★ | backend: passo a passo (pausa ao concluir passo, liberar um/todos, persistente); falta a tela | Etapa 3d |
 | CAB-04 | ★ | backend: cartão (intenção, comando, arquivos estimados, risco e porquê, "se negar", precedentes); falta a tela | Etapa 3e |
 | CAB-21 | ★ | atalhos na fila (foco dentro da fila; cada decisão pede PIN); regra pura testada; smoke escrito | Etapa 3g |
+| CAB-07/10/13/15/18 | ● | pedidos prontos por modelo fixo (alternativas, por quê, lateral, commit sem commitar, aula); botões no diff | Etapa 3h |
+| CAB-11/12/14/16/17 | ● | **adiados** (ver Sugestões) | — |
 | CAB-05 | ★ | backend: verificações por nome, só pelo Daniel, troca de usuário obrigatória, uma por vez; falta a tela | Etapa 3c |
 | NUC-05 | ★ | consulta da auditoria no backend (prefixo de evento, texto literal, datas, página por id; só painel desbloqueado; saída sanitizada); falta a tela | Etapa 2h |
 | NUC-17 | ★ | resumo diário/semanal dos agentes no Telegram (só contagens; desligado por padrão) + agendador mínimo | Etapa 2g |
@@ -185,6 +192,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - Após 3d: 586 Python passando, 14 pulados (~40 s).
 - Após 3e: 589 Python passando, 14 pulados (~40 s).
 - Após 3g: 589 Python, `node --test` 42 passando.
+- Após 3h: 591 Python, `node --test` 42 passando.
 - Após 3f: 589 Python, `node --test` 38 passando. Front novo: ~19 KB de JS (5 componentes + 2 de
   apoio) e ~2,5 KB de CSS; ainda carregados junto com o shell V3 (import dinâmico por sistema fica
   para a etapa 8).
@@ -209,7 +217,13 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 
 ## 6. Sugestões
 
-(nenhuma ainda)
+- **Cabine ● adiados** (para caber o resto das etapas; nenhum é bloqueante):
+  - CAB-11 revisor automático: precisa do runtime real (iniciar um 2º agente só leitura) — etapa 4+.
+  - CAB-12 grafo de código (`ast` + imports, ≤500 nós): útil, mas é um analisador novo inteiro.
+  - CAB-14 cursor compartilhado/travar trecho: depende de OFI-05 (travar arquivos) da etapa 4.
+  - CAB-16 preview em `iframe` sandbox: exige mexer na CSP (`frame-src`) com ADR; melhor com o Daniel.
+  - CAB-17 checklists de revisão editáveis: dá para fazer como notas com tag `checklist` (2d).
+- Limitar a frequência de `GET /agentes/{nome}/diff` por token (cada leitura roda `git diff`).
 
 ## 7. Bloqueios
 

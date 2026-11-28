@@ -19,6 +19,7 @@ from pathlib import Path
 from ..domain.agentes import TipoEvento, limpar_linha, limpar_texto, validar_nome
 from ..domain.errors import ConflictError, NotFoundError, PermissionDeniedError, ValidationFailedError
 from ..domain.git import REF_CHECKPOINT, ArquivoDiff, Diff, Trecho, ler_diff, patch_de_um_trecho, ref_checkpoint
+from ..domain.pedidos_cabine import Pedido, montar_pedido
 from .agentes import AgentesService
 from .barramento import Barramento
 from .controle import ControleService
@@ -99,14 +100,21 @@ class RevisaoService:
         if not limpo or not limpo.strip():
             raise ValidationFailedError("O comentário está vazio.")
         arquivo, trecho = self._achar(repo, trecho_id)
-        linhas = list(trecho.linhas[:TRECHO_NO_COMENTARIO])
-        if len(trecho.linhas) > TRECHO_NO_COMENTARIO:
-            linhas.append("…")
-        corpo = (
-            f"Comentário do Daniel em {arquivo.caminho}:{trecho.inicio_novo}\n{limpo}\n\n"
-            f"Trecho:\n```diff\n{trecho.cabecalho}\n" + "\n".join(linhas) + "\n```"
-        )
+        onde = f"{arquivo.caminho}:{trecho.inicio_novo}"
+        corpo = f"Comentário do Daniel em {onde}\n{limpo}\n\n" + _contexto(trecho)
         self._agentes.enviar_mensagem(nome, corpo, quem)
+
+    def pedir(self, agente: str, pedido: Pedido, texto: str | None, trecho_id: str | None, quem: str) -> None:
+        """Pedidos prontos (por que, duas alternativas, pergunta lateral, mensagem de commit, aula):
+        modelo fixo + texto do Daniel + (opcional) o trecho do diff como contexto."""
+        if trecho_id is not None:
+            nome, repo = self._repo(agente)
+            arquivo, trecho = self._achar(repo, trecho_id)
+            contexto: str | None = f"Sobre {arquivo.caminho}:{trecho.inicio_novo}\n" + _contexto(trecho)
+        else:
+            nome, contexto = validar_nome(agente), None
+        self._agentes.enviar_mensagem(nome, montar_pedido(pedido, texto, contexto), quem)
+        self._registrar("cabine_pedido", f"{quem} pediu '{pedido.value}' a {nome}", nome)
 
     def criar_checkpoint(self, agente: str, quem: str, rotulo: str | None = None) -> Checkpoint:
         nome, repo = self._repo(agente)
@@ -164,6 +172,13 @@ class RevisaoService:
         self._auditoria.record(evento, self._clock.now(), None, texto[:300])
         self._agentes.anotar(agente, TipoEvento.AVISO, texto)
         self._barramento.publicar("revisao", "atividade")
+
+
+def _contexto(trecho: Trecho) -> str:
+    linhas = list(trecho.linhas[:TRECHO_NO_COMENTARIO])
+    if len(trecho.linhas) > TRECHO_NO_COMENTARIO:
+        linhas.append("…")
+    return f"Trecho:\n```diff\n{trecho.cabecalho}\n" + "\n".join(linhas) + "\n```"
 
 
 def _sanitizado(d: Diff) -> Diff:

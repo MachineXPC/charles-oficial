@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from ..application.ports import Checkpoint
 from ..domain.auth import Principal, Scope
 from ..domain.git import Diff
+from ..domain.pedidos_cabine import Pedido
 from ..domain.verificacoes import Resultado
 from .deps import ContainerDep, require
 from .presenters import iso
@@ -79,6 +80,17 @@ def criar_checkpoint(
 def restaurar(nome: Nome, numero: Numero, principal: AgentesDecide, container: ContainerDep) -> dict[str, Any]:
     antes = container.revisao.restaurar(nome, numero, _quem(principal, container))
     return {"antes": _cp(antes)}
+
+
+class PedidoRequest(_Corpo):
+    texto: str | None = Field(default=None, max_length=1500)
+    trecho: str | None = Field(default=None, pattern=r"^[0-9a-f]{16}$")
+
+
+@revisao_router.post("/agentes/{nome}/cabine/{pedido}", status_code=204)
+def pedir(nome: Nome, pedido: Pedido, body: PedidoRequest, principal: AgentesDecide, container: ContainerDep) -> None:
+    """Pedido pronto ao agente (por-que, alternativas, lateral, commit, aula): vira mensagem comum."""
+    container.revisao.pedir(nome, pedido, body.texto, body.trecho, _quem(principal, container))
 
 
 AgentesControle = Annotated[Principal, Depends(require(Scope.AGENTES_CONTROLE))]

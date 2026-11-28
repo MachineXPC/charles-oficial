@@ -45,6 +45,10 @@ function trecho(nome, arq, t, msg, recarregar) {
       form.hidden = !form.hidden;
       if (!form.hidden) comentario.focus();
     }),
+    botao("Por quê?", msg, async () => {
+      await api(`/api/v1/agentes/${enc(nome)}/cabine/por-que`, { method: "POST", body: { trecho: t.id } });
+      msg.textContent = "Pergunta enviada: a resposta chega no chat quando o agente terminar a vez.";
+    }, { titulo: "Pergunta ao agente o motivo desta mudança (CAB-10)" }),
   );
   return h(
     "div",
@@ -52,6 +56,32 @@ function trecho(nome, arq, t, msg, recarregar) {
     h("div", { class: "diff__cab" }, h("code", { text: t.cabecalho }), acoes),
     h("pre", { class: "diff__corpo" }, t.linhas.map((l) => h("span", { class: classeLinha(l), text: `${l}\n` }))),
     form,
+  );
+}
+
+// Pedidos prontos (modelos fixos no servidor): viram mensagem comum ao agente.
+const PEDIDOS = [
+  ["alternativas", "Duas alternativas", "Pede duas abordagens com prós e contras antes de seguir (CAB-07)"],
+  ["commit", "Mensagem de commit", "Pede uma sugestão de mensagem — sem commitar (CAB-15)"],
+  ["aula", "Modo aula", "Pede que explique o porquê de cada mudança (CAB-18)"],
+];
+
+function pedidos(nome, msg) {
+  const pergunta = h("input", { class: "input", maxlength: "1500", placeholder: "Pergunta rápida ao agente (não interrompe)", "aria-label": "Pergunta lateral" });
+  const enviar = async (pedido, texto) => {
+    await api(`/api/v1/agentes/${enc(nome)}/cabine/${pedido}`, { method: "POST", body: texto ? { texto } : {} });
+    msg.textContent = "Enviado: chega ao agente quando ele terminar a vez.";
+  };
+  return h(
+    "div",
+    { class: "diff__pedidos" },
+    ...PEDIDOS.map(([p, rotulo, titulo]) => botao(rotulo, msg, () => enviar(p), { titulo })),
+    pergunta,
+    botao("Perguntar", msg, async () => {
+      if (!pergunta.value.trim()) return;
+      await enviar("lateral", pergunta.value);
+      pergunta.value = "";
+    }),
   );
 }
 
@@ -67,11 +97,12 @@ export default {
       if (!d) return;
       m.meta.textContent = `${nome} · ${resumoDiff(d)}${d.cortado ? " · cortado" : ""}`;
       if (!d.arquivos.length) {
-        m.corpo.replaceChildren(msg, vazio("Nenhuma mudança na worktree deste agente."));
+        m.corpo.replaceChildren(pedidos(nome, msg), msg, vazio("Nenhuma mudança na worktree deste agente."));
         return;
       }
       const recarregar = () => desenhar(nome);
       m.corpo.replaceChildren(
+        pedidos(nome, msg),
         msg,
         ...d.arquivos.map((a) =>
           h(

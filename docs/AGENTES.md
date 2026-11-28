@@ -332,6 +332,15 @@ arquivo; no `Bash`, palavras que parecem caminho — marcadas como **estimativa*
 porquê, **"se negar, o que acontece"** e os **precedentes**. Os textos são **fixos** por ferramenta
 e por nível de risco: nada é escrito por modelo, para o cartão não "vender" a ação.
 
+### Pedidos prontos (Cabine)
+
+`POST /api/v1/agentes/{nome}/cabine/{pedido}` `{"texto"?, "trecho"?}` manda ao agente uma mensagem
+feita de um **modelo fixo** + o seu texto (+ o trecho do diff, se indicado): `por-que` ("por que
+você fez isso?"), `alternativas` (duas abordagens com prós e contras, sem implementar),
+`lateral` (pergunta rápida), `commit` (sugira a mensagem — o modelo diz **não commitar nem dar
+push**) e `aula` (explique o porquê de cada mudança). É uma mensagem comum: chega quando o agente
+termina a vez, então não interrompe; a resposta aparece no chat/atividade.
+
 ### Passo a passo (Cabine)
 
 - `PUT /api/v1/agentes/{nome}/passo-a-passo` liga; a partir daí, **cada passo concluído** do plano

@@ -139,6 +139,8 @@ body.v3.is-locked .v3-main { filter: saturate(0.4); }
 .diff__add { background: var(--green-bg); color: var(--text); }
 .diff__del { background: var(--red-bg); color: var(--text); }
 .diff__meta, .diff__ctx { color: var(--text2); }
+.diff__pedidos { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+.diff__pedidos .input { flex: 1 1 220px; min-width: 0; }
 .diff__comentar { display: grid; gap: 6px; padding: 6px 10px 10px; }
 .passos__acoes, .verificacoes__linha { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
 .passos { list-style: none; padding: 0; display: grid; gap: 3px; }
