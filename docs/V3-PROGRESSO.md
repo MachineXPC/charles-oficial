@@ -13,9 +13,11 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - **Próximo passo exato:** (1) com acesso a um Chromium, rodar `make demo` + `make smoke` e
   corrigir o que falhar na V3 (é a primeira vez que o shell roda num navegador); (2) seguir para a
   **Etapa 2**. Feito: 2a (plano de passos: `Passo.origem`, camada "plano do Daniel", migração 010,
-  API `GET|PUT|DELETE /agentes/{nome}/plano`). Próximo: **2b caixa-preta** (migração **011**,
-  cadeia de hash, retenção 30 dias + limite de linhas, exportação) e auditoria ampliada com tela de
-  consulta; depois 2c busca FTS5, notas (R11), regras ensinadas + precedentes.
+  API `GET|PUT|DELETE /agentes/{nome}/plano`), 2b (caixa-preta: migração 011, cadeia de hash,
+  retenção, `GET /caixa-preta`, `/verificar`, `/exportar`). Próximo: **2c busca universal FTS5**
+  (migração 012: índice sobre decisões, mensagens, caixa-preta, notas; rota `GET /busca`), depois
+  notas/memória (R11), regras ensinadas `perguntar|negar` + precedentes, orçamento/limite de
+  agentes, agendador mínimo + resumo diário, consulta da auditoria.
 - Componente `plano` do front (editar a camada do Daniel) ainda é "em construção": a API está pronta.
 
 ## 2. Funções
@@ -33,6 +35,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 | NUC-04 | ★ | paleta Ctrl+K: busca difusa testada, recentes no servidor | Etapa 1d |
 | NUC-29 | ★ | seleção compartilhada entre janelas (BroadcastChannel) | Etapa 1d |
 | OFI-06 / 2.1 | ★ | plano editável no backend (camada do Daniel vira mensagem; TodoWrite segue fonte do progresso); falta o componente de tela | Etapa 2a |
+| NUC-09 | ● | caixa-preta no backend (hash, retenção, exportação); falta a tela | Etapa 2b |
 | NUC-33 | ★ | edições 1 tela / 3 telas, `tela.html`, 12 manifestos-esqueleto validados em Node | Etapa 1d |
 | demais | — | pendente | — |
 
@@ -63,7 +66,10 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - 1d — Teste `tests/web/modulos.test.mjs` carrega todos os módulos do front em Node com DOM falso:
   pega erro de sintaxe e import inexistente sem navegador.
 
-- 2a — Migrações renumeradas de novo: plano do Daniel = **010**; caixa-preta = 011; missões = 012+.
+- 2a — Migrações renumeradas de novo: plano do Daniel = **010**; caixa-preta = 011; busca = 012;
+  missões depois.
+- 2b — Caixa-preta alimentada pela atividade (cada linha), não por chamadas espalhadas: um ponto só
+  de entrada. Exportar exige só `agentes:read` (o conteúdo já é sanitizado). ADR-25.
 - 2a — Plano do Daniel como camada separada + mensagem ao agente (não edita o TodoWrite). Escopo
   `agentes:decide`, sem PIN (é o mesmo que mandar mensagem).
 
@@ -73,6 +79,8 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - Após 1c: 502 testes Python passando, 14 pulados (~29 s); `node --test` 12 passando.
 - Após 1d: 504 Python passando, 14 pulados (~29 s); `node --test` 33 passando.
 - Após 2a: 510 Python passando, 14 pulados (~30 s).
+- Após 2b: 517 Python passando, 14 pulados (~31 s). Custo novo: 1 escrita SQLite por evento de
+  agente (não medido no hardware).
 - RSS do Core e bytes do hub: **não medidos ainda**.
 
 ## 5. NÃO VALIDADO

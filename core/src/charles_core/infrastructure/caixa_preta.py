@@ -1,0 +1,60 @@
+"""Caixa-preta no SQLite (migração 011). Inserir lê o último hash e grava na MESMA transação
+(BEGIN IMMEDIATE): dois registros ao mesmo tempo nunca apontam para o mesmo anterior."""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import datetime
+
+from ..domain.caixa_preta import GENESE, Registro, calcular_hash
+from .db import Database, from_db_required, to_db
+
+
+def _registro(r: sqlite3.Row) -> Registro:
+    return Registro(
+        r["id"], from_db_required(r["em"]), r["agente"], r["tipo"], r["texto"], r["hash_anterior"], r["hash"]
+    )
+
+
+class SqliteCaixaPretaRepository:
+    def __init__(self, db: Database) -> None:
+        self._db = db
+
+    def acrescentar(self, em: datetime, agente: str, tipo: str, texto: str) -> Registro:
+        with self._db.transaction() as conn:
+            ultimo = conn.execute("SELECT hash FROM caixa_preta ORDER BY id DESC LIMIT 1").fetchone()
+            anterior = ultimo["hash"] if ultimo else GENESE
+            h = calcular_hash(anterior, em, agente, tipo, texto)
+            cur = conn.execute(
+                "INSERT INTO caixa_preta (em, agente, tipo, texto, hash_anterior, hash) VALUES (?, ?, ?, ?, ?, ?)",
+                (to_db(em), agente, tipo, texto, anterior, h),
+            )
+            rid = int(cur.lastrowid or 0)
+        return Registro(rid, em, agente, tipo, texto, anterior, h)
+
+    def listar(self, limite: int, agente: str | None = None, antes_de: int | None = None) -> list[Registro]:
+        sql = "SELECT * FROM caixa_preta WHERE 1 = 1"
+        args: list[object] = []
+        if agente:
+            sql += " AND agente = ?"
+            args.append(agente)
+        if antes_de:
+            sql += " AND id < ?"
+            args.append(antes_de)
+        sql += " ORDER BY id DESC LIMIT ?"
+        args.append(limite)
+        with self._db.connect() as conn:
+            return [_registro(r) for r in conn.execute(sql, args).fetchall()]
+
+    def todos(self) -> list[Registro]:
+        with self._db.connect() as conn:
+            return [_registro(r) for r in conn.execute("SELECT * FROM caixa_preta ORDER BY id").fetchall()]
+
+    def podar(self, antes_de: datetime, manter_linhas: int) -> int:
+        """Apaga o que passou dos dias OU das linhas. Sempre do começo da cadeia (os mais antigos)."""
+        with self._db.transaction() as conn:
+            n = conn.execute("DELETE FROM caixa_preta WHERE em < ?", (to_db(antes_de),)).rowcount
+            n += conn.execute(
+                "DELETE FROM caixa_preta WHERE id <= (SELECT max(id) FROM caixa_preta) - ?", (manter_linhas,)
+            ).rowcount
+        return n

@@ -153,6 +153,10 @@ class AgentesConfig(_Model):
     modo: Literal["autonomo", "copiloto", "manual"] = "copiloto"
     aviso_telegram: bool = True  # avisa no celular quando um agente fica esperando você
     max_janelas: Annotated[int, Field(ge=1, le=64)] = 16  # conexões de atualização ao vivo (SSE)
+    # Caixa-preta (V3): o registro encadeado de tudo que os agentes e o Charles fizeram. Guarda o
+    # que for MENOR entre os dias e o número de linhas (peso no disco do hardware pequeno, R12).
+    caixa_preta_dias: Annotated[int, Field(ge=1, le=365)] = 30
+    caixa_preta_linhas: Annotated[int, Field(ge=1000, le=1_000_000)] = 50_000
 
 
 class TelegramConfig(_Model):

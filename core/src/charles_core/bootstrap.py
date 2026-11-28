@@ -17,6 +17,7 @@ from .application.agentes import AgentesService
 from .application.auth import AuthService, AuthSettings
 from .application.barramento import Barramento
 from .application.cache import AsyncTTLCache
+from .application.caixa_preta import CaixaPretaService
 from .application.controle import ControleService
 from .application.internet import InternetMonitor
 from .application.monitoring import MonitoringService, SondaSnapshots
@@ -46,6 +47,7 @@ from .domain.notify import QuietHours, parse_clock
 from .domain.projects import EntryDraft, EntryKind, EntryStatus, ProjectPatch
 from .domain.tasks import Column, Priority, TaskDraft
 from .infrastructure.agentes import SqliteAgentesRepository
+from .infrastructure.caixa_preta import SqliteCaixaPretaRepository
 from .infrastructure.controle import SqliteControleRepository, SqlitePreferenciasRepository
 from .infrastructure.db import Database
 from .infrastructure.demo import (
@@ -102,6 +104,7 @@ class Container:
     controle: ControleService
     preferencias: PreferenciasService
     plano: PlanoService
+    caixa_preta: CaixaPretaService
     barramento: Barramento
     workspace: WorkspaceService
     notifications: NotificationService | None = None
@@ -235,6 +238,7 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
     )
     auth = build_auth(settings, db)
     agentes, controle = build_agentes(settings, db, barramento, auth)
+    caixa_preta = build_caixa_preta(settings, db, agentes)
     container = Container(
         settings=settings,
         db=db,
@@ -270,20 +274,27 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
         controle=controle,
         preferencias=PreferenciasService(SqlitePreferenciasRepository(db), clock, barramento),
         plano=PlanoService(SqlitePlanoRepository(db), agentes, clock, barramento, SqliteAuditLog(db)),
+        caixa_preta=caixa_preta,
         barramento=barramento,
         workspace=WorkspaceService(projects, SqliteEntryRepository(db), activity, tasks, clock),
         clients=clients,
     )
     container.notifications = build_notifications(settings, secrets, container, metrics, db, clients)
     if settings.demo.enabled:
-        seed_demo_tasks(container.tasks)
-        seed_demo_agentes(container.agentes)
-        seed_demo_controle(controle)
-        seed_demo_plano(container.plano)
-        if settings.demo.simulate_agents:
-            container.background_jobs.append(("charles-demo-agentes", lambda: simular(agentes, controle.pausado)))
-        seed_demo_workspace(container.workspace)
+        semear_demo(container, settings.demo.simulate_agents)
     return container
+
+
+def semear_demo(container: Container, simular_agentes: bool) -> None:
+    """Dados sintéticos e determinísticos da demo (sem hardware)."""
+    seed_demo_tasks(container.tasks)
+    seed_demo_agentes(container.agentes)
+    seed_demo_controle(container.controle)
+    seed_demo_plano(container.plano)
+    if simular_agentes:
+        agentes, controle = container.agentes, container.controle
+        container.background_jobs.append(("charles-demo-agentes", lambda: simular(agentes, controle.pausado)))
+    seed_demo_workspace(container.workspace)
 
 
 def build_notifications(
@@ -354,6 +365,16 @@ def build_agentes(
         avisar=build_text_notice(settings, db),
     )
     return agentes, controle
+
+
+def build_caixa_preta(settings: Settings, db: Database, agentes: AgentesService) -> CaixaPretaService:
+    cfg = settings.agentes
+    caixa_preta = CaixaPretaService(
+        SqliteCaixaPretaRepository(db), SystemClock(), cfg.caixa_preta_dias, cfg.caixa_preta_linhas
+    )
+    caixa_preta.podar()  # retenção na partida; depois, a cada poucas centenas de registros
+    agentes.ligar_caixa_preta(caixa_preta.registrar)
+    return caixa_preta
 
 
 def build_text_notice(settings: Settings, db: Database) -> Callable[[str], None] | None:

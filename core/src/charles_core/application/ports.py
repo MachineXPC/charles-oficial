@@ -10,6 +10,7 @@ from typing import Protocol
 
 from ..domain.agentes import Agente, Decisao, Mensagem, PlanoDaniel, Risco, StatusDecisao, TipoDecisao
 from ..domain.auth import ApiToken, Scope, Session, User
+from ..domain.caixa_preta import Registro
 from ..domain.controle import ControleAgente, EstadoGeral
 from ..domain.internet import InternetSeries, ProbeReading
 from ..domain.monitoring import Alert, NodeHistory, NodeInfo, NodeMetrics
@@ -270,6 +271,15 @@ class ControleRepository(Protocol):
     def liberar_pausados(self) -> int: ...
     def geral(self) -> EstadoGeral: ...
     def salvar_geral(self, g: EstadoGeral) -> None: ...
+
+
+class CaixaPretaRepository(Protocol):
+    """Caixa-preta (migração 011). acrescentar() encadeia ao último registro de forma atômica."""
+
+    def acrescentar(self, em: datetime, agente: str, tipo: str, texto: str) -> Registro: ...
+    def listar(self, limite: int, agente: str | None = None, antes_de: int | None = None) -> list[Registro]: ...
+    def todos(self) -> list[Registro]: ...
+    def podar(self, antes_de: datetime, manter_linhas: int) -> int: ...
 
 
 class PlanoRepository(Protocol):

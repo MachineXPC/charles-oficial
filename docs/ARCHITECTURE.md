@@ -578,6 +578,17 @@ inteira e cada manifesto entram por `import()` só quando ligados (`?ui=v3` ou p
 *Descartado:* um app por sistema (6× o código e as correções), framework de front com build (quebra a
 regra de CSP/sem build e aumenta a cadeia de dependências).
 
+**ADR-25 — V3: caixa-preta no SQLite, encadeada por hash, podada por dias e linhas.**
+*Contexto:* a atividade da V2 vive só na memória (300 linhas) e some ao reiniciar; para supervisionar
+agentes "por exceção" o Daniel precisa do histórico depois. *Decisão:* uma tabela `caixa_preta`
+(migração 011) recebe cada linha da atividade, já sanitizada; cada registro guarda o hash do anterior
+(SHA-256 sobre JSON canônico) e o encadeamento é feito na mesma transação `BEGIN IMMEDIATE`; a poda
+(menor entre 30 dias e 50 000 linhas, configurável) roda na partida e a cada 500 registros. *Custo:*
+uma escrita SQLite por evento de agente (poucos por segundo; o banco já é WAL). *Limite:* detecta
+alteração acidental ou de quem não sabe recalcular a cadeia; não é prova contra quem tem o arquivo.
+*Descartado:* arquivo de log separado (mais um lugar para fazer backup e girar), assinatura com chave
+(a chave ficaria na mesma máquina, sem ganho real).
+
 ## 6. Como testamos
 
 | Nível | O que cobre |

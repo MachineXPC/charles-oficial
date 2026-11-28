@@ -262,6 +262,24 @@ o storage, copie de vez em quando para o seu PC:
 `scp daniel@192.168.1.10:/var/backups/charles/charles-*.db .` (precisa estar no grupo `charles-backup`:
 `sudo usermod -aG charles-backup daniel`, sair e entrar de novo).
 
+## Caixa-preta dos agentes (Charles 3.0)
+
+Tudo que aparece na atividade dos agentes (o que cada um fez, mensagens, PARAR, pânico, troca de
+modo) também vai para a **caixa-preta**: uma tabela no banco do Core, encadeada por hash, com os
+segredos já escondidos. Diferente da atividade (só na memória), ela sobrevive a reinício.
+
+- **Ler**: `GET /api/v1/caixa-preta?limite=100&agente=<nome>` (mais recentes primeiro;
+  `antes_de=<id>` pagina).
+- **Conferir**: `GET /api/v1/caixa-preta/verificar` → `{"ok": true, "conferidos": N}`. Se uma linha
+  foi alterada ou apagada do meio, vem `ok: false` e `quebra_em` com o id onde a cadeia não fecha.
+  Limite: isso pega adulteração por engano; quem tem o arquivo do banco pode recalcular tudo.
+- **Exportar**: `GET /api/v1/caixa-preta/exportar` baixa um `.jsonl` (uma linha JSON por registro,
+  com `hash_anterior` e `hash`). Ex.: `jq -r '.texto' charles-caixa-preta.jsonl | less`.
+- **Retenção**: guarda o menor entre `caixa_preta_dias` (padrão 30) e `caixa_preta_linhas`
+  (padrão 50 000) da seção `[agentes]` do `core.toml`. A limpeza roda na partida do Core e a cada
+  500 registros (nada de laço de fundo). A poda tira só os mais antigos, então a cadeia continua
+  conferindo.
+
 ## Resolver problemas
 
 | Sintoma | Causa provável | O que fazer |

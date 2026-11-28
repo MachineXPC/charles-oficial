@@ -96,6 +96,11 @@ class AgentesService:
         # Ligados pelo ControleService (PARAR). Sem ele, ninguém está pausado.
         self._pausado: Callable[[str], bool] = lambda _nome: False
         self._ao_nova_sessao: Callable[[str], None] = lambda _nome: None
+        self._caixa_preta: Callable[[str, str, str], object] = lambda _a, _t, _x: None
+
+    def ligar_caixa_preta(self, gravar: Callable[[str, str, str], object]) -> None:
+        """Cada linha da atividade também vai para a caixa-preta (que sobrevive a reinício)."""
+        self._caixa_preta = gravar
 
     def ligar_controle(self, pausado: Callable[[str], bool], ao_nova_sessao: Callable[[str], None]) -> None:
         self._pausado = pausado
@@ -183,6 +188,7 @@ class AgentesService:
         if texto:
             self._seq += 1
             self._atividade.append(Atividade(self._seq, ev.agente, agora, ev.tipo, texto))
+            self._caixa_preta(ev.agente, ev.tipo.value, texto)
             topicos.add("atividade")
         return topicos
 
@@ -345,6 +351,7 @@ class AgentesService:
     def _anotar(self, agente: str, tipo: TipoEvento, texto: str) -> None:
         self._seq += 1
         self._atividade.append(Atividade(self._seq, agente, self._clock.now(), tipo, texto[:300]))
+        self._caixa_preta(agente, tipo.value, texto)
 
     def _talvez_avisar(self, decisao: Decisao, agora: datetime) -> None:
         if self._avisar is None:
