@@ -50,7 +50,9 @@ export const direita = {
     palco: {
       visoes: [
         { id: "permissoes", titulo: "Permissões", componentes: [{ c: "decisoes" }] },
+        { id: "log", titulo: "Log ao vivo", componentes: [{ c: "log", variante: "G" }] },
         { id: "inspetor", titulo: "Inspetor", componentes: [{ c: "inspetor" }] },
+        { id: "banco", titulo: "Banco", componentes: [{ c: "db-leitura" }] },
         { id: "api", titulo: "API", componentes: [{ c: "console-api" }] },
         { id: "ferramentas", titulo: "Caixa de ferramentas", componentes: [{ c: "caixa-ferramentas" }] },
       ],

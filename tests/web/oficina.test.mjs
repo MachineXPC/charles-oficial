@@ -1,0 +1,62 @@
+// Regras puras dos componentes da Oficina (etapa 4f).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+import {
+  CAMINHOS_MAX,
+  consultaDoLog,
+  juntarLog,
+  listaDeCaminhos,
+  mb,
+  pedidoDeInicio,
+  rotuloStatus,
+} from "../../web/js/componentes/oficina/regras.js";
+
+test("lista de caminhos: vírgula ou linha, sem barra final, sem repetir, com teto", () => {
+  assert.deepEqual(listaDeCaminhos("docs/, core/a.py\n  docs/"), ["docs", "core/a.py"]);
+  assert.deepEqual(listaDeCaminhos(""), []);
+  assert.deepEqual(listaDeCaminhos(undefined), []);
+  const muitos = Array.from({ length: 30 }, (_, i) => `p${i}`).join(",");
+  assert.equal(listaDeCaminhos(muitos).length, CAMINHOS_MAX);
+});
+
+test("pedido de início: confere nome, repositório e tarefa", () => {
+  const ok = pedidoDeInicio({ nome: " doc-fix ", repositorio: "/r/a", tarefa: " arrumar ", escopo: "docs/", travados: "", ensaio: 1 });
+  assert.deepEqual(ok.erros, []);
+  assert.deepEqual(ok.pedido, { nome: "doc-fix", repositorio: "/r/a", tarefa: "arrumar", escopo: ["docs"], travados: [], ensaio: true });
+  assert.equal("modelo" in ok.pedido, false); // vazio = padrão do servidor
+
+  const ruim = pedidoDeInicio({ nome: "../x", repositorio: "", tarefa: "  " });
+  assert.equal(ruim.erros.length, 3);
+  assert.equal(pedidoDeInicio({ nome: "A", repositorio: "r", tarefa: "t" }).erros.length, 1); // maiúscula
+  assert.equal(pedidoDeInicio({ nome: "a", repositorio: "r", tarefa: "t", modelo: "sonnet" }).pedido.modelo, "sonnet");
+});
+
+test("rótulo do status do git", () => {
+  assert.equal(rotuloStatus("?", "?"), "novo (não rastreado)");
+  assert.equal(rotuloStatus("M", " "), "preparado: alterado");
+  assert.equal(rotuloStatus(" ", "D"), "mudou: apagado");
+  assert.equal(rotuloStatus("A", "M"), "preparado: novo · mudou: alterado");
+  assert.equal(rotuloStatus(" ", " "), "sem mudança");
+});
+
+test("consulta do log: só o que foi preenchido, vários tipos, depois_de", () => {
+  assert.equal(consultaDoLog(), "limite=200");
+  const q = new URLSearchParams(consultaDoLog({ agente: "a", tipos: ["acao", "negada"], texto: "  rm  ", depois: 42 }));
+  assert.equal(q.get("agente"), "a");
+  assert.deepEqual(q.getAll("tipo"), ["acao", "negada"]);
+  assert.equal(q.get("texto"), "rm");
+  assert.equal(q.get("depois_de"), "42");
+  assert.equal(new URLSearchParams(consultaDoLog({ texto: "   " })).has("texto"), false);
+});
+
+test("juntar log: novas por cima, sem repetir id, com teto", () => {
+  const atuais = [{ id: 3 }, { id: 2 }, { id: 1 }];
+  assert.deepEqual(juntarLog(atuais, [{ id: 5 }, { id: 4 }, { id: 3 }]).map((l) => l.id), [5, 4, 3, 2, 1]);
+  assert.deepEqual(juntarLog(atuais, [{ id: 4 }], 2).map((l) => l.id), [4, 3]);
+});
+
+test("megabytes legíveis", () => {
+  assert.equal(mb(512), "512 MB");
+  assert.equal(mb(2048), "2.0 GB");
+});

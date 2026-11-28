@@ -154,5 +154,14 @@ body.v3.is-locked .v3-main { filter: saturate(0.4); }
 .cartao__linha dd { margin: 0; overflow-wrap: anywhere; }
 .cartao__linha ul { margin: 0; padding-left: 16px; }
 
+/* Oficina (etapa 4): formulário de chamar agente, log com filtros, tabelas do inspetor e do banco. */
+.field--check { display: flex; align-items: center; gap: 8px; }
+.log__filtros { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.log__filtros .input { flex: 1 1 120px; min-width: 0; }
+.tabela__rolagem { overflow: auto; max-height: 60vh; }
+.tabela { width: 100%; border-collapse: collapse; font: 12px/1.4 var(--mono); }
+.tabela th, .tabela td { text-align: left; padding: 3px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; max-width: 40ch; overflow: hidden; text-overflow: ellipsis; }
+.tabela th { color: var(--muted); font-weight: 600; position: sticky; top: 0; background: var(--sunk); }
+
 @media (prefers-reduced-motion: reduce) { .pill--live i { animation: none; } }
 :root[data-movimento="reduzido"] .pill--live i { animation: none; }

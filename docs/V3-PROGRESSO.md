@@ -51,12 +51,11 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - 4e feito (inspetor OFI-10 lendo `/proc` sem linha de comando; banco OFI-12 `mode=ro` com lista
   de tabelas permitidas + filtro de nome; testes provam que users/sessions/api_tokens/totp não
   aparecem).
-- **Próximo passo exato:** **4f** componentes da Oficina em `web/js/componentes/` (`chamar-agente`
-  = formulário de iniciar com escopo/travados/ensaio; `git` = status + stage por trecho + commit com
-  confirmação; `log` com filtros e `depois_de`; `inspetor`; `db-leitura`), ligados nos manifestos
-  `oficina/manifesto.1tela.js` e `.3telas.js`, regras puras testadas em Node, passo no smoke;
-  depois os ● da Oficina que couberem (OFI-19 caixa de ferramentas no front, OFI-11 console da
-  API) e a **Etapa 5 (MISSÃO)**.
+- 4f feito (componentes da Oficina no front: `chamar-agente`, `git`, `log`, `inspetor`,
+  `db-leitura`; regras puras em `componentes/oficina/regras.js` testadas em Node; ligados nos dois
+  manifestos; passo novo no smoke — **não rodado**).
+- **Próximo passo exato:** os ● da Oficina que couberem (OFI-19 caixa de ferramentas no front,
+  OFI-11 console da API) e a **Etapa 5 (MISSÃO)**.
   Pendência transversal: rodar `make demo` + `make smoke` num lugar com Chromium.
 - A busca de **arquivos** (ripgrep em raízes permitidas, parte
   do NUC-11) ficou para depois, atrás de uma porta.
@@ -98,6 +97,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 | OFI-08 | ★ | backend: stage/unstage por trecho, status, branches, log, blame, worktrees, commit do Daniel (sem hooks, sem push); falta a tela | Etapa 4d |
 | OFI-07 | ★ | backend: `GET /log` (agente, tipos, texto literal, `depois_de` para ao vivo), sanitizado de novo na saída; falta a tela | Etapa 4c |
 | OFI-05 | ★ | backend: trava = regra negar + aviso + marca no diff (limite do Bash documentado); falta a tela | Etapa 4b |
+| OFI-03/04/07/08/10/12 | ★/● | telas feitas (chamar/assumir, Git com stage por trecho e commit com confirmação, log com filtros, inspetor, banco) — **não validadas no navegador** | Etapa 4f |
 | NUC-08 | ● | ensaio = `--permission-mode plan` (documentado: é plano, não simulação) | Etapa 4a |
 | NUC-15 | ★ | agora recusa de verdade ao iniciar pela Oficina (e continua pausando sessão aberta por fora) | Etapa 4a |
 | NUC-27 | ● | modelo por agente, só da lista `[agentes] modelos` | Etapa 4a |
@@ -160,6 +160,9 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - 2g — Agendador próprio (dois formatos, regex fechada), estado em `agentes_config` (sem migração
   nova), marcado antes de rodar; atraso roda uma vez; primeira partida espera o próximo horário.
   O resumo de agentes é separado do `daily_summary` da V2 (que avisa saúde/infra). ADR-28.
+- 4f — Oficina 1 tela: a visão "Atividade" saiu do palco (o motor limita a 9 visões, Ctrl+1…9);
+  o log ao vivo das ferramentas mostra o mesmo fluxo com filtros. Na 3 telas, log e banco entraram
+  na tela direita. Inspetor só atualiza no "tick" de 30 s com a janela visível (R12).
 - 4e — Banco com lista **permitida** (a spec pedia lista negada): falha fechada, tabela nova não
   aparece sozinha; mais um filtro de nome por cima. Inspetor só da máquina do Core (os Pis ficam
   para a etapa 6, pelo Prometheus que já existe).
@@ -232,6 +235,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - Após 4a: 595 Python, `node --test` 42 passando.
 - Após 4b: 598 Python, `node --test` 42 passando.
 - Após 4e: 610 Python, `node --test` 42 passando.
+- Após 4f: 610 Python, `node --test` 48 passando. Front novo: ~14 KB de JS (5 componentes + regras).
 - Após 4d: 605 Python, `node --test` 42 passando.
 - Após 4c: 601 Python, `node --test` 42 passando. Custo: nenhum armazenamento novo (lê a caixa-preta).
 - Após 3f: 589 Python, `node --test` 38 passando. Front novo: ~19 KB de JS (5 componentes + 2 de
@@ -249,6 +253,8 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   Os passos V3 do smoke foram escritos mas não rodados.
 - **Componentes da Cabine no navegador** (diff, passos, verificações, checkpoints, cartão): só
   carga dos módulos e regras puras testadas em Node; o passo do smoke foi escrito, não rodado.
+- **Componentes da Oficina no navegador** (chamar agente, Git, log, inspetor, banco): só carga dos
+  módulos e regras puras em Node; o passo do smoke foi escrito, não rodado.
 - `RuntimeTmux` inteiro (git worktree + tmux + `claude --permission-mode`) com sudo, tmux e Claude
   Code reais; flags do Claude Code (`--permission-mode default|plan`, `--model`) conferidas só pela
   documentação. Testado com um executor que grava os comandos.

@@ -460,6 +460,29 @@ const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".
     await p3.keyboard.press("Escape");
     await p3.waitForSelector("#pin-dialog:not([open])", { state: "attached", timeout: 3000 });
   });
+  await step("V3 Oficina: chamar agente, Git com stage por trecho, inspetor e banco sem tabelas sensíveis", async () => {
+    await trocarSistema("oficina", false);
+    await p3.waitForSelector("[data-componente='chamar-agente'] select option", { state: "attached", timeout: 8000 });
+    await p3.waitForSelector("[data-componente='log'] .log__filtros", { timeout: 8000 });
+    await p3.goto(`${base}/?ui=v3#git`);
+    await sistemaAtual("oficina");
+    await p3.evaluate(() =>
+      window.dispatchEvent(new CustomEvent("charles:selecionar", { detail: { tipo: "agente", id: "refactor-api" } })),
+    );
+    await p3.click("[data-componente='git'] button:has-text('Preparar') >> nth=0");
+    await p3.waitForSelector("[data-componente='git'] button:has-text('Tirar')", { timeout: 8000 });
+    await p3.click("[data-componente='git'] button:has-text('Tirar') >> nth=0"); // deixa a demo como estava
+    await p3.goto(`${base}/?ui=v3#inspetor`);
+    await p3.waitForSelector("[data-componente='inspetor'] table tbody tr", { timeout: 8000 });
+    await p3.goto(`${base}/?ui=v3#banco`);
+    await p3.waitForSelector("[data-componente='db-leitura'] select option[value]:not([value=''])", { state: "attached", timeout: 8000 });
+    const tabelas = await p3.$$eval("[data-componente='db-leitura'] option", (os) => os.map((o) => o.value));
+    for (const proibida of ["users", "sessions", "api_tokens", "totp"]) {
+      if (tabelas.some((t) => t.includes(proibida))) throw new Error(`tabela sensível no visualizador: ${proibida}`);
+    }
+    await p3.screenshot({ path: `${out}/14-v3-oficina.png` });
+    await trocarSistema("cabine", false);
+  });
   for (const [w, hgt] of [[3440, 1440], [2560, 1080], [1366, 768]]) {
     await step(`V3: 1 tela em ${w}×${hgt} sem rolagem lateral`, async () => {
       await p3.setViewportSize({ width: w, height: hgt });

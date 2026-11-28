@@ -19,10 +19,12 @@ export default {
         { id: "git", titulo: "Git", componentes: [{ c: "git" }] },
         { id: "terminais", titulo: "Terminais", componentes: [{ c: "terminal" }] },
         { id: "banco", titulo: "Banco", componentes: [{ c: "db-leitura" }] },
+        { id: "inspetor", titulo: "Inspetor", componentes: [{ c: "inspetor" }] },
         { id: "api", titulo: "API", componentes: [{ c: "console-api" }] },
         { id: "infra", titulo: "Infra", componentes: [{ c: "cluster3d", variante: "M" }, { c: "globo", variante: "M" }] },
+        // A atividade saiu do palco (máximo de 9 visões, Ctrl+1…9): o log ao vivo das ferramentas
+        // mostra o mesmo fluxo, com filtros.
         { id: "tarefas", titulo: "Tarefas", componentes: [{ c: "tarefas" }] },
-        { id: "atividade", titulo: "Atividade", componentes: [{ c: "atividade" }] },
       ],
     },
     ferramentas: { componentes: [{ c: "chamar-agente" }, { c: "plano" }, { c: "decisoes" }, { c: "log" }] },

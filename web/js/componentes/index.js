@@ -9,14 +9,30 @@ import decisoes from "../paineis/decisoes.js";
 import globo from "../paineis/globo.js";
 import cartao from "./cartao.js";
 import { CATALOGO } from "./catalogo.js";
+import chamarAgente from "./chamar-agente.js";
 import checkpoints from "./checkpoints.js";
+import dbLeitura from "./db-leitura.js";
 import diff from "./diff.js";
+import git from "./git.js";
+import inspetor from "./inspetor.js";
+import log from "./log.js";
 import passos from "./passos.js";
 import verificacoes from "./verificacoes.js";
 
 const DA_V2 = { decisoes, chat, agentes, atividade, cluster3d: cluster, globo };
-// V3 (Cabine, etapa 3): mesma interface dos painéis da V2 (montar + fontes).
-const DA_V3 = { diff, passos, testes: verificacoes, checkpoints, "cartao-pedido": cartao };
+// V3 (Cabine, etapa 3; Oficina, etapa 4): mesma interface dos painéis da V2 (montar + fontes).
+const DA_V3 = {
+  diff,
+  passos,
+  testes: verificacoes,
+  checkpoints,
+  "cartao-pedido": cartao,
+  git,
+  log,
+  inspetor,
+  "db-leitura": dbLeitura,
+  "chamar-agente": chamarAgente,
+};
 const PRONTOS = { ...DA_V2, ...DA_V3 };
 
 export function fontesDe(nome) {
