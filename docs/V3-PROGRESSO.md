@@ -31,11 +31,13 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   ControleService; `[agentes] raizes_git`; `GitDemo` com diffs fixos; tópico SSE `revisao`).
   3c feito (verificações CAB-05: `ExecutorPort`, `executor_prefixo` obrigatório, comandos fixos
   por nome, uma por vez, tempo limite; ADR-30), 3d feito (passo a passo CAB-03: migração 015,
-  `domain/passos.py`, pausa automática ao concluir um passo, liberar um/todos). Próximo: **3e**
-  cartão de pedido (CAB-04: intenção, comando, arquivos, risco, "se negar…" com texto pré-definido
-  por ferramenta, precedentes — montar `GET /agentes/decisoes/{id}/cartao` a partir da decisão e
-  dos precedentes que já existem), depois 3f componentes de tela da Cabine (`diff`,
-  `cartao-pedido`, `plano`, `passos`) e manifestos.
+  `domain/passos.py`, pausa automática ao concluir um passo, liberar um/todos), 3e feito (cartão
+  de pedido CAB-04: `domain/cartao.py`, `GET /agentes/decisoes/{id}/cartao`). **Backend dos ★ da
+  Cabine pronto.** Próximo: **3f** componentes de tela da Cabine em `web/js/componentes/`
+  (`diff` com aceitar/rejeitar/comentar por trecho, `cartao-pedido`, `passos`, `verificacoes`,
+  `checkpoints`), ligados nos manifestos `cabine/manifesto.1tela.js` e `.3telas.js`, com testes
+  Node de carga (`tests/web/modulos.test.mjs`) e das regras puras; depois CAB-21 (atalhos A/N/R/E/J/K
+  na fila com PIN inline).
 - A busca de **arquivos** (ripgrep em raízes permitidas, parte
   do NUC-11) ficou para depois, atrás de uma porta.
 - Componente `plano` do front (editar a camada do Daniel) ainda é "em construção": a API está pronta.
@@ -66,6 +68,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 | CAB-02 | ★ | backend: comentário num trecho vira mensagem com `arquivo:linha` e o trecho; falta a tela | Etapa 3b |
 | CAB-06 | ★ | backend: checkpoints em `refs/charles/checkpoints/<agente>/<n>`, restaurar grava um antes; falta a tela | Etapa 3a/3b |
 | CAB-03 | ★ | backend: passo a passo (pausa ao concluir passo, liberar um/todos, persistente); falta a tela | Etapa 3d |
+| CAB-04 | ★ | backend: cartão (intenção, comando, arquivos estimados, risco e porquê, "se negar", precedentes); falta a tela | Etapa 3e |
 | CAB-05 | ★ | backend: verificações por nome, só pelo Daniel, troca de usuário obrigatória, uma por vez; falta a tela | Etapa 3c |
 | NUC-05 | ★ | consulta da auditoria no backend (prefixo de evento, texto literal, datas, página por id; só painel desbloqueado; saída sanitizada); falta a tela | Etapa 2h |
 | NUC-17 | ★ | resumo diário/semanal dos agentes no Telegram (só contagens; desligado por padrão) + agendador mínimo | Etapa 2g |
@@ -124,6 +127,8 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - 2g — Agendador próprio (dois formatos, regex fechada), estado em `agentes_config` (sem migração
   nova), marcado antes de rodar; atraso roda uma vez; primeira partida espera o próximo horário.
   O resumo de agentes é separado do `daily_summary` da V2 (que avisa saúde/infra). ADR-28.
+- 3e — Cartão com textos fixos (sem modelo). Arquivos de um `Bash` são estimativa por `shlex` e
+  avisam isso; a "intenção" é o passo `fazendo` do TodoWrite (sem plano, fica vazia — não inventa).
 - 3d — Passo a passo = pausa automática pelo Charles (pausar é seguro; retomar só o Daniel), na
   mesma via sem trava do limite de simultâneos (evita o deadlock de 2f). Migração **015**. Escopo
   `agentes:controle`. Compara passos pelo texto (o agente pode reordenar o plano).
@@ -166,6 +171,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   até 50) a cada leitura do diff; nada em segundo plano.
 - Após 3c: 584 Python passando, 14 pulados (~40 s).
 - Após 3d: 586 Python passando, 14 pulados (~40 s).
+- Após 3e: 589 Python passando, 14 pulados (~40 s).
 - RSS do Core e bytes do hub: **não medidos ainda**.
 
 ## 5. NÃO VALIDADO

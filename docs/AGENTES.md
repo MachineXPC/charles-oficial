@@ -324,6 +324,14 @@ lint = ["make", "lint"]
 tipos = ["make", "typecheck"]
 ```
 
+### Cartão de pedido (Cabine)
+
+`GET /api/v1/agentes/decisoes/{id}/cartao` junta, para uma decisão: **intenção** (o passo do plano
+em andamento, se o agente usa o `TodoWrite`), **comando**, **arquivos** (no `Edit`/`Write`, o
+arquivo; no `Bash`, palavras que parecem caminho — marcadas como **estimativa**), **risco** com o
+porquê, **"se negar, o que acontece"** e os **precedentes**. Os textos são **fixos** por ferramenta
+e por nível de risco: nada é escrito por modelo, para o cartão não "vender" a ação.
+
 ### Passo a passo (Cabine)
 
 - `PUT /api/v1/agentes/{nome}/passo-a-passo` liga; a partir daí, **cada passo concluído** do plano

@@ -9,7 +9,9 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Path, status
 
+from ..domain.agentes import Decisao
 from ..domain.auth import Principal, Scope
+from ..domain.cartao import montar_cartao
 from ..domain.regras import Casamento, Efeito, Regra
 from .deps import ContainerDep, require
 from .presenters import iso
@@ -64,16 +66,43 @@ def apagar(rid: Id, principal: AgentesDecide, container: ContainerDep) -> None:
 @regras_router.get("/agentes/decisoes/{did}/precedentes")
 def precedentes(did: Id, _: AgentesRead, container: ContainerDep) -> dict[str, Any]:
     """Só exibição: "da última vez você negou isto". Um precedente nunca decide nada."""
-    achados = container.regras.precedentes(container.agentes.decisao(did))
+    return {"precedentes": _precedentes(container, container.agentes.decisao(did))}
+
+
+@regras_router.get("/agentes/decisoes/{did}/cartao")
+def cartao(did: Id, _: AgentesRead, container: ContainerDep) -> dict[str, Any]:
+    """Cartão de pedido da Cabine (CAB-04): intenção, comando, arquivos, risco, "se negar…" e
+    precedentes. Textos fixos por ferramenta e nível de risco; nada gerado por modelo."""
+    d = container.agentes.decisao(did)
+    agente = container.agentes.agente(d.agente)
+    c = montar_cartao(d, agente.plano if agente else ())
     return {
-        "precedentes": [
-            {
-                "decisao": p.decisao_id,
-                "agente": p.agente,
-                "status": p.status.value,
-                "em": iso(p.resolvida_em),
-                "resposta": p.resposta,
-            }
-            for p in achados
-        ]
+        "decisao": c.decisao_id,
+        "agente": c.agente,
+        "tipo": c.tipo.value,
+        "ferramenta": c.ferramenta,
+        "resumo": d.resumo,
+        "intencao": c.intencao,
+        "comando": c.comando,
+        "arquivos": list(c.arquivos),
+        "arquivos_estimados": c.arquivos_estimados,
+        "risco": c.risco.value,
+        "por_que_risco": c.por_que_risco,
+        "se_negar": c.se_negar,
+        "opcoes": list(d.opcoes),
+        "status": d.status.value,
+        "precedentes": _precedentes(container, d),
     }
+
+
+def _precedentes(container: ContainerDep, d: Decisao) -> list[dict[str, Any]]:
+    return [
+        {
+            "decisao": p.decisao_id,
+            "agente": p.agente,
+            "status": p.status.value,
+            "em": iso(p.resolvida_em),
+            "resposta": p.resposta,
+        }
+        for p in container.regras.precedentes(d)
+    ]
