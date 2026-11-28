@@ -45,10 +45,14 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   `runtime_tmux.py` real NÃO VALIDADO; `OficinaService` + `/oficina`; limite recusa de verdade;
   ensaio = modo plan; ADR-31), 4b feito (travas OFI-05: migração 016, regra "negar" ligada a cada
   trava, aviso ao agente, `travados_tocados` no diff, Oficina trava ao iniciar), 4c feito (log ao
-  vivo OFI-07 = `GET /log` sobre a caixa-preta com filtros e `depois_de`). Próximo: **4d** Git da
-  Oficina; (antigo texto do 4c:) log ao vivo com filtros (OFI-07), 4d Git da Oficina (stage por trecho, branches,
-  log, blame — OFI-08; commit só pelo Daniel), 4e inspetor e banco somente leitura (OFI-10/12),
-  4f componentes e manifestos da Oficina.
+  vivo OFI-07 = `GET /log` sobre a caixa-preta com filtros e `depois_de`).
+- **Próximo passo exato:** **4d** Git da Oficina (OFI-08): no `GitPort`/`git_cli.py`, stage e
+  unstage **por trecho** (`git apply --cached [--reverse]`), status curto, branches, log e blame
+  de um arquivo, worktrees (`git worktree list --porcelain`); commit **só por ação do Daniel**
+  (mensagem dele, sem push — R10), tudo testado em repositório temporário; depois 4e inspetor
+  (OFI-10, campos permitidos) e banco somente leitura (OFI-12, `mode=ro` + tabelas negadas com
+  teste que prova que tokens/sessões/TOTP não aparecem), 4f componentes e manifestos da Oficina.
+  Pendência transversal: rodar `make demo` + `make smoke` num lugar com Chromium.
 - A busca de **arquivos** (ripgrep em raízes permitidas, parte
   do NUC-11) ficou para depois, atrás de uma porta.
 - Componente `plano` do front (editar a camada do Daniel) ainda é "em construção": a API está pronta.
