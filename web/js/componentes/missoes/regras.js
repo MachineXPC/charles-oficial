@@ -160,6 +160,17 @@ export function candidatasADependencia(arestas, missoes, mid) {
   return (missoes ?? []).filter((m) => m.id !== mid && !ja.has(m.id) && m.estado !== "cancelada" && !alcanca(arestas ?? [], m.id, mid));
 }
 
+/** "hoje 08:00", "amanhã 08:00" ou "seg 02/12 08:00" (hora local da janela). */
+export function quandoAgenda(data, agora) {
+  const hhmm = `${String(data.getHours()).padStart(2, "0")}:${String(data.getMinutes()).padStart(2, "0")}`;
+  const dia = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const dif = Math.round((dia(data) - dia(agora)) / 86_400_000);
+  if (dif === 0) return `hoje ${hhmm}`;
+  if (dif === 1) return `amanhã ${hhmm}`;
+  const sem = ["dom", "seg", "ter", "qua", "qui", "sex", "sab"][data.getDay()];
+  return `${sem} ${String(data.getDate()).padStart(2, "0")}/${String(data.getMonth() + 1).padStart(2, "0")} ${hhmm}`;
+}
+
 // Radar (faixa da Missão): poucos números, sempre à vista. Só dados reais: sem métrica, "n/d".
 const tomDe = (v, aviso, critico) => (v == null ? "n" : critico != null && v >= critico ? "r" : aviso != null && v >= aviso ? "a" : "g");
 const pctOuNd = (v) => (v == null ? "n/d" : `${Math.round(v)}%`);

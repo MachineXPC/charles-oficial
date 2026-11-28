@@ -60,6 +60,13 @@ def ultima_ocorrencia(h: Horario, agora: datetime, fuso: tzinfo) -> datetime:
     return candidato if candidato <= local else candidato - timedelta(days=7)
 
 
+def proxima_ocorrencia(h: Horario, agora: datetime, fuso: tzinfo) -> datetime:
+    """A próxima ocorrência estritamente depois de `agora` (para a tela "Agenda"). A soma é na
+    hora local (mesmo tzinfo), então 08:00 continua 08:00 mesmo se o fuso mudar de horário."""
+    passo = timedelta(days=1 if h.frequencia is Frequencia.DIARIO else 7)
+    return ultima_ocorrencia(h, agora, fuso) + passo
+
+
 def deve_rodar(h: Horario, ultima_execucao: datetime | None, agora: datetime, fuso: tzinfo) -> bool:
     """Roda se a ocorrência mais recente ainda não foi executada. Nunca rodou: só a partir da
     próxima ocorrência (ligar o Core às 15h não dispara o resumo das 8h daquele dia)."""

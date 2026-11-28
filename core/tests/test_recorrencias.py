@@ -16,7 +16,7 @@ from core_helpers import ORIGIN, login
 from charles_core import bootstrap
 from charles_core.application.agenda import Agenda
 from charles_core.application.recorrencias import RecorrenciasService
-from charles_core.domain.agenda import ler_horario
+from charles_core.domain.agenda import ler_horario, proxima_ocorrencia
 from charles_core.domain.missoes import TITULO_MAX, DadosMissao, EstadoMissao
 from charles_core.domain.recorrencias import RECORRENCIAS_MAX, Recorrencia, dados_da_vez, pular, vez_chegou
 from charles_core.infrastructure.agenda import SqliteAgendaEstado
@@ -137,6 +137,25 @@ def test_validacao_e_limite(client: Any) -> None:
         assert ok.status_code == 201
     demais = client.post("/api/v1/missoes/recorrencias", json={"modelo_id": mid, "horario": "diario 07:00"}, headers=H)
     assert demais.status_code == 422
+
+
+def test_proxima_ocorrencia() -> None:
+    d = ler_horario("diario 08:00")
+    assert proxima_ocorrencia(d, _sp(2, 7), SP) == _sp(2, 8)
+    assert proxima_ocorrencia(d, _sp(2, 8), SP) == _sp(3, 8)  # estritamente depois
+    s = ler_horario("semanal seg 08:00")  # 2026-11-02 é segunda
+    assert proxima_ocorrencia(s, _sp(4, 10), SP) == _sp(9, 8)
+
+
+def test_agenda_lista_recorrencias_ligadas_em_ordem(client: Any) -> None:
+    login(client)
+    mid = _modelo(client)
+    client.post("/api/v1/missoes/recorrencias", json={"modelo_id": mid, "horario": "diario 23:59"}, headers=H)
+    itens = client.get("/api/v1/missoes/agenda").json()["itens"]
+    minhas = [i for i in itens if i["missao"] == mid]
+    assert len(minhas) == 1 and minhas[0]["nome"].endswith("Atualizar dependências")
+    assert all(i["missao"] != 1 for i in itens)  # a da demo está desligada: não aparece
+    assert [i["proxima"] for i in itens] == sorted(i["proxima"] for i in itens)
 
 
 def test_token_le_mas_nao_cria(client: Any) -> None:

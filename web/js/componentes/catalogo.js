@@ -46,11 +46,11 @@ export const CATALOGO = {
   alertas: { titulo: "Alertas", unico: true },
   auditoria: { titulo: "Auditoria e caixa-preta", unico: true },
   "radar-faixa": { titulo: "Radar", unico: true },
+  agenda: { titulo: "Agenda", unico: true },
   // novos, ainda por fazer
   "arvore-marcada": { titulo: "Arquivos que o agente tocou", etapa: 3 },
   preview: { titulo: "Preview", etapa: 3 },
   grafo: { titulo: "Grafo", etapa: 3 },
   gantt: { titulo: "Linha do tempo das missões", etapa: 5 },
-  agenda: { titulo: "Agenda", etapa: 5 },
   placar: { titulo: "Placar de agentes", etapa: 5 },
 };

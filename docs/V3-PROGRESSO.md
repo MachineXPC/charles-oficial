@@ -164,6 +164,10 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   `backend` —, nós no ar, agentes ativos/limite, ações de hoje (dia UTC, como o banco) e alertas;
   sem métrica = "n/d"; uso relido no tick só com a janela visível. Regras puras testadas; passo
   no smoke — **não rodado**).
+- 8t feito (`agenda` da Missão: `GET /missoes/agenda` (`missoes:read`) com as recorrências
+  ligadas e os resumos do agendador, ordenados pela próxima vez — `proxima_ocorrencia` pura no
+  domínio; componente com "hoje/amanhã/dia" e clique que abre a missão-modelo; passo no smoke —
+  **não rodado**).
 - **Próximo passo exato (precisa do Daniel / de navegador):** seguir o roteiro de Bloqueios →
   "Virada para a V3": instalar o Chromium do Playwright, `make demo` + `make smoke`, corrigir o que
   falhar, medir o RSS do Core (repouso e com 16 SSE + 3 agentes), e só então trocar o padrão `ui`

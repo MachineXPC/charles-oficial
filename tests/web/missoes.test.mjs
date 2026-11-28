@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  quandoAgenda,
   itensDoRadar,
   candidatasADependencia,
   dependenciasDe,
@@ -143,6 +144,13 @@ test("feito sozinho = só o que o modo resolveu", () => {
   assert.deepEqual(feitasSozinho(ds).map((d) => d.id), [1]);
   assert.equal(progresso(["a", "b"], 1), "1/2 passos");
   assert.equal(progresso([], 0), "sem plano");
+});
+
+test("agenda: hoje, amanhã ou dia da semana com data", () => {
+  const agora = new Date(2026, 10, 28, 14, 0); // sábado
+  assert.equal(quandoAgenda(new Date(2026, 10, 28, 23, 59), agora), "hoje 23:59");
+  assert.equal(quandoAgenda(new Date(2026, 10, 29, 8, 0), agora), "amanhã 08:00");
+  assert.equal(quandoAgenda(new Date(2026, 10, 30, 8, 5), agora), "seg 30/11 08:05");
 });
 
 test("radar: servidor, nós, agentes, ações de hoje e alertas — só dados reais", () => {

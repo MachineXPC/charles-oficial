@@ -552,6 +552,9 @@ const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".
     await p3.click(acao("aceitar"), { timeout: 15000 }); // e "termina" em ~3 s
     await p3.waitForSelector("[data-componente='kanban-missoes'] [data-estado='entregue'] .missao", { timeout: 8000 });
     await p3.screenshot({ path: `${out}/15-v3-missao.png` });
+    // A recorrência criada acima aparece na Agenda.
+    await p3.goto(`${base}/?ui=v3#agenda`);
+    await p3.waitForSelector("[data-componente='agenda'] [data-agenda^='missao-']", { timeout: 8000 });
     await trocarSistema("cabine", false);
   });
   for (const [w, hgt] of [[3440, 1440], [2560, 1080], [1366, 768]]) {

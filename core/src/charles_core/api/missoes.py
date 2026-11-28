@@ -188,6 +188,27 @@ def recorrencias(_: MissoesRead, container: ContainerDep) -> dict[str, Any]:
     return {"recorrencias": [recorrencia_json(r) for r in container.recorrencias.listar()]}
 
 
+_NOMES_TAREFAS = {
+    "resumo-agentes": "Resumo dos agentes no Telegram (diário)",
+    "resumo-agentes-semanal": "Resumo dos agentes no Telegram (semanal)",
+}
+
+
+@missoes_router.get("/missoes/agenda")
+def agenda(_: MissoesRead, container: ContainerDep) -> dict[str, Any]:
+    """O que o agendador vai rodar e quando. Só nomes e horários (nada de conteúdo)."""
+    fixas = [
+        (_NOMES_TAREFAS.get(t.nome, t.nome), t.horario)
+        for t in (container.agenda.tarefas() if container.agenda else [])
+    ]
+    return {
+        "itens": [
+            {"nome": i.nome, "horario": i.horario, "proxima": iso(i.proxima), "missao": i.missao}
+            for i in container.recorrencias.agenda(fixas)
+        ]
+    }
+
+
 @missoes_router.post("/missoes/recorrencias", status_code=201)
 def criar_recorrencia(body: RecorrenciaRequest, principal: MissoesWrite, container: ContainerDep) -> dict[str, Any]:
     r = container.recorrencias.criar(body.modelo_id, body.horario, _quem(principal, container))

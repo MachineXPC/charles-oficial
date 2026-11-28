@@ -7,9 +7,10 @@ porta do Daniel (MissoesService.criar): planejar e aprovar o plano (PIN) continu
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from datetime import datetime, tzinfo
 
-from ..domain.agenda import ler_horario
+from ..domain.agenda import Horario, ler_horario, proxima_ocorrencia
 from ..domain.errors import DomainError, NotFoundError, ValidationFailedError
 from ..domain.recorrencias import RECORRENCIAS_MAX, Recorrencia, dados_da_vez, pular, vez_chegou
 from .barramento import Barramento
@@ -17,6 +18,14 @@ from .missoes import MissoesService
 from .ports import AuditLog, Clock, RecorrenciasRepository
 
 log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True, slots=True)
+class ItemAgenda:
+    nome: str
+    horario: str
+    proxima: datetime
+    missao: int | None  # a missão-modelo, quando é uma recorrência
 
 
 class RecorrenciasService:
@@ -38,6 +47,22 @@ class RecorrenciasService:
 
     def listar(self) -> list[Recorrencia]:
         return self._repo.listar()
+
+    def agenda(self, outras: list[tuple[str, Horario]]) -> list[ItemAgenda]:
+        """A tela "Agenda" da Missão: o que vai rodar e quando (recorrências ligadas + `outras`,
+        as tarefas fixas do agendador, como os resumos). Só lê; ordenado pela próxima vez."""
+        agora = self._clock.now()
+        itens = [ItemAgenda(nome, str(h), proxima_ocorrencia(h, agora, self._fuso), None) for nome, h in outras]
+        for r in self._repo.listar():
+            if not r.ativa:
+                continue
+            try:
+                titulo = self._missoes.obter(r.modelo_id).dados.titulo
+            except NotFoundError:
+                titulo = f"missão #{r.modelo_id}"
+            proxima = proxima_ocorrencia(r.horario, agora, self._fuso)
+            itens.append(ItemAgenda(f"Recorrência #{r.id}: {titulo}", str(r.horario), proxima, r.modelo_id))
+        return sorted(itens, key=lambda i: i.proxima)
 
     def criar(self, modelo_id: int, horario: str, quem: str) -> Recorrencia:
         self._missoes.obter(modelo_id)  # NotFound se não existe
