@@ -131,6 +131,13 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   para `v3` e remover a V2 duplicada. Em paralelo, no hardware: validar o hook `--pausa`, o
   `RuntimeTmux` (iniciar/continuar/descartar) e as edições do app com 3 monitores. Funções ●
   restantes: ver Sugestões.
+- **Se de novo não houver navegador** (sessão de 2026-11-28, 2ª): `npx playwright install
+  chromium`, `charles-admin` e `charles-core` pedem aprovação que a sessão não interativa não dá,
+  então o smoke e o RSS continuam bloqueados. O próximo ● sem hardware, na ordem do catálogo, é o
+  **MIS-11** (missões recorrentes: tabela `recorrencias` numa migração 018, tarefa no agendador
+  da 2g que só CRIA a missão no backlog — ela ainda passa pelo portão do plano), depois o **MIS-18**
+  (modo foco: preferência + filtro no `NotificationService` que só deixa passar pedido de risco e
+  bloqueio) e o **MIS-08 na tela** (lista de dependências no detalhe da missão; o backend existe).
 
 ### Auto-revisão (seção 14 da spec), 2026-11-28
 
