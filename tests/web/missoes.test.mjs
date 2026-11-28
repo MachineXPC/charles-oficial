@@ -3,6 +3,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  fraseRecorrencia,
+  horarioDaRecorrencia,
+  recorrenciasDe,
   CAMPOS_MODELO,
   MODELOS_MAX,
   comModelo,
@@ -137,4 +140,23 @@ test("feito sozinho = só o que o modo resolveu", () => {
   assert.deepEqual(feitasSozinho(ds).map((d) => d.id), [1]);
   assert.equal(progresso(["a", "b"], 1), "1/2 passos");
   assert.equal(progresso([], 0), "sem plano");
+});
+
+test("MIS-11: horário da recorrência nos dois formatos do agendador", () => {
+  assert.deepEqual(horarioDaRecorrencia("  Semanal  SEG 08:00 "), { erro: null, horario: "semanal seg 08:00" });
+  assert.equal(horarioDaRecorrencia("diario 07:30").horario, "diario 07:30");
+  for (const ruim of ["0 8 * * *", "diario 8:00", "diario 24:00", "semanal 08:00", "diario seg 08:00", ""]) {
+    assert.ok(horarioDaRecorrencia(ruim).erro, ruim);
+  }
+});
+
+test("MIS-11: recorrências da missão, ligadas primeiro, e a frase", () => {
+  const lista = [
+    { id: 1, modelo_id: 5, ativa: false, horario: "diario 08:00", ultima_missao: null },
+    { id: 2, modelo_id: 6, ativa: true, horario: "diario 09:00", ultima_missao: null },
+    { id: 3, modelo_id: 5, ativa: true, horario: "semanal seg 08:00", ultima_missao: 12 },
+  ];
+  assert.deepEqual(recorrenciasDe(lista, 5).map((r) => r.id), [3, 1]);
+  assert.equal(fraseRecorrencia(lista[2]), "semanal seg 08:00 · ligada · última vez criou #12");
+  assert.equal(fraseRecorrencia(lista[0]), "diario 08:00 · desligada · ainda não criou");
 });

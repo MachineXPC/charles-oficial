@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from ..domain.auth import Principal, Scope
 from ..domain.errors import AuthenticationFailedError, ValidationFailedError
 from ..domain.missoes import EstadoMissao, Missao, relatorio_markdown, validar_coleira
+from ..domain.recorrencias import Recorrencia
 from ..domain.uso import Orcamento
 from .deps import ContainerDep, client_ip, require
 from .presenters import iso
@@ -72,6 +73,15 @@ class PausarRequest(_Corpo):
 
 class DependenciaRequest(_Corpo):
     depende_de: int = Field(ge=1)
+
+
+class RecorrenciaRequest(_Corpo):
+    modelo_id: int = Field(ge=1, le=10**9)
+    horario: str = Field(min_length=1, max_length=40)
+
+
+class AtivarRequest(_Corpo):
+    ativa: bool
 
 
 def _hhmm(minutos: int) -> str:
@@ -157,6 +167,41 @@ def conflitos(_: MissoesRead, container: ContainerDep) -> dict[str, Any]:
         "conflitos": [{"arquivo": c.arquivo, "missoes": list(c.missoes)} for c in lista],
         "sem_leitura": sem_leitura,
     }
+
+
+def recorrencia_json(r: Recorrencia) -> dict[str, Any]:
+    return {
+        "id": r.id,
+        "modelo_id": r.modelo_id,
+        "horario": str(r.horario),
+        "ativa": r.ativa,
+        "ultima_em": iso(r.ultima_em),
+        "ultima_missao": r.ultima_missao,
+        "autor": r.autor,
+        "criada_em": iso(r.criada_em),
+    }
+
+
+@missoes_router.get("/missoes/recorrencias")
+def recorrencias(_: MissoesRead, container: ContainerDep) -> dict[str, Any]:
+    """MIS-11: cada vez só cria a missão no backlog; o portão do plano continua."""
+    return {"recorrencias": [recorrencia_json(r) for r in container.recorrencias.listar()]}
+
+
+@missoes_router.post("/missoes/recorrencias", status_code=201)
+def criar_recorrencia(body: RecorrenciaRequest, principal: MissoesWrite, container: ContainerDep) -> dict[str, Any]:
+    r = container.recorrencias.criar(body.modelo_id, body.horario, _quem(principal, container))
+    return recorrencia_json(r)
+
+
+@missoes_router.put("/missoes/recorrencias/{rid}", status_code=204)
+def ativar_recorrencia(rid: Mid, body: AtivarRequest, principal: MissoesWrite, container: ContainerDep) -> None:
+    container.recorrencias.ativar(rid, body.ativa, _quem(principal, container))
+
+
+@missoes_router.delete("/missoes/recorrencias/{rid}", status_code=204)
+def apagar_recorrencia(rid: Mid, principal: MissoesWrite, container: ContainerDep) -> None:
+    container.recorrencias.apagar(rid, _quem(principal, container))
 
 
 @missoes_router.get("/missoes/{mid}")

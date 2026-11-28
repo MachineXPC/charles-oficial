@@ -20,7 +20,7 @@ from .ports import AgendaEstado, Clock
 log = logging.getLogger(__name__)
 
 INTERVALO = 30.0
-Tarefa = Callable[[datetime], Awaitable[None] | None]
+Tarefa = Callable[[datetime], Awaitable[object] | object]  # o retorno é ignorado (só serve a testes)
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,12 +36,22 @@ class Agenda:
         self._clock = clock
         self._fuso = fuso
         self._tarefas: dict[str, Agendada] = {}
+        self._sempre: dict[str, Tarefa] = {}
 
     def adicionar(self, nome: str, horario: Horario, tarefa: Tarefa) -> None:
         self._tarefas[nome] = Agendada(nome, horario, tarefa)
 
+    def a_cada_volta(self, nome: str, tarefa: Tarefa) -> None:
+        """Tarefa chamada em toda volta (30 s) que guarda os próprios horários (ex.: recorrências de
+        missão, que o Daniel cria e apaga com o Core rodando). Tem de ser barata quando não há nada."""
+        self._sempre[nome] = tarefa
+
     def tarefas(self) -> list[Agendada]:
         return list(self._tarefas.values())
+
+    @property
+    def vazia(self) -> bool:
+        return not self._tarefas and not self._sempre
 
     async def tick(self) -> list[str]:
         """Roda o que venceu. Devolve os nomes rodados (para teste e log)."""
@@ -63,6 +73,13 @@ class Agenda:
                 rodadas.append(t.nome)
             except Exception:
                 log.exception("agenda: a tarefa %s falhou", t.nome)
+        for nome, tarefa in list(self._sempre.items()):
+            try:
+                resultado = tarefa(agora)
+                if inspect.isawaitable(resultado):
+                    await resultado
+            except Exception:
+                log.exception("agenda: a tarefa %s falhou", nome)
         return rodadas
 
     async def rodar_sempre(self) -> None:

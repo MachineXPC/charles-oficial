@@ -122,7 +122,8 @@ def test_agenda_marca_antes_e_sobrevive_a_reinicio(tmp_path: Path) -> None:
 def test_resumo_so_liga_com_telegram_e_horario(tmp_path: Path) -> None:
     sem = bootstrap.build_container(make_settings(tmp_path / "a"))
     assert sem.agenda is not None and sem.agenda.tarefas() == []
-    assert all(nome != "charles-agenda" for nome, _ in sem.background_jobs)
+    # O laço roda mesmo sem resumo: as recorrências de missão (MIS-11) são criadas com o Core no ar.
+    assert any(nome == "charles-agenda" for nome, _ in sem.background_jobs)
     segredos = tmp_path / "b" / "credentials"
     segredos.mkdir(parents=True)
     (segredos / "telegram-bot-token").write_text("123456:" + "x" * 35 + "\n", encoding="utf-8")  # falso

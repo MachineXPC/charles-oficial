@@ -9,6 +9,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any, Protocol
 
+from ..domain.agenda import Horario
 from ..domain.agentes import Agente, Decisao, Mensagem, PlanoDaniel, Risco, StatusDecisao, TipoDecisao
 from ..domain.auditoria import FiltroAuditoria
 from ..domain.auth import ApiToken, Scope, Session, User
@@ -24,6 +25,7 @@ from ..domain.network import GeoLocation, SondaSnapshot
 from ..domain.notas import Escopo, EstadoNota, Nota
 from ..domain.notify import TrackedAlert
 from ..domain.projects import Activity, Entry, EntryDraft, EntryKind, EntryStatus, Progress, Project, ProjectDraft
+from ..domain.recorrencias import Recorrencia
 from ..domain.regras import Regra
 from ..domain.runtime import PedidoInicio
 from ..domain.services import ServiceStatus
@@ -440,6 +442,16 @@ class MissoesRepository(Protocol):
     def dependencias(self) -> list[tuple[int, int]]: ...
     def adicionar_dependencia(self, mid: int, depende_de: int) -> None: ...
     def remover_dependencia(self, mid: int, depende_de: int) -> bool: ...
+
+
+class RecorrenciasRepository(Protocol):
+    """Missões recorrentes (migração 018, MIS-11)."""
+
+    def listar(self) -> list[Recorrencia]: ...
+    def criar(self, modelo_id: int, horario: Horario, autor: str, agora: datetime) -> Recorrencia: ...
+    def ativar(self, rid: int, ativa: bool) -> bool: ...
+    def marcar(self, rid: int, em: datetime, missao: int | None) -> None: ...
+    def apagar(self, rid: int) -> bool: ...
 
 
 class AgendaEstado(Protocol):

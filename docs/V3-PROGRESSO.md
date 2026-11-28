@@ -125,6 +125,12 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   preferências subiu de 8 KB para 32 KB — o corpo continua limitado a 64 KB pelo middleware).
 - 8k feito (MIS-13 conflitos entre missões: `conflitos()` puro, `GET /missoes/conflitos`
   (`missoes:read`), botão no quadro; demo: toda worktree `missao-*` muda o README).
+- 8l feito (MIS-11 missões recorrentes: migração **018** `recorrencias` apontando para uma
+  missão-modelo; `domain/recorrencias.py` puro — vez chegou, pular se a anterior não terminou,
+  título com a data e sem prazo; `RecorrenciasService.tick` chamado pelo agendador a cada volta
+  (`Agenda.a_cada_volta`), que agora sempre roda; só CRIA no backlog pela mesma porta do Daniel;
+  rotas `GET|POST /missoes/recorrencias`, `PUT|DELETE /missoes/recorrencias/{id}`; bloco "Repetir"
+  no detalhe da missão; demo com uma recorrência desligada; passo no smoke — **não rodado**).
 - **Próximo passo exato (precisa do Daniel / de navegador):** seguir o roteiro de Bloqueios →
   "Virada para a V3": instalar o Chromium do Playwright, `make demo` + `make smoke`, corrigir o que
   falhar, medir o RSS do Core (repouso e com 16 SSE + 3 agentes), e só então trocar o padrão `ui`
@@ -133,9 +139,8 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   restantes: ver Sugestões.
 - **Se de novo não houver navegador** (sessão de 2026-11-28, 2ª): `npx playwright install
   chromium`, `charles-admin` e `charles-core` pedem aprovação que a sessão não interativa não dá,
-  então o smoke e o RSS continuam bloqueados. O próximo ● sem hardware, na ordem do catálogo, é o
-  **MIS-11** (missões recorrentes: tabela `recorrencias` numa migração 018, tarefa no agendador
-  da 2g que só CRIA a missão no backlog — ela ainda passa pelo portão do plano), depois o **MIS-18**
+  então o smoke e o RSS continuam bloqueados. O próximo ● sem hardware: ~~MIS-11~~ (feito na 8l),
+  depois o **MIS-18**
   (modo foco: preferência + filtro no `NotificationService` que só deixa passar pedido de risco e
   bloqueio) e o **MIS-08 na tela** (lista de dependências no detalhe da missão; o backend existe).
 
@@ -229,6 +234,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 | OFI-13 | ● | snippets e favoritos (sem histórico de comandos: falta terminal no painel) — **não validado no navegador** | Etapa 8i |
 | MIS-12 | ● | modelos de missão no formulário (preferência validada) — **não validado no navegador** | Etapa 8j |
 | MIS-13 | ● | conflitos entre missões ativas (só mudanças não commitadas; só avisa) — tela **não validada no navegador** | Etapa 8k |
+| MIS-11 | ● | recorrências diário/semanal que só criam no backlog e pulam se a anterior não terminou — tela **não validada no navegador** | Etapa 8l |
 | demais | — | pendente | — |
 
 ## 3. Decisões tomadas
@@ -347,6 +353,11 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   **preferências** com validação própria, não tabelas novas (a spec citava `templates_missao`):
   são textos do Daniel, por usuário, sem consulta nem junção; a tabela de preferências já tem SSE
   e sincroniza as janelas. Snippet com cara de segredo é recusado.
+- 8l — Recorrência = **ponteiro para uma missão-modelo** (não guarda uma cópia dos campos): editar
+  não existe nas missões, então o modelo é estável; apagar a recorrência não mexe nas missões.
+  "Não acumula" virou **pular a vez** enquanto a cópia anterior não terminou. O laço de 30 s do
+  agendador agora roda sempre (antes só com resumo ligado): custo = uma leitura de ≤20 linhas.
+  A vez é marcada antes de criar (erro não repete a cada 30 s; o erro vai à auditoria).
 - 2a — Plano do Daniel como camada separada + mensagem ao agente (não edita o TodoWrite). Escopo
   `agentes:decide`, sem PIN (é o mesmo que mandar mensagem).
 
@@ -394,6 +405,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - Após 8d: 632 Python, `node --test` 84 passando. Front novo: ~4 KB de JS (plano) + ~5 KB de regras.
 - Após 8g: 662 Python passando, 15 pulados (~60 s; o pulado novo é o teste com `rg` real),
   `node --test` 85 passando.
+- Após 8l: 677 Python passando, 15 pulados (~64 s), `node --test` 91 passando.
 - **Peso do front (bytes no disco, sem compressão), medido em 8a:** CSS 55 KB no total
   (`charles.css` + `tokens.css` + `shell.css`); JS da V2 (hub, painéis, views) 156 KB; shell V3
   61 KB; componentes V3 80 KB (agora sob demanda, só os do sistema ativo); manifestos 11 KB (um por
@@ -448,8 +460,8 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   alertas inteligentes. Todos dependem de máquina real para não virar código "que parece certo".
 - **Missão ● adiados** (o fluxo ★ ficou completo; estes ampliam):
   - MIS-08 na tela (grafo de dependências) e Gantt — o backend das dependências já existe.
-  - MIS-09 equipe com papéis, MIS-10 pipeline de entrega, MIS-11 recorrentes (o agendador da 2g
-    serve), ~~MIS-12 templates~~ (feito na 8j), ~~MIS-13~~ (feito na 8k; falta comparar com a base da branch, não só o não commitado) conflitos entre missões, MIS-14 mapa de impacto, MIS-15
+  - MIS-09 equipe com papéis, MIS-10 pipeline de entrega, ~~MIS-11 recorrentes~~ (feito na 8l),
+    ~~MIS-12 templates~~ (feito na 8j), ~~MIS-13~~ (feito na 8k; falta comparar com a base da branch, não só o não commitado) conflitos entre missões, MIS-14 mapa de impacto, MIS-15
     (= ensaio, já é o planejar), MIS-16 placar, MIS-17 janela/modo noturno (a coleira já tem
     horário), MIS-18 modo foco.
   - `radar-faixa` e `agenda` da Missão continuam "em construção".

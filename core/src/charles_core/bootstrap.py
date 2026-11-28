@@ -49,6 +49,7 @@ from .application.ports import (
 )
 from .application.preferencias import PreferenciasService
 from .application.ratelimit import FailureLimiter
+from .application.recorrencias import RecorrenciasService
 from .application.regras import RegrasService
 from .application.relatorios import RelatoriosService
 from .application.revisao import RevisaoService
@@ -61,13 +62,14 @@ from .application.workspace import WorkspaceService
 from .config import ConfigError, SecretStore, Settings
 from .domain.agenda import ler_horario
 from .domain.agentes import Decisao, Modo, Risco, TipoDecisao
-from .domain.missoes import linha_telegram
+from .domain.missoes import Coleira, linha_telegram
 from .domain.monitoring import AlertSeverity, NodeInfo, Thresholds
 from .domain.network import HomeLocation
 from .domain.notify import QuietHours, parse_clock
 from .domain.projects import EntryDraft, EntryKind, EntryStatus, ProjectPatch
 from .domain.relatorios import texto_resumo
 from .domain.tasks import Column, Priority, TaskDraft
+from .domain.uso import Orcamento
 from .infrastructure.agenda import SqliteAgendaEstado
 from .infrastructure.agentes import SqliteAgentesRepository
 from .infrastructure.busca import SqliteBuscaRepository
@@ -102,6 +104,7 @@ from .infrastructure.notas import SqliteNotasRepository
 from .infrastructure.passos import SqlitePassoAPasso
 from .infrastructure.plano import SqlitePlanoRepository
 from .infrastructure.prometheus import PrometheusClient, PrometheusConnectivitySource, PrometheusMetricsSource
+from .infrastructure.recorrencias import SqliteRecorrencias
 from .infrastructure.regras import SqliteRegrasRepository
 from .infrastructure.repositories import (
     SqliteActivityLog,
@@ -160,6 +163,7 @@ class Container:
     inspetor: InspetorPort
     banco: BancoLeituraPort
     missoes: MissoesService
+    recorrencias: RecorrenciasService
     barramento: Barramento
     workspace: WorkspaceService
     notifications: NotificationService | None = None
@@ -350,6 +354,9 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
         verificacoes=verificacoes,
         oficina=oficina,
         missoes=missoes,
+        recorrencias=RecorrenciasService(
+            SqliteRecorrencias(db), missoes, clock, ZoneInfo(settings.home.timezone), barramento, SqliteAuditLog(db)
+        ),
         travas=travas,
         inspetor=InspetorProc(settings.agentes.inspetor_discos),
         banco=BancoSomenteLeitura(settings.database.path),
@@ -385,10 +392,31 @@ def semear_demo(container: Container, simular_agentes: bool) -> None:
     seed_demo_plano(container.plano)
     seed_demo_notas(container.notas)
     seed_demo_regras(container.regras)
+    seed_demo_recorrencia(container)
     if simular_agentes:
         agentes, controle = container.agentes, container.controle
         container.background_jobs.append(("charles-demo-agentes", lambda: simular(agentes, controle.pausado)))
     seed_demo_workspace(container.workspace)
+
+
+def seed_demo_recorrencia(container: Container) -> None:
+    """MIS-11 na demo: uma missão-modelo no backlog e uma recorrência semanal dela (desligada, para
+    a demo não encher o quadro sozinha; ligar é um clique)."""
+    if container.recorrencias.listar():
+        return
+    m = container.missoes.criar(
+        "demo",
+        "Conferir dependências desatualizadas",
+        "Listar as dependências Python e Node com versão nova e dizer o risco de atualizar cada uma.",
+        ["lista em Markdown", "nada atualizado sem eu pedir"],
+        "baixa",
+        None,
+        Orcamento(max_acoes=60, max_minutos=20),
+        Coleira(),
+        DEMO_REPOSITORIO,
+    )
+    r = container.recorrencias.criar(m.id, "semanal seg 08:00", "demo")
+    container.recorrencias.ativar(r.id, False, "demo")
 
 
 def build_notifications(
@@ -598,8 +626,10 @@ def _tarefa_resumo(
 
 
 def build_agenda(settings: Settings, db: Database, container: Container) -> Agenda:
-    """Agendador mínimo. Hoje só leva os resumos dos agentes, e só se ligados no [telegram]."""
+    """Agendador mínimo: as recorrências de missão (sempre — o Daniel cria com o Core rodando) e
+    os resumos dos agentes (só se ligados no [telegram])."""
     agenda = Agenda(SqliteAgendaEstado(db), SystemClock(), ZoneInfo(settings.home.timezone))
+    agenda.a_cada_volta("missoes-recorrentes", container.recorrencias.tick)
     avisar = build_text_notice(settings, db)
     tg = settings.telegram
     if avisar is not None and tg is not None:
@@ -610,7 +640,7 @@ def build_agenda(settings: Settings, db: Database, container: Container) -> Agen
         ):
             if horario:
                 agenda.adicionar(nome, ler_horario(horario), _tarefa_resumo(avisar, relatorios, dias))
-    if agenda.tarefas():
+    if not agenda.vazia:
         container.background_jobs.append(("charles-agenda", agenda.rodar_sempre))
     return agenda
 

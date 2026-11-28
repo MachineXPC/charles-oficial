@@ -59,6 +59,7 @@ def test_009_sobre_banco_v2_preserva_agentes_e_decisoes(tmp_path: Path) -> None:
         for gatilho in [r[0] for r in conn.execute(sql_gatilhos)]:
             conn.execute(f"DROP TRIGGER {gatilho}")
         v3 = (
+            "recorrencias",
             "agente_controle",
             "controle_geral",
             "preferencias",

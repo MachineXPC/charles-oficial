@@ -305,7 +305,8 @@ async def test_agent_tools_need_agentes_read(container: bootstrap.Container) -> 
 
 async def test_missoes_so_leitura(container: bootstrap.Container) -> None:
     server = server_for(container, ALL)
-    assert "Nenhuma missão" in await text(server, "charles_missoes")
+    # A demo traz só a missão-modelo da recorrência (MIS-11).
+    assert "Missões (1)" in await text(server, "charles_missoes")
     d = container.missoes.criar(
         "daniel", "Revisar docs", "README claro", [], "media", None, Orcamento(), Coleira(), None
     )

@@ -8,7 +8,7 @@ import { hhmm } from "../format.js";
 import { confirmar } from "../shell/confirmar.js";
 import { moldura, vazio } from "../ui.js";
 import { seguirMissoes } from "./missoes/base.js";
-import { acoesPara, corpoDaAcao, rotuloEstado } from "./missoes/regras.js";
+import { acoesPara, corpoDaAcao, fraseRecorrencia, horarioDaRecorrencia, recorrenciasDe, rotuloEstado } from "./missoes/regras.js";
 import { botao } from "./revisao/base.js";
 
 const linha = (rotulo, valor) => (valor ? h("div", { class: "cartao__linha" }, h("dt", { text: rotulo }), h("dd", {}, valor)) : null);
@@ -38,6 +38,44 @@ async function executar(store, mid, acao, texto) {
     return;
   }
   await api(url, { method: "POST", body: corpoDaAcao(acao, { texto }) });
+}
+
+// MIS-11: repetir esta missão num horário. Cada vez só cria uma cópia no backlog (planejar e
+// aprovar o plano continuam seus); se a cópia anterior não terminou, a vez é pulada.
+async function blocoRepetir(mid, msg) {
+  let lista = [];
+  try {
+    lista = recorrenciasDe((await api("/api/v1/missoes/recorrencias")).recorrencias, mid);
+  } catch (err) {
+    return vazio(err.message);
+  }
+  const campo = h("input", { class: "input", maxlength: "40", placeholder: "semanal seg 08:00", "aria-label": "Horário da recorrência" });
+  const criar = botao("Repetir", msg, async () => {
+    const { erro, horario } = horarioDaRecorrencia(campo.value);
+    if (erro) throw new Error(erro);
+    await api("/api/v1/missoes/recorrencias", { method: "POST", body: { modelo_id: mid, horario } });
+  });
+  const itens = lista.map((r) =>
+    h(
+      "li",
+      { "data-recorrencia": String(r.id) },
+      h("span", { text: fraseRecorrencia(r) }),
+      botao(r.ativa ? "Desligar" : "Ligar", msg, () => api(`/api/v1/missoes/recorrencias/${r.id}`, { method: "PUT", body: { ativa: !r.ativa } })),
+      botao("Apagar", msg, async () => {
+        if (await confirmar({ titulo: "Apagar a recorrência?", aviso: "As missões já criadas por ela ficam.", botao: "Apagar" })) {
+          await api(`/api/v1/missoes/recorrencias/${r.id}`, { method: "DELETE" });
+        }
+      }),
+    ),
+  );
+  return h(
+    "div",
+    { "data-repetir": String(mid) },
+    h("h3", { class: "subhead", text: "Repetir" }),
+    itens.length ? h("ul", { class: "passos" }, itens) : null,
+    h("div", { class: "passos__acoes" }, campo, criar),
+    h("p", { class: "muted", text: "Cada vez cria uma cópia no backlog; você ainda planeja e aprova o plano." }),
+  );
 }
 
 export default {
@@ -71,6 +109,7 @@ export default {
       );
       for (const b of botoes) b.dataset.acao = acoes[botoes.indexOf(b)].id;
       const c = x.coleira;
+      const repetir = await blocoRepetir(x.id, msg);
       m.corpo.replaceChildren(
         h("h3", { class: "subhead", text: x.titulo }),
         h(
@@ -87,6 +126,7 @@ export default {
         d.plano.length ? h("ol", { class: "passos" }, d.plano.map((p) => h("li", { text: p }))) : vazio("Ainda sem plano."),
         acoes.length ? h("div", { class: "passos__acoes", "data-missao-acoes": String(x.id) }, ...botoes, acoes.some((a) => a.pedirTexto) ? ajuste : null) : null,
         msg,
+        repetir,
         h("h3", { class: "subhead", text: "Linha do tempo" }),
         h("ol", { class: "feed" }, d.eventos.slice(0, 30).map((e) => h("li", {}, h("time", { datetime: e.em, text: hhmm(new Date(e.em)) }), h("span", { class: "who", text: e.por }), h("span", { class: "what", text: e.texto ? `${e.tipo}: ${e.texto}` : e.tipo })))),
       );

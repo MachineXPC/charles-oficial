@@ -105,6 +105,31 @@ export function frasesDeConflito({ conflitos = [], sem_leitura = [] } = {}) {
   return frases;
 }
 
+// MIS-11: recorrências. Os dois formatos do agendador do Core (domain/agenda.py), nada de cron.
+const DIAS = ["seg", "ter", "qua", "qui", "sex", "sab", "dom"];
+const HORARIO_AGENDA = /^(diario|semanal)(?: (seg|ter|qua|qui|sex|sab|dom))? ([01]\d|2[0-3]):([0-5]\d)$/;
+
+/** Texto digitado → {erro, horario} normalizado ("diario 08:00" | "semanal seg 08:00"). */
+export function horarioDaRecorrencia(texto) {
+  const t = String(texto ?? "").trim().toLowerCase().split(/\s+/).join(" ");
+  const m = HORARIO_AGENDA.exec(t);
+  const erro = "Use 'diario HH:MM' ou 'semanal <seg..dom> HH:MM'.";
+  if (!m) return { erro, horario: null };
+  if (m[1] === "semanal" && !m[2]) return { erro: `No semanal, diga o dia (${DIAS.join(", ")}).`, horario: null };
+  if (m[1] === "diario" && m[2]) return { erro: "No diário não vai dia da semana.", horario: null };
+  return { erro: null, horario: t };
+}
+
+/** Recorrências cuja missão-modelo é `mid`, as ligadas primeiro. */
+export function recorrenciasDe(lista, mid) {
+  return (lista ?? []).filter((r) => r.modelo_id === mid).sort((a, b) => Number(b.ativa) - Number(a.ativa) || a.id - b.id);
+}
+
+/** Uma linha para a tela: "semanal seg 08:00 · ligada · última vez criou #12". */
+export function fraseRecorrencia(r) {
+  return [r.horario, r.ativa ? "ligada" : "desligada", r.ultima_missao ? `última vez criou #${r.ultima_missao}` : "ainda não criou"].join(" · ");
+}
+
 /** Formulário de nova missão → {erros, corpo} para POST /missoes. */
 export function corpoDaMissao(f) {
   const erros = [];

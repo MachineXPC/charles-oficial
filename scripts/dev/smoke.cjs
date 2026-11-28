@@ -515,6 +515,10 @@ const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".
     await p3.waitForSelector("#pin-dialog[open]", { timeout: 3000 });
     await p3.fill("#pin-segredo", password);
     await p3.click("#pin-dialog button[type=submit]");
+    // MIS-11: repetir a missão aberta (só cria a recorrência; nada é planejado sozinho).
+    await p3.fill("[data-componente='detalhe-missao'] [data-repetir] input", "semanal seg 08:00");
+    await p3.click("[data-componente='detalhe-missao'] [data-repetir] button:has-text('Repetir')");
+    await p3.waitForSelector("[data-componente='detalhe-missao'] [data-recorrencia]", { timeout: 8000 });
     await p3.click(acao("aceitar"), { timeout: 15000 }); // e "termina" em ~3 s
     await p3.waitForSelector("[data-componente='kanban-missoes'] [data-estado='entregue'] .missao", { timeout: 8000 });
     await p3.screenshot({ path: `${out}/15-v3-missao.png` });
