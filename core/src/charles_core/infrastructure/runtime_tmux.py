@@ -57,19 +57,33 @@ class RuntimeTmux:
         if codigo != 0:
             ultima = (saida.strip().splitlines() or ["sem detalhe"])[-1][:200]
             raise ConflictError(f"Não deu para criar a worktree: {ultima}")
-        codigo, saida = self._rodar(
-            "tmux",
-            "new-session",
-            "-d",
-            "-s",
-            sessao(pedido.nome),
-            "-c",
-            worktree,
-            "--",
-            *comando_claude(pedido, self._claude),
-        )
-        if codigo != 0:
+        if not self._abrir_sessao(pedido, worktree):
             raise ConflictError("Worktree criada, mas a sessão tmux não abriu. A worktree ficou (nada foi apagado).")
+
+    def continuar(self, pedido: PedidoInicio, worktree: str) -> None:
+        """Sessão nova na worktree que já existe (a missão sai do modo plan para a execução)."""
+        if self._rodar("git", "-C", worktree, "rev-parse", "--is-inside-work-tree")[0] != 0:
+            raise ConflictError(f"A worktree {worktree} não existe mais: nada para continuar.")
+        if not self._abrir_sessao(pedido, worktree):
+            raise ConflictError("A sessão tmux não abriu. A worktree ficou como estava.")
+
+    def _abrir_sessao(self, pedido: PedidoInicio, worktree: str) -> bool:
+        argv = ("tmux", "new-session", "-d", "-s", sessao(pedido.nome), "-c", worktree, "--")
+        return self._rodar(*argv, *comando_claude(pedido, self._claude))[0] == 0
+
+    def descartar(self, repo: str, branch: str, worktree: str, guardar_em: str) -> bool:
+        """MIS-05: guarda o que existe (commits da branch e, se houver, as mudanças não commitadas)
+        em refs/charles/... e só então remove a worktree e a branch. Nunca toca outra branch: quem
+        chama só passa `agent/missao-<id>`. Arquivos NÃO rastreados não entram no `stash create`."""
+        if not branch.startswith("agent/missao-") or not guardar_em.startswith("refs/charles/missoes/"):
+            raise ConflictError("Só dá para descartar a branch de uma missão.")
+        codigo, sha = self._rodar("git", "-C", worktree, "stash", "create", "missão revertida")
+        if codigo == 0 and sha.strip():
+            self._rodar("git", "-C", repo, "update-ref", f"{guardar_em}/wip", sha.strip())
+        if self._rodar("git", "-C", repo, "update-ref", f"{guardar_em}/branch", f"refs/heads/{branch}")[0] != 0:
+            return False  # sem guardar, não apaga nada
+        self._rodar("git", "-C", repo, "worktree", "remove", "--force", worktree)
+        return self._rodar("git", "-C", repo, "branch", "-D", branch)[0] == 0
 
     def interromper(self, agente: str) -> bool:
         return self._rodar("tmux", "send-keys", "-t", sessao(agente), "Escape")[0] == 0

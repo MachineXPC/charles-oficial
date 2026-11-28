@@ -110,6 +110,13 @@ class AgentesService:
         # Passo a passo da Cabine (CAB-03). Ligado pelo PassoAPassoService.
         self._passo_a_passo: Callable[[str], bool] = lambda _n: False
         self._pausar_passo: Callable[[str, str], None] = lambda _n, _m: None
+        # Missões (MIS-02/06): quem quer saber de cada evento já registrado. Devolve um aviso para a
+        # atividade, ou None. Roda DENTRO da trava daqui: não pode chamar métodos públicos deste
+        # serviço nem pegar a trava do ControleService (use pausar_pelo_charles).
+        self._observadores: list[Callable[[Evento, Agente, datetime], str | None]] = []
+
+    def ligar_observador(self, fn: Callable[[Evento, Agente, datetime], str | None]) -> None:
+        self._observadores.append(fn)
 
     def ligar_passos(self, ativo: Callable[[str], bool], pausar: Callable[[str, str], None]) -> None:
         """`pausar` é chamado DENTRO da trava daqui: não pode pegar a trava do ControleService."""
@@ -249,6 +256,11 @@ class AgentesService:
             self._atividade.append(Atividade(self._seq, ev.agente, agora, ev.tipo, texto))
             self._caixa_preta(ev.agente, ev.tipo.value, texto)
             topicos.add("atividade")
+        for observar in self._observadores:
+            aviso = observar(ev, novo, agora)
+            if aviso:
+                self._anotar(ev.agente, TipoEvento.AVISO, aviso)
+                topicos.add("atividade")
         return topicos
 
     # ------------------------------------------------------------ um tratador por tipo de evento

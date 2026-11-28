@@ -34,6 +34,7 @@ from .caixa_preta import caixa_preta_router
 from .controle import controle_router
 from .git import git_router
 from .middleware import AccessLogMiddleware, BodyLimitMiddleware, SecurityHeadersMiddleware
+from .missoes import missoes_router
 from .notas import notas_router
 from .oficina import oficina_router
 from .plano import plano_router
@@ -114,25 +115,29 @@ def create_app(container: Container) -> FastAPI:
         log.exception("erro inesperado", extra={"path": request.url.path})
         return _error(500, "internal_error", "Erro interno. Veja os logs do serviço.")
 
-    app.include_router(auth_router)
-    app.include_router(status_router)
-    app.include_router(tasks_router)
-    app.include_router(agentes_router)
-    app.include_router(controle_router)
-    app.include_router(preferencias_router)
-    app.include_router(plano_router)
-    app.include_router(caixa_preta_router)
-    app.include_router(busca_router)
-    app.include_router(notas_router)
-    app.include_router(regras_router)
-    app.include_router(uso_router)
-    app.include_router(relatorios_router)
-    app.include_router(auditoria_router)
-    app.include_router(revisao_router)
-    app.include_router(oficina_router)
-    app.include_router(git_router)
-    app.include_router(workspace_router)
-    app.include_router(internal_router)
+    for router in (
+        auth_router,
+        status_router,
+        tasks_router,
+        agentes_router,
+        controle_router,
+        preferencias_router,
+        plano_router,
+        caixa_preta_router,
+        busca_router,
+        notas_router,
+        regras_router,
+        uso_router,
+        relatorios_router,
+        auditoria_router,
+        revisao_router,
+        oficina_router,
+        git_router,
+        missoes_router,
+        workspace_router,
+        internal_router,
+    ):
+        app.include_router(router)
 
     @app.get("/bancada/{resto:path}", include_in_schema=False)
     async def bancada_antiga(resto: str, p: str | None = None) -> RedirectResponse:

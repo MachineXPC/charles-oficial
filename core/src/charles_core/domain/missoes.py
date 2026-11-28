@@ -301,6 +301,99 @@ def problema(
     return None
 
 
+# ------------------------------------------------------------------ relatório de entrega (MIS-04)
+@dataclass(frozen=True, slots=True)
+class ArquivoMudado:
+    caminho: str
+    adicionadas: int
+    removidas: int
+    novo: bool = False
+    apagado: bool = False
+
+
+def montar_relatorio(
+    m: Missao,
+    plano: Sequence[str],
+    arquivos: Sequence[ArquivoMudado],
+    testes: Sequence[tuple[str, bool]],
+    decisoes: Sequence[tuple[str, str, str]],
+    fora_das_pastas: Sequence[str] = (),
+) -> dict[str, object]:
+    """O que mudou, testes que o DANIEL rodou (nada roda sozinho, R2), riscos e como desfazer.
+
+    `testes` = (nome, passou); `decisoes` = (resumo, risco, status) dos pedidos do agente. Tudo
+    já veio sanitizado de quem chama (diff e decisões passam por limpar_texto na entrada)."""
+    riscos: list[str] = []
+    altos = [r for r, risco, _ in decisoes if risco in ("alto", "irreversivel")]
+    if altos:
+        riscos.append(f"{len(altos)} pedido(s) de risco alto/irreversível durante a missão.")
+    negados = [r for r, _, status in decisoes if status == "negada"]
+    if negados:
+        riscos.append(f"{len(negados)} pedido(s) negado(s): confira se o agente contornou.")
+    if fora_das_pastas:
+        riscos.append("Arquivos fora das pastas da coleira: " + ", ".join(fora_das_pastas[:10]) + ".")
+    if not testes:
+        riscos.append("Nenhuma verificação foi rodada (testes/lint/tipos são acionados por você).")
+    elif not all(ok for _, ok in testes):
+        riscos.append("Há verificação falhando.")
+    return {
+        "missao": m.id,
+        "titulo": m.dados.titulo,
+        "criterios": list(m.dados.criterios),
+        "plano": list(plano),
+        "arquivos": [
+            {
+                "caminho": a.caminho,
+                "adicionadas": a.adicionadas,
+                "removidas": a.removidas,
+                "novo": a.novo,
+                "apagado": a.apagado,
+            }
+            for a in arquivos
+        ],
+        "total": {
+            "arquivos": len(arquivos),
+            "adicionadas": sum(a.adicionadas for a in arquivos),
+            "removidas": sum(a.removidas for a in arquivos),
+        },
+        "testes": [{"nome": n, "ok": ok} for n, ok in testes],
+        "riscos": riscos,
+        "desfazer": (
+            f"Aceitar não faz merge: o trabalho está na branch {m.branch or 'da missão'}. Para jogar fora, "
+            "use Reverter (PIN): a worktree e a branch saem, mas ficam guardadas em "
+            f"refs/charles/missoes/{m.id}/ (dá para recuperar com git branch <nome> <ref>)."
+        ),
+    }
+
+
+def relatorio_markdown(r: dict[str, object]) -> str:
+    """Exportação (NUC-32). Recebe o que `montar_relatorio` devolveu (já sanitizado)."""
+    linhas = [f"# Missão #{r['missao']}: {r['titulo']}", ""]
+    criterios = r.get("criterios") or []
+    if isinstance(criterios, list) and criterios:
+        linhas += ["## Critérios de aceite", *(f"- {c}" for c in criterios), ""]
+    total = r.get("total")
+    if isinstance(total, dict):
+        linhas += [
+            "## O que mudou",
+            f"{total['arquivos']} arquivo(s), +{total['adicionadas']} −{total['removidas']}",
+        ]
+    arquivos = r.get("arquivos")
+    if isinstance(arquivos, list):
+        linhas += [f"- `{a['caminho']}` +{a['adicionadas']} −{a['removidas']}" for a in arquivos]
+    testes = r.get("testes")
+    linhas += ["", "## Verificações"]
+    if isinstance(testes, list) and testes:
+        linhas += [f"- {t['nome']}: {'ok' if t['ok'] else 'FALHOU'}" for t in testes]
+    else:
+        linhas.append("- nenhuma rodada")
+    riscos = r.get("riscos")
+    linhas += ["", "## Riscos"]
+    linhas += [f"- {x}" for x in riscos] if isinstance(riscos, list) and riscos else ["- nenhum apontado"]
+    linhas += ["", "## Como desfazer", str(r.get("desfazer", ""))]
+    return "\n".join(linhas) + "\n"
+
+
 # ------------------------------------------------------------------ dependências (MIS-08)
 def criaria_ciclo(arestas: Iterable[tuple[int, int]], nova: tuple[int, int]) -> bool:
     """`(a, b)` = "a depende de b". A nova aresta fecha um ciclo se b já chega em a."""

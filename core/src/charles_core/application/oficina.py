@@ -83,6 +83,54 @@ class OficinaService:
         modelo: str | None = None,
         ensaio: bool = False,
     ) -> Inicio:
+        pedido, repo, worktree = self._preparar(nome, repositorio, tarefa, escopo, travados, modelo, ensaio)
+        if worktree.exists():
+            raise ConflictError(f"A pasta {worktree} já existe: escolha outro nome (nada é sobrescrito).")
+        self._runtime.iniciar(pedido, str(worktree))
+        if self._travar is not None:
+            for caminho in pedido.travados:  # além do aviso no prompt, a regra que nega e o alerta no diff
+                self._travar(pedido.nome, caminho, quem)
+        tipo = "ensaio (só planeja)" if pedido.ensaio else "agente"
+        self._auditoria.record(
+            "oficina_iniciar", self._clock.now(), None, f"{quem} iniciou {tipo} {pedido.nome} em {repo.name}"[:300]
+        )
+        self._barramento.publicar("agentes", "atividade")
+        return Inicio(pedido, str(worktree))
+
+    def continuar(
+        self,
+        nome: str,
+        repositorio: str,
+        tarefa: str,
+        quem: str,
+        *,
+        escopo: list[str] | None = None,
+        modelo: str | None = None,
+        ensaio: bool = False,
+    ) -> Inicio:
+        """Sessão nova na worktree do agente, que já existe (Missão: do plano para a execução). A
+        sessão anterior precisa ter sido encerrada antes; as travas já estão no lugar."""
+        pedido, repo, worktree = self._preparar(nome, repositorio, tarefa, escopo, None, modelo, ensaio)
+        self._runtime.continuar(pedido, str(worktree))
+        self._auditoria.record(
+            "oficina_continuar", self._clock.now(), None, f"{quem} continuou {pedido.nome} em {repo.name}"[:300]
+        )
+        self._barramento.publicar("agentes", "atividade")
+        return Inicio(pedido, str(worktree))
+
+    def worktree_de(self, nome: str) -> str | None:
+        return str(self._worktrees / validar_nome(nome)) if self._worktrees is not None else None
+
+    def _preparar(
+        self,
+        nome: str,
+        repositorio: str,
+        tarefa: str,
+        escopo: list[str] | None,
+        travados: list[str] | None,
+        modelo: str | None,
+        ensaio: bool,
+    ) -> tuple[PedidoInicio, Path, Path]:
         if not self._runtime.disponivel:
             raise ValidationFailedError("Sem runtime: configure [agentes] executor_prefixo (ADR-30).")
         if not self._repositorios or self._worktrees is None:
@@ -96,19 +144,7 @@ class OficinaService:
             raise ConflictError(f"Limite de {limite} agentes simultâneos. Encerre um antes de iniciar outro.")
         if pedido.nome in self._runtime.sessoes():
             raise ConflictError(f"Já existe uma sessão '{pedido.nome}'.")
-        worktree = self._worktrees / pedido.nome
-        if worktree.exists():
-            raise ConflictError(f"A pasta {worktree} já existe: escolha outro nome (nada é sobrescrito).")
-        self._runtime.iniciar(pedido, str(worktree))
-        if self._travar is not None:
-            for caminho in pedido.travados:  # além do aviso no prompt, a regra que nega e o alerta no diff
-                self._travar(pedido.nome, caminho, quem)
-        tipo = "ensaio (só planeja)" if pedido.ensaio else "agente"
-        self._auditoria.record(
-            "oficina_iniciar", self._clock.now(), None, f"{quem} iniciou {tipo} {pedido.nome} em {repo.name}"[:300]
-        )
-        self._barramento.publicar("agentes", "atividade")
-        return Inicio(pedido, str(worktree))
+        return pedido, repo, self._worktrees / pedido.nome
 
     def assumir(self, agente: str, quem: str) -> str:
         """Pausa + interrompe. Devolve o comando para entrar na sessão (terminal do Daniel)."""

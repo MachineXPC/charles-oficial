@@ -66,12 +66,19 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   pastas/ferramentas/horário, detector de loop/trava/estouro, ciclos, tarefa por modelo fixo;
   `infrastructure/missoes.py`; propriedade testada: só se chega em `executando` passando pelo
   portão do plano).
-- **Próximo passo exato:** **5b** o maestro `application/missoes.py` (criar, planejar = iniciar
-  agente `missao-<id>` pela Oficina em ensaio/modo plan, plano pronto no `Stop` do agente ⇒
-  `aguardando_plano`, aprovar com PIN ⇒ copiar o TodoWrite para `missao_plano` e reiniciar em modo
-  default com a tarefa de execução, terminou ⇒ `em_revisao` + relatório, aceitar, reverter =
-  apagar só a branch `agent/missao-<id>` via `GitPort` com PIN), escopos `missoes:read`/
-  `missoes:write` (painel apenas para write), rotas `api/missoes.py`, tópico SSE `missoes`.
+- 5b feito (maestro `application/missoes.py` + `api/missoes.py`: planejar em modo plan pela
+  Oficina, `Stop` ⇒ plano pronto / terminou, aprovar com PIN copia o TodoWrite e abre sessão nova
+  em modo default na MESMA worktree (`RuntimeAgentes.continuar`), relatório de entrega (JSON e
+  `.md`), aceitar sem merge, reverter com PIN + confirmação guardando `refs/charles/missoes/<id>/`
+  antes de apagar a branch (`RuntimeAgentes.descartar`), pausa automática por loop/coleira/
+  orçamento no evento e por trava quando alguém lista as missões; escopos `missoes:read`
+  (token pode) e `missoes:write` (só painel); SSE `missoes`; demo: o agente de missão planeja e
+  termina sozinho depois de 3 s).
+- **Próximo passo exato:** **5c** telas da Missão: componentes `kanban-missoes` (colunas por estado,
+  criar missão), `detalhe-missao` (objetivo, plano, botões da transição certa: aprovar com PIN,
+  reverter com PIN + confirmação, linha do tempo), `relatorio-entrega`, `feito-sozinho`
+  (decisões aprovadas pelo modo); regras puras testadas em Node; passo no smoke. Depois MIS-07
+  resumo da manhã e o MCP somente leitura (`charles_missoes`).
   Pendência transversal: rodar `make demo` + `make smoke` num lugar com Chromium.
 - A busca de **arquivos** (ripgrep em raízes permitidas, parte
   do NUC-11) ficou para depois, atrás de uma porta.
@@ -113,7 +120,8 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 | OFI-08 | ★ | backend: stage/unstage por trecho, status, branches, log, blame, worktrees, commit do Daniel (sem hooks, sem push); falta a tela | Etapa 4d |
 | OFI-07 | ★ | backend: `GET /log` (agente, tipos, texto literal, `depois_de` para ao vivo), sanitizado de novo na saída; falta a tela | Etapa 4c |
 | OFI-05 | ★ | backend: trava = regra negar + aviso + marca no diff (limite do Bash documentado); falta a tela | Etapa 4b |
-| MIS-01/02/03/06/08 | ★/● | domínio + banco: estados, portão do plano, coleira, detector, ciclos; falta o maestro | Etapa 5a |
+| MIS-01/02/03/06/08 | ★/● | domínio + banco: estados, portão do plano, coleira, detector, ciclos | Etapa 5a |
+| MIS-01…06, 08 | ★/● | backend completo (maestro, rotas, PIN, relatório, reverter guardando refs, pausa automática); falta a tela | Etapa 5b |
 | OFI-11 | ● | console da API no front: só GET de lista fechada, segredos escondidos, testado | Etapa 4h |
 | OFI-02/09/13/14/15/16/18/20/21 | ★/● | **adiados** (ver Sugestões); OFI-02 fica atrás do `RuntimeAgentes` (attach pelo comando do "assumir") | — |
 | OFI-19 | ● | caixa de ferramentas no front (sem rede), funções puras testadas | Etapa 4g |
@@ -180,6 +188,15 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - 2g — Agendador próprio (dois formatos, regex fechada), estado em `agentes_config` (sem migração
   nova), marcado antes de rodar; atraso roda uma vez; primeira partida espera o próximo horário.
   O resumo de agentes é separado do `daily_summary` da V2 (que avisa saúde/infra). ADR-28.
+- 5b — Plano → execução = **encerrar a sessão do plano e abrir outra** em modo `default` na mesma
+  worktree (o Claude Code não sai do modo `plan` por fora; confiar no `ExitPlanMode` seria
+  comportamento não confirmado). Reverter **guarda antes** a ponta da branch e as mudanças não
+  commitadas (`stash create`) em `refs/charles/missoes/<id>/` — arquivos não rastreados se perdem
+  (limite documentado). O detector roda dentro da trava do AgentesService, então só pausa pela via
+  sem trava (`pausar_pelo_charles`); a "trava" (sem evento há 15 min) é conferida ao listar as
+  missões, nunca enquanto o agente espera uma decisão sua (sem laço de fundo, R12). Tempo ativo
+  do orçamento = desde o início da sessão (aproximação). Missão dependente só planeja depois da
+  outra ser entregue.
 - 5a — Migração das missões é a **017** (a spec dizia 009). Pausar/retomar guardam
   `antes_da_pausa` (planejando|executando): retomar volta exatamente para lá, sem adivinhar. A
   coleira **pausa** quando o agente sai dela (nunca nega: R2). Nome do agente da missão fixo
@@ -261,6 +278,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - Após 4e: 610 Python, `node --test` 42 passando.
 - Após 4h: 610 Python, `node --test` 58 passando.
 - Após 5a: 623 Python, `node --test` 58 passando.
+- Após 5b: 630 Python, `node --test` 58 passando. Custo: até 400 ações por missão em memória.
 - Após 4f: 610 Python, `node --test` 48 passando. Front novo: ~14 KB de JS (5 componentes + regras).
 - Após 4d: 605 Python, `node --test` 42 passando.
 - Após 4c: 601 Python, `node --test` 42 passando. Custo: nenhum armazenamento novo (lê a caixa-preta).
@@ -284,6 +302,9 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - `RuntimeTmux` inteiro (git worktree + tmux + `claude --permission-mode`) com sudo, tmux e Claude
   Code reais; flags do Claude Code (`--permission-mode default|plan`, `--model`) conferidas só pela
   documentação. Testado com um executor que grava os comandos.
+- `RuntimeTmux.continuar` e `.descartar` (missões) com git/tmux reais: só testados com executor
+  que grava os comandos.
+- O fluxo da missão com o Claude Code real: o `Stop` no modo `plan` vir depois do TodoWrite.
 - `ExecutorComPrefixo` com `sudo -n -u agentes` real (testado só com `env` como prefixo).
 - `git_cli.py` nas worktrees reais dos agentes (dono diferente do Core → o git pode exigir
   `safe.directory`; permissão de escrita do usuário do Core na worktree).

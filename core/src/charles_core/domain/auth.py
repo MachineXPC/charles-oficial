@@ -29,12 +29,14 @@ class Scope(StrEnum):
     AGENTES_REPORT = "agentes:report"  # só para o hook dos agentes relatar o que fazem
     AGENTES_DECIDE = "agentes:decide"  # aprovar/negar, responder, trocar o modo, falar com os agentes
     AGENTES_CONTROLE = "agentes:controle"  # PARAR, retomar, encerrar, pânico (V3)
+    MISSOES_READ = "missoes:read"  # ver missões, plano e relatório (o MCP somente leitura pode ter)
+    MISSOES_WRITE = "missoes:write"  # criar, planejar, aprovar, aceitar, reverter (V3, só painel)
 
 
 ALL_SCOPES = frozenset(Scope)
 # Escopos só do painel (pessoa logada e desbloqueada): nenhum token, nem o do MCP, recebe.
 # Decidir e controlar os agentes é do Daniel: um agente nunca aprova nem retoma a si mesmo.
-PAINEL_SCOPES = frozenset({Scope.TERMINAL, Scope.AGENTES_DECIDE, Scope.AGENTES_CONTROLE})
+PAINEL_SCOPES = frozenset({Scope.TERMINAL, Scope.AGENTES_DECIDE, Scope.AGENTES_CONTROLE, Scope.MISSOES_WRITE})
 TOKEN_GRANTABLE_SCOPES = ALL_SCOPES - PAINEL_SCOPES
 # Sessões do painel nunca relatam eventos de agente: isso é só do token do hook.
 SESSION_SCOPES = ALL_SCOPES - {Scope.AGENTES_REPORT}

@@ -40,6 +40,12 @@ class SemRuntime:
     def sessoes(self) -> list[str]:
         return []
 
+    def continuar(self, pedido: PedidoInicio, worktree: str) -> None:
+        raise ValidationFailedError(SEM_RUNTIME)
+
+    def descartar(self, repo: str, branch: str, worktree: str, guardar_em: str) -> bool:
+        return False
+
 
 class RuntimeFalso:
     def __init__(
@@ -51,6 +57,8 @@ class RuntimeFalso:
         self.encerrados: list[str] = []
         self.iniciados: list[tuple[list[str], str]] = []  # (comando, worktree)
         self.textos: list[tuple[str, str]] = []
+        self.continuados: list[tuple[list[str], str]] = []
+        self.descartados: list[tuple[str, str, str, str]] = []  # (repo, branch, worktree, ref guardado)
         self._vivas: set[str] = set()
         self._ao_encerrar = ao_encerrar
         self._ao_iniciar = ao_iniciar
@@ -84,3 +92,15 @@ class RuntimeFalso:
 
     def sessoes(self) -> list[str]:
         return sorted(self._vivas)
+
+    def continuar(self, pedido: PedidoInicio, worktree: str) -> None:
+        if pedido.nome in self._vivas:
+            raise ValidationFailedError(f"Já existe uma sessão '{pedido.nome}'.")
+        self.continuados.append((comando_claude(pedido), worktree))
+        self._vivas.add(pedido.nome)
+        if self._ao_iniciar is not None:
+            self._ao_iniciar(pedido, worktree)
+
+    def descartar(self, repo: str, branch: str, worktree: str, guardar_em: str) -> bool:
+        self.descartados.append((repo, branch, worktree, guardar_em))
+        return True

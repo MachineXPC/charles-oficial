@@ -5,7 +5,9 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import itertools
 import logging
+import threading
 from collections.abc import Callable
 
 from ..application.agentes import AgentesService
@@ -198,11 +200,40 @@ def encerrar_demo(agentes: AgentesService, nome: str) -> None:
     agentes.registrar(_ev(nome, TipoEvento.FIM, sessao=atual.sessao if atual else f"demo-{nome}"))
 
 
+_SESSOES_DEMO = itertools.count(1)
+MISSAO_DEMO_ATRASO = 3.0  # segundos até o agente de missão da demo "planejar" ou "terminar"
+PLANO_MISSAO_DEMO = ("Ler os arquivos do escopo", "Fazer a mudança pedida", "Conferir os critérios de aceite")
+
+
 def iniciar_demo(agentes: AgentesService, nome: str, worktree: str, tarefa: str) -> None:
     """O runtime falso "inicia" um agente pela Oficina: na demo, ele aparece como um de verdade (o
-    hook relataria o início e o pedido)."""
-    agentes.registrar(_ev(nome, TipoEvento.INICIO, worktree=worktree, sessao=f"oficina-{nome}"))
-    agentes.registrar(_ev(nome, TipoEvento.PEDIDO, worktree=worktree, sessao=f"oficina-{nome}", resumo=tarefa))
+    hook relataria o início e o pedido). Cada início é uma sessão nova, como no Claude Code."""
+    sessao = f"oficina-{nome}-{next(_SESSOES_DEMO)}"
+    agentes.registrar(_ev(nome, TipoEvento.INICIO, worktree=worktree, sessao=sessao))
+    agentes.registrar(_ev(nome, TipoEvento.PEDIDO, worktree=worktree, sessao=sessao, resumo=tarefa))
+    atraso = MISSAO_DEMO_ATRASO  # lido agora: os testes zeram para mandar os eventos à mão
+    if nome.startswith("missao-") and atraso > 0:
+        # Depois, fora da trava de quem iniciou (o maestro ainda está gravando a transição).
+        planejando = "PLANEJAMENTO" in tarefa
+        t = threading.Timer(atraso, _missao_demo, (agentes, nome, sessao, worktree, planejando))
+        t.daemon = True
+        t.start()
+
+
+def _missao_demo(agentes: AgentesService, nome: str, sessao: str, worktree: str, planejando: bool) -> None:
+    """Planejar = mandar o TodoWrite e parar; executar = duas ações, o plano feito e parar."""
+    try:
+        if planejando:
+            plano = tuple(Passo(t, EstadoPasso.PENDENTE) for t in PLANO_MISSAO_DEMO)
+            agentes.registrar(_ev(nome, TipoEvento.PLANO, sessao=sessao, worktree=worktree, plano=plano))
+        else:
+            agentes.registrar(_ev(nome, TipoEvento.ACAO, sessao=sessao, ferramenta="Read", resumo="Read README.md"))
+            agentes.registrar(_ev(nome, TipoEvento.ACAO, sessao=sessao, ferramenta="Edit", resumo="Edit README.md"))
+            plano = tuple(Passo(t, EstadoPasso.FEITO) for t in PLANO_MISSAO_DEMO)
+            agentes.registrar(_ev(nome, TipoEvento.PLANO, sessao=sessao, worktree=worktree, plano=plano))
+        agentes.registrar(_ev(nome, TipoEvento.PARADO, sessao=sessao, worktree=worktree))
+    except Exception:
+        log.exception("demo da missão falhou")
 
 
 async def simular(

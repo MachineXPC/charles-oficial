@@ -24,6 +24,7 @@ from .application.caixa_preta import CaixaPretaService
 from .application.controle import ControleService
 from .application.git_oficina import GitOficinaService
 from .application.internet import InternetMonitor
+from .application.missoes import MissoesService
 from .application.monitoring import MonitoringService, SondaSnapshots
 from .application.network import NetworkService
 from .application.notas import NotasService
@@ -92,6 +93,7 @@ from .infrastructure.executor import ExecutorComPrefixo, ExecutorDemo
 from .infrastructure.geoip import build_geolocator
 from .infrastructure.git_cli import GitCli
 from .infrastructure.inspetor import BancoSomenteLeitura, InspetorProc
+from .infrastructure.missoes import SqliteMissoesRepository
 from .infrastructure.notas import SqliteNotasRepository
 from .infrastructure.passos import SqlitePassoAPasso
 from .infrastructure.plano import SqlitePlanoRepository
@@ -153,6 +155,7 @@ class Container:
     git_oficina: GitOficinaService
     inspetor: InspetorPort
     banco: BancoLeituraPort
+    missoes: MissoesService
     barramento: Barramento
     workspace: WorkspaceService
     notifications: NotificationService | None = None
@@ -293,10 +296,8 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
     regras = RegrasService(SqliteRegrasRepository(db), clock, barramento, SqliteAuditLog(db))
     notas = NotasService(SqliteNotasRepository(db), clock, barramento, SqliteAuditLog(db))
     agentes.ligar_regras(regras.avaliar)
-    # Cabine e Oficina (V3): a revisão e as travas são usadas por mais de um caso de uso.
-    revisao, travas = (
-        build_revisao(settings, db, agentes, controle, barramento),
-        TravasService(SqliteTravas(db), regras, agentes, clock, barramento),
+    revisao, travas, verificacoes, oficina, missoes = build_trabalho(
+        settings, db, agentes, controle, runtime, regras, barramento
     )
     container = Container(
         settings=settings,
@@ -340,8 +341,9 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
         relatorios=RelatoriosService(agentes, caixa_preta, notas, clock),
         auditoria=AuditoriaService(SqliteAuditLog(db)),
         revisao=revisao,
-        verificacoes=build_verificacoes(settings, db, revisao, barramento),
-        oficina=build_oficina(settings, db, runtime, agentes, controle, barramento, travas),
+        verificacoes=verificacoes,
+        oficina=oficina,
+        missoes=missoes,
         travas=travas,
         inspetor=InspetorProc(settings.agentes.inspetor_discos),
         banco=BancoSomenteLeitura(settings.database.path),
@@ -460,6 +462,37 @@ def build_agentes(
     )
     agentes.ligar_limite(settings.agentes.max_simultaneos, controle.pausar_por_limite)
     return agentes, controle, runtime
+
+
+def build_trabalho(
+    settings: Settings,
+    db: Database,
+    agentes: AgentesService,
+    controle: ControleService,
+    runtime: RuntimeAgentes,
+    regras: RegrasService,
+    barramento: Barramento,
+) -> tuple[RevisaoService, TravasService, VerificacoesService, OficinaService, MissoesService]:
+    """Cabine, Oficina e Missão (V3): revisão, travas e Oficina são usadas por mais de um sistema
+    (a Missão inicia e continua os agentes pela Oficina e lê o diff pela revisão)."""
+    clock = SystemClock()
+    revisao = build_revisao(settings, db, agentes, controle, barramento)
+    travas = TravasService(SqliteTravas(db), regras, agentes, clock, barramento)
+    verificacoes = build_verificacoes(settings, db, revisao, barramento)
+    oficina = build_oficina(settings, db, runtime, agentes, controle, barramento, travas)
+    missoes = MissoesService(
+        SqliteMissoesRepository(db),
+        oficina,
+        controle,
+        agentes,
+        runtime,
+        revisao,
+        verificacoes,
+        clock,
+        barramento,
+        SqliteAuditLog(db),
+    )
+    return revisao, travas, verificacoes, oficina, missoes
 
 
 def build_caixa_preta(settings: Settings, db: Database, agentes: AgentesService) -> CaixaPretaService:
