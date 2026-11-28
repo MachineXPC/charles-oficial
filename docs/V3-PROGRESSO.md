@@ -199,6 +199,10 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   pedido. Testes Python (inclui link simbólico real em pasta temporária) e Node; passo no smoke —
   **não rodado**). Único "em construção" restante: `preview` (CAB-16 — exige `frame-src` na CSP,
   fazer com o Daniel).
+- 8z feito (MIS-14 mapa de impacto no relatório de entrega: partes tocadas pela pasta de 1º nível
+  — regra pura testada — e, sob pedido, "quem depende" pelo grafo de código da worktree da missão.
+  Sem "serviços afetados": não há mapa pasta → serviço, então não se inventa. Tela **não
+  validada**).
 - **Próximo passo exato (precisa do Daniel / de navegador):** seguir o roteiro de Bloqueios →
   "Virada para a V3": instalar o Chromium do Playwright, `make demo` + `make smoke`, corrigir o que
   falhar, medir o RSS do Core (repouso e com 16 SSE + 3 agentes), e só então trocar o padrão `ui`
@@ -307,6 +311,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 | NUC-20 | ★ | Infra da V2 (nós, histórico, serviços, internet, armazenamento, conexões, alertas) dentro da V3 — **não validada no navegador** | Etapa 8q |
 | NUC-05 / NUC-09 tela | ★/● | auditoria com filtros + conferir/exportar a caixa-preta — **não validada no navegador** | Etapa 8r |
 | MIS-16 | ● | placar só com contagens reais (missões 30 dias + uso por agente 7 dias) — tela **não validada no navegador** | Etapa 8u |
+| MIS-14 | ● | mapa de impacto (partes tocadas + quem depende, sem serviços inventados) — **não validado no navegador** | Etapa 8z |
 | CAB-12 | ● | grafo de código (ast + import relativo, impacto do diff) — leitor em disco testado em pasta temporária; worktree real de outro usuário e tela **não validadas** | Etapa 8y |
 | MIS-08 grafo | ● | grafo de dependências desenhado (SVG) — **não validado no navegador** | Etapa 8x |
 | gantt (Missão, etapa 5) | ● | linha do tempo por estado só com transições reais — tela **não validada no navegador** | Etapa 8w |
@@ -556,7 +561,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - **Missão ● adiados** (o fluxo ★ ficou completo; estes ampliam):
   - ~~MIS-08 grafo desenhado~~ (lista na 8n, Gantt na 8w, grafo na 8x).
   - MIS-09 equipe com papéis, MIS-10 pipeline de entrega, ~~MIS-11 recorrentes~~ (feito na 8l),
-    ~~MIS-12 templates~~ (feito na 8j), ~~MIS-13~~ (feito na 8k; falta comparar com a base da branch, não só o não commitado) conflitos entre missões, MIS-14 mapa de impacto, MIS-15
+    ~~MIS-12 templates~~ (feito na 8j), ~~MIS-13~~ (feito na 8k; falta comparar com a base da branch, não só o não commitado) conflitos entre missões, ~~MIS-14 mapa de impacto~~ (8z), MIS-15
     (= ensaio, já é o planejar), MIS-16 placar, MIS-17 janela/modo noturno (a coleira já tem
     horário), ~~MIS-18 modo foco~~ (feito na 8m), ~~MIS-16 placar~~ (feito na 8u).
   - ~~`radar-faixa` e `agenda` da Missão~~ (feitos na 8s/8t).

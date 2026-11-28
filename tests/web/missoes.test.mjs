@@ -7,6 +7,7 @@ import {
   duracaoCurta,
   GRAFO,
   layoutGrafo,
+  partesAfetadas,
   linhasDoPlacar,
   usoPorAgente,
   quandoAgenda,
@@ -31,6 +32,21 @@ import {
   progresso,
   rotuloEstado,
 } from "../../web/js/componentes/missoes/regras.js";
+
+test("MIS-14: partes afetadas pela pasta de primeiro nível, mais linhas primeiro", () => {
+  const p = partesAfetadas([
+    { caminho: "core/a.py", adicionadas: 3, removidas: 1 },
+    { caminho: "core/b/c.py", adicionadas: 1, removidas: 0 },
+    { caminho: "README.md", adicionadas: 10, removidas: 0 },
+    { caminho: "web/x.js" },
+  ]);
+  assert.deepEqual(p, [
+    { parte: "raiz", arquivos: 1, linhas: 10 },
+    { parte: "core/", arquivos: 2, linhas: 5 },
+    { parte: "web/", arquivos: 1, linhas: 0 },
+  ]);
+  assert.deepEqual(partesAfetadas(undefined), []);
+});
 
 test("grafo: pré-requisito à esquerda, quem espera, soltas e ligações prontas", () => {
   const missoes = [

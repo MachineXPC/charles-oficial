@@ -277,6 +277,25 @@ export function feitasSozinho(decisoes, max = 30) {
   return (decisoes ?? []).filter((d) => String(d.resolvida_por ?? "").startsWith("modo")).slice(0, max);
 }
 
+// ------------------------------------------------------------------ mapa de impacto (MIS-14)
+/**
+ * Partes do repositório que a entrega toca: a pasta de primeiro nível de cada arquivo (ou "raiz"),
+ * com quantos arquivos e linhas. É o que dá para afirmar sem adivinhar — nada de "serviço X cai",
+ * porque o Charles não tem um mapa de pasta → serviço.
+ */
+export function partesAfetadas(arquivos) {
+  const por = new Map();
+  for (const a of arquivos ?? []) {
+    const partes = String(a.caminho).split("/");
+    const parte = partes.length > 1 ? `${partes[0]}/` : "raiz";
+    const p = por.get(parte) ?? { parte, arquivos: 0, linhas: 0 };
+    p.arquivos += 1;
+    p.linhas += (a.adicionadas ?? 0) + (a.removidas ?? 0);
+    por.set(parte, p);
+  }
+  return [...por.values()].sort((x, y) => y.linhas - x.linhas || x.parte.localeCompare(y.parte));
+}
+
 // ------------------------------------------------------------------ grafo de dependências (MIS-08)
 export const GRAFO = { largura: 190, altura: 46, folgaX: 60, folgaY: 16, margem: 12, max: 60, tituloMax: 24 };
 const TOM_NO = { executando: "g", planejando: "g", entregue: "g", aguardando_plano: "a", em_revisao: "a", pausada: "a" };
