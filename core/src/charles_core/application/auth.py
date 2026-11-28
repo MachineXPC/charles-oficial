@@ -247,6 +247,17 @@ class AuthService:
         self._sessions.set_lock(session_id, True, session.pin_failures)
         self._audit.record("session_locked", self._clock.now(), session.ip, session.kind.value)
 
+    def lock_all(self) -> int:
+        """Pânico: trava todas as sessões abertas (todas as janelas caem no modo vitrine)."""
+        now = self._clock.now()
+        travadas = 0
+        for session in self._sessions.list_active(now):
+            if not session.locked:
+                self._sessions.set_lock(session.id, True, session.pin_failures)
+                travadas += 1
+        self._audit.record("sessions_locked_all", now, None, f"{travadas} sessão(ões)")
+        return travadas
+
     def unlock(self, session_id: str, secret: str, ip: str) -> None:
         session = self._require_session(session_id)
         self._verificar_segredo(session, secret, ip, manter_bloqueio=True)

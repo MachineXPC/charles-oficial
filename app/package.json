@@ -1,7 +1,7 @@
 {
   "name": "charles-app",
-  "version": "2.0.0",
-  "description": "Charles V2 em tela cheia: hub no monitor principal e satélites nos outros (cliente leve: o Charles roda no servidor).",
+  "version": "3.0.0",
+  "description": "Charles 3.0 em tela cheia: hub no monitor principal e satélites nos outros (cliente leve: o Charles roda no servidor).",
   "private": true,
   "main": "main.js",
   "license": "UNLICENSED",

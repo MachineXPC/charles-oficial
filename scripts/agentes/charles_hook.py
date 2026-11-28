@@ -211,7 +211,7 @@ def ler_token() -> str:
     return arquivo.read_text(encoding="utf-8").strip()
 
 
-def _pedir(caminho: str, corpo: dict[str, Any] | None = None) -> tuple[int, Any]:
+def _pedir(caminho: str, corpo: dict[str, Any] | None = None, timeout: float = TIMEOUT) -> tuple[int, Any]:
     """Uma chamada ao Core com o token do hook. Devolve (status HTTP, JSON da resposta ou None)."""
     url = validar_url(os.environ.get("CHARLES_URL", ""))
     req = urllib.request.Request(  # noqa: S310 - esquema conferido em validar_url
@@ -220,7 +220,7 @@ def _pedir(caminho: str, corpo: dict[str, Any] | None = None) -> tuple[int, Any]
         method="GET" if corpo is None else "POST",
         headers={"Content-Type": "application/json", "Authorization": f"Bearer {ler_token()}"},
     )
-    with urllib.request.urlopen(req, timeout=TIMEOUT, context=_contexto_ssl(url)) as resp:  # noqa: S310
+    with urllib.request.urlopen(req, timeout=timeout, context=_contexto_ssl(url)) as resp:  # noqa: S310
         bruto = resp.read()
         return int(resp.status), (json.loads(bruto) if bruto else None)
 
@@ -306,6 +306,53 @@ def retirar_mensagens(agente: str, espera: float, intervalo: float = 3.0) -> lis
         time.sleep(intervalo)
 
 
+# ------------------------------------------------------------------ V3: PARAR (pausa cooperativa)
+TIMEOUT_PAUSA = 1.5
+
+
+def consultar_controle(agente: str, timeout: float = TIMEOUT_PAUSA) -> dict[str, Any] | None:
+    """Pergunta ao Core se este agente está pausado. Core fora do ar ou lento = None (não trava)."""
+    caminho = f"/api/v1/agentes/controle?{urllib.parse.urlencode({'agente': agente})}"
+    try:
+        _, info = _pedir(caminho, timeout=timeout)
+    except (OSError, ValueError):
+        return None
+    return info if isinstance(info, dict) else None
+
+
+def saida_pausa(info: dict[str, Any] | None) -> dict[str, Any] | None:
+    """PreToolUse com o agente pausado: a ferramenta é recusada e o Claude lê o motivo."""
+    if not info or not info.get("pausado"):
+        return None
+    return {
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": str(info.get("mensagem") or "O Daniel pausou este agente pelo Charles."),
+        }
+    }
+
+
+def esperar_retomada(agente: str, limite: float, intervalo: float = 3.0) -> bool:
+    """No Stop de um agente pausado: espera o Daniel retomar (True) ou o tempo acabar (False)."""
+    fim = time.monotonic() + limite
+    while time.monotonic() < fim:
+        time.sleep(intervalo)
+        info = consultar_controle(agente)
+        if info is not None and info.get("encerrar"):
+            return False
+        if info is not None and not info.get("pausado"):
+            return True
+    return False
+
+
+def pausa(dados: dict[str, Any]) -> dict[str, Any] | None:
+    """Modo --pausa: só a consulta rápida, sem relatar nada (o hook async do PreToolUse relata)."""
+    cwd = str(dados.get("cwd") or Path.cwd())
+    agente = nome_do_agente(cwd, info_git(cwd).get("worktree"))
+    return saida_pausa(consultar_controle(agente))
+
+
 def reagir(dados: dict[str, Any], relato: dict[str, Any]) -> dict[str, Any] | None:
     """Envia o relato e, nos eventos em que o Claude Code espera uma resposta, decide o que dizer."""
     _, corpo = _pedir("/api/v1/agentes/eventos", relato)
@@ -319,6 +366,12 @@ def reagir(dados: dict[str, Any], relato: dict[str, Any]) -> dict[str, Any] | No
     if tipo == "pergunta" and espera:
         return saida_pergunta(esperar_decisao(agente, relato["chave"], espera))
     if tipo == "parado":
+        controle = consultar_controle(agente)
+        if controle is not None and controle.get("pausado"):
+            # Pausado: fica parado. Se o Daniel retomar dentro do tempo, o agente continua sozinho.
+            if controle.get("encerrar") or not esperar_retomada(agente, _segundos("CHARLES_ESPERA_PAUSA", 100)):
+                return None
+            return {"decision": "block", "reason": "O Daniel retomou pelo Charles. Continue de onde parou."}
         msgs = retirar_mensagens(agente, _segundos("CHARLES_ESPERA_CHAT", 0))
         if msgs:
             _pedir("/api/v1/agentes/eventos", {**relato, "tipo": "pedido", "resumo": "mensagem da bancada"})
@@ -361,6 +414,11 @@ def principal(argv: list[str]) -> int:
     try:
         dados = json.loads(sys.stdin.read() or "{}")
         if not isinstance(dados, dict):
+            return 0
+        if "--pausa" in argv:
+            saida_p = pausa(dados)
+            if saida_p is not None:
+                sys.stdout.write(json.dumps(saida_p, ensure_ascii=False))
             return 0
         cwd = str(dados.get("cwd") or Path.cwd())
         git = info_git(cwd)

@@ -17,6 +17,7 @@ from .application.agentes import AgentesService
 from .application.auth import AuthService, AuthSettings
 from .application.barramento import Barramento
 from .application.cache import AsyncTTLCache
+from .application.controle import ControleService
 from .application.internet import InternetMonitor
 from .application.monitoring import MonitoringService, SondaSnapshots
 from .application.network import NetworkService
@@ -25,6 +26,7 @@ from .application.ports import (
     ConnectivitySource,
     GeoLocator,
     MetricsSource,
+    RuntimeAgentes,
     ServiceManager,
     SondaGateway,
     VolumeSpec,
@@ -42,6 +44,7 @@ from .domain.notify import QuietHours, parse_clock
 from .domain.projects import EntryDraft, EntryKind, EntryStatus, ProjectPatch
 from .domain.tasks import Column, Priority, TaskDraft
 from .infrastructure.agentes import SqliteAgentesRepository
+from .infrastructure.controle import SqliteControleRepository
 from .infrastructure.db import Database
 from .infrastructure.demo import (
     DemoConnectivitySource,
@@ -50,7 +53,7 @@ from .infrastructure.demo import (
     DemoServiceManager,
     DemoSondaGateway,
 )
-from .infrastructure.demo_agentes import seed_demo_agentes, simular
+from .infrastructure.demo_agentes import encerrar_demo, seed_demo_agentes, seed_demo_controle, simular
 from .infrastructure.geoip import build_geolocator
 from .infrastructure.prometheus import PrometheusClient, PrometheusConnectivitySource, PrometheusMetricsSource
 from .infrastructure.repositories import (
@@ -65,6 +68,7 @@ from .infrastructure.repositories import (
     SqliteTotpChallengeStore,
     SqliteUserRepository,
 )
+from .infrastructure.runtime_falso import RuntimeFalso, SemRuntime
 from .infrastructure.security import Argon2Hasher, SystemClock, Totp
 from .infrastructure.sondas import HttpSondaGateway, SondaEndpoint
 from .infrastructure.systemd import SystemdServiceManager
@@ -86,6 +90,7 @@ class Container:
     services: ServiceControl
     internet: InternetMonitor
     agentes: AgentesService
+    controle: ControleService
     barramento: Barramento
     workspace: WorkspaceService
     notifications: NotificationService | None = None
@@ -217,11 +222,13 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
         activity=activity,
         projects=projects,
     )
+    auth = build_auth(settings, db)
+    agentes, controle = build_agentes(settings, db, barramento, auth)
     container = Container(
         settings=settings,
         db=db,
         tasks=tasks,
-        auth=build_auth(settings, db),
+        auth=auth,
         monitoring=MonitoringService(
             nodes,
             metrics,
@@ -248,14 +255,8 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
         ),
         services=services,
         internet=InternetMonitor(connectivity, clock, cache),
-        agentes=AgentesService(
-            SqliteAgentesRepository(db),
-            clock,
-            barramento,
-            Modo(settings.agentes.modo),
-            avisar=build_decision_notice(settings, db),
-            auditoria=SqliteAuditLog(db),
-        ),
+        agentes=agentes,
+        controle=controle,
         barramento=barramento,
         workspace=WorkspaceService(projects, SqliteEntryRepository(db), activity, tasks, clock),
         clients=clients,
@@ -264,9 +265,9 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
     if settings.demo.enabled:
         seed_demo_tasks(container.tasks)
         seed_demo_agentes(container.agentes)
+        seed_demo_controle(controle)
         if settings.demo.simulate_agents:
-            agentes = container.agentes
-            container.background_jobs.append(("charles-demo-agentes", lambda: simular(agentes)))
+            container.background_jobs.append(("charles-demo-agentes", lambda: simular(agentes, controle.pausado)))
         seed_demo_workspace(container.workspace)
     return container
 
@@ -309,7 +310,46 @@ def build_notifications(
     )
 
 
-_RISCO = {Risco.NORMAL: "", Risco.ALTO: " (risco alto)", Risco.IRREVERSIVEL: " (⚠️ irreversível)"}
+_RISCO = {Risco.LEITURA: "", Risco.NORMAL: "", Risco.ALTO: " (risco alto)", Risco.IRREVERSIVEL: " (⚠️ irreversível)"}
+
+
+def build_agentes(
+    settings: Settings, db: Database, barramento: Barramento, auth: AuthService
+) -> tuple[AgentesService, ControleService]:
+    clock = SystemClock()
+    agentes = AgentesService(
+        SqliteAgentesRepository(db),
+        clock,
+        barramento,
+        Modo(settings.agentes.modo),
+        avisar=build_decision_notice(settings, db),
+        auditoria=SqliteAuditLog(db),
+    )
+    # Sem runtime real ainda (tmux, etapa 4): fora da demo, só a pausa cooperativa (hook) funciona.
+    runtime: RuntimeAgentes = (
+        RuntimeFalso(ao_encerrar=lambda nome: encerrar_demo(agentes, nome)) if settings.demo.enabled else SemRuntime()
+    )
+    controle = ControleService(
+        SqliteControleRepository(db),
+        agentes,
+        runtime,
+        clock,
+        barramento,
+        SqliteAuditLog(db),
+        travar_janelas=auth.lock_all,
+        avisar=build_text_notice(settings, db),
+    )
+    return agentes, controle
+
+
+def build_text_notice(settings: Settings, db: Database) -> Callable[[str], None] | None:
+    """Aviso de texto fixo no Telegram (ex.: pânico). Quem chama garante que não há comando nem segredo."""
+    tg = settings.telegram
+    if tg is None or not tg.enabled:
+        return None
+    store = SqliteNotificationStore(db)
+    clock = SystemClock()
+    return lambda texto: store.enqueue(texto, clock.now())
 
 
 def build_decision_notice(settings: Settings, db: Database) -> Callable[[Decisao], None] | None:

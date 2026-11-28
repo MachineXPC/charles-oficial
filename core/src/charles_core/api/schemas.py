@@ -145,8 +145,28 @@ class DecidirRequest(_In):
 
 
 class ModoRequest(_In):
+    """Trocar para o autônomo (MISSÃO, menos controle) pede o PIN; para co-piloto ou manual, não."""
+
     modo: Modo
-    segredo: Annotated[str, Field(min_length=1, max_length=256)]
+    segredo: Annotated[str | None, Field(min_length=1, max_length=256)] = None
+
+
+class PararRequest(_In):
+    motivo: Annotated[str | None, Field(max_length=400)] = None
+
+
+class RetomarRequest(_In):
+    """Depois do pânico, retomar exige o PIN; numa pausa comum, não."""
+
+    segredo: Annotated[str | None, Field(min_length=1, max_length=256)] = None
+
+
+class EncerrarRequest(_In):
+    confirmar: bool
+
+
+class PreferenciaRequest(_In):
+    valor: object
 
 
 class MensagemRequest(_In):

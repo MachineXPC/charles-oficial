@@ -20,6 +20,7 @@ from ..domain.agentes import (
     PLANO_MAX,
     RESUMO_MAX,
     Evento,
+    Modo,
     Passo,
     estado_do_passo,
     limpar_texto,
@@ -27,7 +28,7 @@ from ..domain.agentes import (
     validar_nome,
 )
 from ..domain.auth import Principal, Scope
-from ..domain.errors import AuthenticationFailedError, ServiceUnavailableError
+from ..domain.errors import AuthenticationFailedError, ServiceUnavailableError, ValidationFailedError
 from . import presenters
 from .deps import ContainerDep, client_ip, cookie_name, require
 from .schemas import DecidirRequest, EventoAgenteRequest, MensagemRequest, ModoRequest, RetirarRequest
@@ -117,7 +118,14 @@ def decidir(
 def trocar_modo(
     body: ModoRequest, principal: AgentesDecide, request: Request, container: ContainerDep
 ) -> dict[str, Any]:
-    quem = _confirmar(principal, body.segredo, request, container)
+    """Matriz de PIN (V3): ir para o autônomo (menos controle) pede o PIN; voltar para co-piloto ou
+    manual (mais controle) não pede — dar mais controle ao Daniel nunca deve ser difícil."""
+    if body.modo is Modo.AUTONOMO or body.segredo is not None:
+        if body.segredo is None:
+            raise ValidationFailedError("Trocar para o modo autônomo (Missão) exige o PIN.")
+        quem = _confirmar(principal, body.segredo, request, container)
+    else:
+        quem = container.auth.describe(principal)[0]
     container.agentes.trocar_modo(body.modo, quem)
     return {"modo": container.agentes.modo.value}
 

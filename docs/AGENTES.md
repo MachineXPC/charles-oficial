@@ -169,6 +169,37 @@ síncronos de propósito, porque esperam você: `PermissionRequest`, `PreToolUse
 com código 0 (código 2 bloquearia a ação do agente). Se o Core cair, ele desiste em silêncio e o
 terminal pergunta, como antes.
 
+## PARAR (Charles 3.0)
+
+O botão **PARAR** pausa um agente (ou todos); o **pânico** pausa todos e trava o painel em todas
+as janelas. Como funciona, e por que assim:
+
+- **A pausa é cooperativa.** O Charles não congela o processo do Claude Code de fora. Antes de
+  **cada** ferramenta, uma entrada síncrona do hook (`charles_hook.py --pausa`, a primeira do
+  `PreToolUse` no `settings.exemplo.json`, timeout 3 s) pergunta ao Core
+  `GET /api/v1/agentes/controle?agente=<nome>`. Se o agente está pausado, a ferramenta é **recusada**
+  (`permissionDecision: deny`) com uma mensagem dizendo para terminar a vez e esperar. Ou seja: o
+  agente para **na próxima ação**, não no meio da que está rodando.
+- **Core fora do ar não trava o agente**: a consulta tem limite de 1,5 s e, se falhar, a ferramenta
+  segue (mesma filosofia da V2: o Charles nunca atrapalha).
+- **Custo:** um processo Python curto e uma consulta HTTP por ferramenta. Com o Core na rede local,
+  a resposta é de milissegundos; o tempo maior é iniciar o Python (~50 ms). Se isso incomodar,
+  remova a entrada `--pausa` — o PARAR ainda vale no fim da vez (`Stop`), só demora mais.
+- **No fim da vez (`Stop`)**, um agente pausado **fica parado** e não recebe as mensagens do chat
+  (elas ficam guardadas). Se você retomar em até `CHARLES_ESPERA_PAUSA` segundos (padrão 100; o
+  `Stop` tem timeout de 120 s), ele continua sozinho; senão, ele para e você o chama no terminal.
+- **Encerrar** (com confirmação) pede ao agente para resumir e terminar. Sem runtime (tmux, etapa 4),
+  o Charles não fecha a sessão à força; a worktree **nunca** é apagada. Uma sessão nova com o mesmo
+  nome começa liberada.
+- **Pausar todos** também pega agentes que aparecerem **depois** do clique. Retomar um só, durante a
+  pausa geral, libera só ele.
+- **Pânico**: pausa todos, trava todas as sessões do painel (modo vitrine) e avisa no Telegram (só o
+  fato). Para sair: desbloqueie com o PIN e use **retomar todos**, que pede o PIN de novo.
+- Tudo vai para a auditoria (`agente_parar`, `agentes_parar_tudo`, `agente_retomar`,
+  `agentes_retomar_tudo`, `agente_encerrar`, `agentes_panico`, `agentes_sair_panico`).
+- O escopo `agentes:controle` é **só do painel**: nenhum token (hook, MCP) consegue parar, retomar
+  ou acionar o pânico — nem desfazer um PARAR do Daniel.
+
 ## Um worktree por agente
 
 Cada agente trabalha no próprio worktree/branch para não pisar na sua edição manual nem na de

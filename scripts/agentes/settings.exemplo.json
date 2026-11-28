@@ -26,6 +26,16 @@
     ],
     "PreToolUse": [
       {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$HOME/.config/charles/charles_hook.py\" --pausa",
+            "timeout": 3
+          }
+        ]
+      },
+      {
         "matcher": "^(?!AskUserQuestion$).*",
         "hooks": [
           {

@@ -312,3 +312,124 @@ def test_mensagem_do_chat_faz_o_agente_continuar(core_falso: dict[str, str]) -> 
     assert saida["decision"] == "block" and "agora rode os testes" in saida["reason"]
     r = _rodar(json.dumps(payload("Stop", stop_hook_active=True)), core_falso)  # já entregue: para
     assert r.stdout == ""
+
+
+# ------------------------------------------------------------------ V3: PARAR (pausa cooperativa)
+def test_saida_pausa_no_formato_do_pretooluse(hook: ModuleType) -> None:
+    assert hook.saida_pausa(None) is None
+    assert hook.saida_pausa({"pausado": False}) is None
+    nega = hook.saida_pausa({"pausado": True, "mensagem": "O Daniel pausou."})
+    assert nega == {
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": "O Daniel pausou.",
+        }
+    }
+
+
+class _CorePausa(BaseHTTPRequestHandler):
+    """Core que responde só a consulta de pausa; depois de `retomar_apos` consultas, libera."""
+
+    consultas = 0
+    retomar_apos = 10**6
+    caminhos: ClassVar[list[str]] = []
+
+    def do_GET(self) -> None:
+        _CorePausa.caminhos.append(self.path)
+        _CorePausa.consultas += 1
+        pausado = _CorePausa.consultas < _CorePausa.retomar_apos
+        bruto = json.dumps({"pausado": pausado, "encerrar": False, "mensagem": "pausado pelo Daniel"}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(bruto)))
+        self.end_headers()
+        self.wfile.write(bruto)
+
+    def do_POST(self) -> None:
+        self.rfile.read(int(self.headers["Content-Length"]))
+        self.send_response(204)
+        self.end_headers()
+
+    def log_message(self, *args: Any) -> None:
+        pass
+
+
+@pytest.fixture
+def core_pausa(tmp_path: Path) -> Iterator[dict[str, str]]:
+    _CorePausa.consultas = 0
+    _CorePausa.retomar_apos = 10**6
+    _CorePausa.caminhos = []
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), _CorePausa)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    token = tmp_path / "t"
+    token.write_text("charles_tok_teste")
+    yield {
+        "CHARLES_URL": f"http://127.0.0.1:{srv.server_address[1]}",
+        "CHARLES_TOKEN_FILE": str(token),
+        "CHARLES_AGENTE": "web-hud",
+        "CHARLES_HOOK_ENV": "/nao/existe",
+        "PATH": "/usr/bin:/bin",
+    }
+    srv.shutdown()
+
+
+def _rodar_pausa(stdin: str, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, "-I", str(HOOK), "--pausa"],
+        input=stdin,
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=20,
+        check=False,
+    )
+
+
+def test_pausa_recusa_a_proxima_ferramenta(core_pausa: dict[str, str]) -> None:
+    r = _rodar_pausa(json.dumps(payload("PreToolUse", tool_name="Bash", tool_input=BASH)), core_pausa)
+    assert r.returncode == 0 and r.stderr == ""
+    saida = json.loads(r.stdout)["hookSpecificOutput"]
+    assert saida["permissionDecision"] == "deny" and saida["permissionDecisionReason"] == "pausado pelo Daniel"
+    assert _CorePausa.caminhos == ["/api/v1/agentes/controle?agente=web-hud"]  # só consulta, não relata
+
+
+def test_pausa_com_core_fora_do_ar_nao_trava_o_agente(tmp_path: Path) -> None:
+    env = {
+        "CHARLES_URL": "http://127.0.0.1:9",
+        "CHARLES_TOKEN_FILE": str(tmp_path / "t"),
+        "CHARLES_AGENTE": "web-hud",
+        "CHARLES_HOOK_ENV": "/nao/existe",
+        "PATH": "/usr/bin:/bin",
+    }
+    (tmp_path / "t").write_text("x")
+    r = _rodar_pausa(json.dumps(payload("PreToolUse", tool_name="Bash", tool_input=BASH)), env)
+    assert r.returncode == 0 and r.stdout == "" and r.stderr == ""
+
+
+def test_stop_pausado_espera_e_continua_quando_retomar(core_pausa: dict[str, str]) -> None:
+    _CorePausa.retomar_apos = 2  # 1ª consulta: pausado; 2ª: o Daniel retomou
+    r = subprocess.run(
+        [sys.executable, "-I", str(HOOK)],
+        input=json.dumps(payload("Stop", stop_hook_active=False)),
+        capture_output=True,
+        text=True,
+        env={**core_pausa, "CHARLES_ESPERA_PAUSA": "15"},
+        timeout=30,
+        check=False,
+    )
+    saida = json.loads(r.stdout)
+    assert saida["decision"] == "block" and "retomou" in saida["reason"]
+
+
+def test_stop_pausado_sem_retomar_deixa_parar(core_pausa: dict[str, str]) -> None:
+    r = subprocess.run(
+        [sys.executable, "-I", str(HOOK)],
+        input=json.dumps(payload("Stop", stop_hook_active=False)),
+        capture_output=True,
+        text=True,
+        env={**core_pausa, "CHARLES_ESPERA_PAUSA": "0"},
+        timeout=30,
+        check=False,
+    )
+    assert r.returncode == 0 and r.stdout == ""

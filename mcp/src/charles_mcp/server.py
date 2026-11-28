@@ -42,7 +42,7 @@ WRITE = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent
 RESTART = ToolAnnotations(read_only_hint=False, destructive_hint=True, idempotent_hint=False, open_world_hint=False)
 
 INSTRUCTIONS = (
-    "Ferramentas do Charles V2, o ambiente de trabalho do Daniel (homelab com 2 Raspberry Pi 3B). "
+    "Ferramentas do Charles 3.0, o ambiente de trabalho do Daniel (homelab com 2 Raspberry Pi 3B). "
     "Use-as para responder sobre a saúde dos nós, alertas, rede e armazenamento, para organizar "
     "as tarefas no kanban (Algum dia → Próximo → Fazendo → Feito) e para trabalhar em PROJETOS. "
     "Projetos: antes de trabalhar num projeto, chame charles_project_resume (é curto e traz o "
@@ -739,7 +739,7 @@ def _agentes_tools(server: MCPServer, api: CharlesApi) -> None:
 
 
 def build_server(api: CharlesApi) -> MCPServer:
-    server: MCPServer = MCPServer(name="charles", title="Charles V2", version="2.0.0", instructions=INSTRUCTIONS)
+    server: MCPServer = MCPServer(name="charles", title="Charles 3.0", version="3.0.0", instructions=INSTRUCTIONS)
     _status_tools(server, api)
     _task_tools(server, api)
     _project_tools(server, api)

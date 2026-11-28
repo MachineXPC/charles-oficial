@@ -93,6 +93,24 @@ class AgentesService:
         # Um evento é ler-o-agente → decidir → gravar; dois eventos do mesmo agente ao mesmo tempo
         # não podem se atropelar. Os hooks mandam poucos eventos por segundo: uma trava basta.
         self._trava = threading.Lock()
+        # Ligados pelo ControleService (PARAR). Sem ele, ninguém está pausado.
+        self._pausado: Callable[[str], bool] = lambda _nome: False
+        self._ao_nova_sessao: Callable[[str], None] = lambda _nome: None
+
+    def ligar_controle(self, pausado: Callable[[str], bool], ao_nova_sessao: Callable[[str], None]) -> None:
+        self._pausado = pausado
+        self._ao_nova_sessao = ao_nova_sessao
+
+    def agente(self, nome: str) -> Agente | None:
+        return self._repo.agente(nome)
+
+    def lista(self) -> list[Agente]:
+        return self._repo.agentes()
+
+    def anotar(self, agente: str, tipo: TipoEvento, texto: str) -> None:
+        """Uma linha na linha do tempo (atividade), vinda do próprio Charles (PARAR, pânico...)."""
+        with self._trava:
+            self._anotar(agente, tipo, texto)
 
     # ------------------------------------------------------------ modo
     @property
@@ -133,6 +151,7 @@ class AgentesService:
             # anterior não vai mais ser respondido.
             if atual is not None:
                 self._expirar(ev.agente, agora, "nova sessão", topicos)
+                self._ao_nova_sessao(ev.agente)
             atual = Agente(
                 nome=ev.agente,
                 estado=Estado.OCIOSO,
@@ -310,6 +329,9 @@ class AgentesService:
 
     def retirar_mensagens(self, agente: str) -> list[Mensagem]:
         nome = validar_nome(agente)
+        if self._pausado(nome):
+            # Pausado não recebe mensagens: elas fariam o agente continuar. Ficam guardadas para depois.
+            return []
         msgs = self._repo.retirar(nome, self._clock.now())
         if msgs:
             with self._trava:

@@ -28,12 +28,14 @@ class Scope(StrEnum):
     AGENTES_READ = "agentes:read"  # ver agentes (IAs), plano, atividade e a fila de decisões
     AGENTES_REPORT = "agentes:report"  # só para o hook dos agentes relatar o que fazem
     AGENTES_DECIDE = "agentes:decide"  # aprovar/negar, responder, trocar o modo, falar com os agentes
+    AGENTES_CONTROLE = "agentes:controle"  # PARAR, retomar, encerrar, pânico (V3)
 
 
 ALL_SCOPES = frozenset(Scope)
-# Tokens de API (ex.: o servidor MCP do Claude) nunca recebem acesso ao terminal.
-# Decidir pelos agentes é só de uma pessoa logada no painel: um agente nunca aprova a si mesmo.
-TOKEN_GRANTABLE_SCOPES = ALL_SCOPES - {Scope.TERMINAL, Scope.AGENTES_DECIDE}
+# Escopos só do painel (pessoa logada e desbloqueada): nenhum token, nem o do MCP, recebe.
+# Decidir e controlar os agentes é do Daniel: um agente nunca aprova nem retoma a si mesmo.
+PAINEL_SCOPES = frozenset({Scope.TERMINAL, Scope.AGENTES_DECIDE, Scope.AGENTES_CONTROLE})
+TOKEN_GRANTABLE_SCOPES = ALL_SCOPES - PAINEL_SCOPES
 # Sessões do painel nunca relatam eventos de agente: isso é só do token do hook.
 SESSION_SCOPES = ALL_SCOPES - {Scope.AGENTES_REPORT}
 # Com a tela bloqueada, só o status geral continua visível.

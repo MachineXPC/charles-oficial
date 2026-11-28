@@ -186,7 +186,7 @@ function montarHub(me) {
   const btnBloquear = h("button", { id: "btn-lock", class: "btn", type: "button", text: "Bloquear", on: { click: bloquear } });
   const btnSair = h("button", { id: "btn-logout", class: "btn btn--ghost", type: "button", text: "Sair", on: { click: sair } });
   $("top").replaceChildren(
-    h("a", { class: "brand", href: "/", "aria-label": "Charles V2" }, LOGO(), h("b", { text: "charles" }), h("small", { text: "V2" })),
+    h("a", { class: "brand", href: "/", "aria-label": "Charles 3.0" }, LOGO(), h("b", { text: "charles" }), h("small", { text: "V3" })),
     seg,
     h("p", { id: "topbar-status", class: "top__note", role: "status", "aria-live": "polite" }),
     h("span", { class: "top__sp" }),
@@ -300,7 +300,7 @@ function montarHub(me) {
     net,
     backup,
     h("span", { class: "sp" }),
-    h("span", { text: "Charles V2 · decida aqui (PIN) ou no terminal" }),
+    h("span", { text: "Charles 3.0 · decida aqui (PIN) ou no terminal" }),
     modo,
   );
 

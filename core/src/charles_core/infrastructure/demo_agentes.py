@@ -6,8 +6,10 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import logging
+from collections.abc import Callable
 
 from ..application.agentes import AgentesService
+from ..application.controle import ControleService
 from ..domain.agentes import EstadoPasso, Evento, Passo, TipoEvento, limpar_texto
 
 log = logging.getLogger(__name__)
@@ -114,8 +116,24 @@ def seed_demo_agentes(agentes: AgentesService) -> None:
     agentes.registrar(_ev("backup-check", TipoEvento.PARADO))
 
 
-async def simular(agentes: AgentesService, intervalo: float = 6.0) -> None:
-    """Movimento leve: o web-hud avança no plano, os testes andam, o push é aprovado e pedido de novo."""
+def seed_demo_controle(controle: ControleService) -> None:
+    """Um agente já pausado, para o PARAR aparecer na demo sem precisar clicar."""
+    if not controle.estado().agentes:
+        controle.parar("backup-check", "demo", "pausado na demonstração")
+
+
+def encerrar_demo(agentes: AgentesService, nome: str) -> None:
+    """O runtime falso "encerra" a sessão: na demo, o agente relata o fim como um de verdade faria."""
+    atual = agentes.agente(nome)
+    # Na MESMA sessão: uma sessão diferente contaria como sessão nova e anularia o "encerrar".
+    agentes.registrar(_ev(nome, TipoEvento.FIM, sessao=atual.sessao if atual else f"demo-{nome}"))
+
+
+async def simular(
+    agentes: AgentesService, pausado: Callable[[str], bool] = lambda _nome: False, intervalo: float = 6.0
+) -> None:
+    """Movimento leve: o web-hud avança no plano, os testes andam, o push é aprovado e pedido de novo.
+    Agente pausado não se mexe (na vida real, o hook de pausa recusaria a próxima ferramenta)."""
     passo = 2
     tick = 0
     while True:
@@ -123,8 +141,9 @@ async def simular(agentes: AgentesService, intervalo: float = 6.0) -> None:
         tick += 1
         try:
             acao = ACOES_WEB[tick % len(ACOES_WEB)]
-            agentes.registrar(_ev("web-hud", TipoEvento.ACAO, ferramenta=acao.split(":")[0], resumo=acao))
-            if tick % 2 == 0:
+            if not pausado("web-hud"):
+                agentes.registrar(_ev("web-hud", TipoEvento.ACAO, ferramenta=acao.split(":")[0], resumo=acao))
+            if tick % 2 == 0 and not pausado("tests-core"):
                 feitos = 48 + (tick * 7) % 164
                 agentes.registrar(
                     _ev(
@@ -134,10 +153,10 @@ async def simular(agentes: AgentesService, intervalo: float = 6.0) -> None:
                         resumo=f"Bash: pytest core/tests -q  {feitos}/212",
                     )
                 )
-            if tick % 8 == 0:
+            if tick % 8 == 0 and not pausado("web-hud"):
                 passo = passo + 1 if passo < len(PLANO_WEB) else 0
                 agentes.registrar(_ev("web-hud", TipoEvento.PLANO, plano=_plano(passo)))
-            if tick % 12 == 6:  # você "aprovou no terminal": a ação rodou
+            if tick % 12 == 6 and not pausado("refactor-api"):  # você "aprovou no terminal": a ação rodou
                 agentes.registrar(
                     _ev(
                         "refactor-api",
@@ -147,7 +166,7 @@ async def simular(agentes: AgentesService, intervalo: float = 6.0) -> None:
                         chave=_chave("refactor-api", "push"),
                     )
                 )
-            if tick % 12 == 9:
+            if tick % 12 == 9 and not pausado("refactor-api"):
                 _pedir_push(agentes)
             # Agentes "terminando a vez": recebem as mensagens que você mandou pelo chat.
             if tick % 3 == 0:
@@ -155,9 +174,9 @@ async def simular(agentes: AgentesService, intervalo: float = 6.0) -> None:
                     agentes.retirar_mensagens(nome)
             # Você respondeu pela bancada? A demo pergunta de novo depois de ~10 s (para dar para testar).
             pendentes = {d.agente for d in agentes.pendentes()}
-            if "homelab-docs" not in pendentes and tick % 2 == 1:
+            if "homelab-docs" not in pendentes and tick % 2 == 1 and not pausado("homelab-docs"):
                 _perguntar_proxy(agentes, tick)
-            if "ads-estudo" not in pendentes and tick % 2 == 1:
+            if "ads-estudo" not in pendentes and tick % 2 == 1 and not pausado("ads-estudo"):
                 _pedir_rm(agentes, tick)
         except Exception:  # pragma: no cover - a demo nunca derruba o Core
             log.exception("falha na simulação dos agentes")

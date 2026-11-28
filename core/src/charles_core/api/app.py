@@ -28,6 +28,7 @@ from ..domain.errors import (
     WipLimitExceededError,
 )
 from .agentes import agentes_router
+from .controle import controle_router
 from .middleware import AccessLogMiddleware, BodyLimitMiddleware, SecurityHeadersMiddleware
 from .routes import auth_router, internal_router, status_router, tasks_router
 from .workspace_routes import router as workspace_router
@@ -71,7 +72,7 @@ def create_app(container: Container) -> FastAPI:
         await container.aclose()
 
     app = FastAPI(
-        title="Charles V2",
+        title="Charles 3.0",
         version=__version__,
         docs_url="/api/docs" if server.enable_docs else None,
         redoc_url=None,
@@ -105,6 +106,7 @@ def create_app(container: Container) -> FastAPI:
     app.include_router(status_router)
     app.include_router(tasks_router)
     app.include_router(agentes_router)
+    app.include_router(controle_router)
     app.include_router(workspace_router)
     app.include_router(internal_router)
 
