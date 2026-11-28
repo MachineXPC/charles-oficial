@@ -35,6 +35,7 @@ from ..domain.agentes import (
     validar_nome,
 )
 from ..domain.errors import ConflictError, NotFoundError, ValidationFailedError
+from ..domain.regras import Regra, combinar
 from .barramento import Barramento
 from .ports import AgentesRepository, AuditLog, Clock
 
@@ -97,6 +98,18 @@ class AgentesService:
         self._pausado: Callable[[str], bool] = lambda _nome: False
         self._ao_nova_sessao: Callable[[str], None] = lambda _nome: None
         self._caixa_preta: Callable[[str, str, str], object] = lambda _a, _t, _x: None
+        # Ligado pelo RegrasService (regras que o Daniel ensina). Sem ele, nenhuma regra.
+        self._regra: Callable[[str, str | None, str], Regra | None] = lambda _a, _f, _t: None
+        self._motivo_hook: str | None = None
+
+    def decisao(self, decisao_id: int) -> Decisao:
+        d = self._repo.decisao(decisao_id)
+        if d is None:
+            raise NotFoundError("Decisão não encontrada.")
+        return d
+
+    def ligar_regras(self, avaliar: Callable[[str, str | None, str], Regra | None]) -> None:
+        self._regra = avaliar
 
     def ligar_caixa_preta(self, gravar: Callable[[str, str, str], object]) -> None:
         """Cada linha da atividade também vai para a caixa-preta (que sobrevive a reinício)."""
@@ -138,13 +151,18 @@ class AgentesService:
     # ------------------------------------------------------------ escrita (hooks)
     def registrar(self, ev: Evento) -> Acao | None:
         """Registra o relato do hook. Para pedidos de permissão/pergunta, devolve o que o hook deve
-        fazer (esperar você, ou aprovado/negado sozinho pelo modo); para o resto, None."""
+        fazer (esperar você, aprovar leitura no autônomo, ou negar por uma regra sua); senão, None."""
+        return self.registrar_com_motivo(ev)[0]
+
+    def registrar_com_motivo(self, ev: Evento) -> tuple[Acao | None, str | None]:
+        """Igual a registrar(), mais o motivo para o agente quando uma regra sua negou."""
         with self._trava:
             self._acao_hook = None
+            self._motivo_hook = None
             topicos = self._registrar(ev)
-            acao = self._acao_hook
+            acao, motivo = self._acao_hook, self._motivo_hook
         self._barramento.publicar(*topicos)
-        return acao
+        return acao, motivo
 
     def _registrar(self, ev: Evento) -> set[str]:
         agora = self._clock.now()
@@ -258,8 +276,15 @@ class AgentesService:
             self._acao_hook = Acao.ESPERAR
             return replace(a, estado=Estado.AGUARDANDO), None
         topicos.add("decisoes")
-        acao = politica(self.modo, tipo, risco)
+        # Suas regras vêm ANTES do modo e só deixam mais restrito (perguntar ou negar, nunca aprovar).
+        regra = None if pergunta else self._regra(ev.agente, ev.ferramenta, ev.detalhe or ev.resumo)
+        acao = combinar(politica(self.modo, tipo, risco), regra)
         self._acao_hook = acao
+        if acao is Acao.NEGAR and regra is not None:
+            motivo = f"Regra do Daniel #{regra.id}: {regra.motivo}"
+            self._motivo_hook = motivo
+            self._repo.resolver(ev.agente, ev.chave, StatusDecisao.NEGADA, f"regra #{regra.id}", agora, motivo)
+            return replace(a, estado=Estado.TRABALHANDO), _com_prefixo(f"negado pela regra #{regra.id}", ev.resumo)
         if acao is Acao.APROVAR:  # só leitura reconhecida com certeza, e só no modo autônomo
             self._repo.resolver(ev.agente, ev.chave, StatusDecisao.APROVADA, "modo autônomo (leitura)", agora)
             return replace(a, estado=Estado.TRABALHANDO), _com_prefixo("leitura aprovada sozinha", ev.resumo)

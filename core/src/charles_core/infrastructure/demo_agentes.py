@@ -12,8 +12,10 @@ from ..application.agentes import AgentesService
 from ..application.controle import ControleService
 from ..application.notas import NotasService
 from ..application.plano import PlanoService
+from ..application.regras import RegrasService
 from ..domain.agentes import EstadoPasso, Evento, Passo, TipoEvento, limpar_texto
 from ..domain.notas import Escopo
+from ..domain.regras import Casamento, Efeito
 
 log = logging.getLogger(__name__)
 
@@ -165,6 +167,27 @@ def seed_demo_notas(notas: NotasService) -> None:
         "Rotas sem testes",
         "As rotas de /tasks não têm teste de permissão. Sugiro cobrir antes de refatorar.",
         ["testes"],
+    )
+
+
+def seed_demo_regras(regras: RegrasService) -> None:
+    """Uma regra de cada efeito, para a lista não aparecer vazia na demo."""
+    if regras.listar():
+        return
+    regras.criar(
+        Efeito.NEGAR,
+        Casamento.REGEX,
+        r"git\s+push\b.*\s(--force|-f)\b",
+        "Nunca force push. Faça um commit novo que desfaz.",
+        "demo",
+        ferramenta="Bash",
+    )
+    regras.criar(
+        Efeito.PERGUNTAR,
+        Casamento.CONTEM,
+        "docker",
+        "Docker mexe na máquina toda: quero ver antes.",
+        "demo",
     )
 
 

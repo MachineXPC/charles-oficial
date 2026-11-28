@@ -606,6 +606,16 @@ no primeiro `;` (o `executescript` faria COMMIT sozinho e quebraria a migração
 tabelas FTS com `content=` externo, uma por fonte (sem duplicar texto, mas cinco consultas com `UNION`
 e gatilhos mais frágeis); indexar no código Python (fácil de esquecer um caminho de escrita).
 
+**ADR-27 — V3: regras ensinadas como camada por cima da política, que só restringe.**
+*Contexto:* o Daniel quer ensinar "isso nunca" e "isso sempre me pergunte" sem abrir brecha para a
+IA decidir risco (R2). *Decisão:* `domain/regras.py` tem só dois efeitos (`perguntar`, `negar`; o
+banco tem `CHECK`), e `combinar(politica(...), regra)` é a única junção: com regra, o resultado é
+`ESPERAR` ou `NEGAR`, nunca `APROVAR`. O `AgentesService` recebe a avaliação por injeção
+(`ligar_regras`), como já faz com controle e caixa-preta. O motivo da negação volta ao hook num
+campo novo (`motivo`) da resposta de `/agentes/eventos`; o formato de saída para o Claude Code não
+muda. *Descartado:* regras dentro de `politica()` (misturaria dado do banco com regra pura);
+classificador por modelo (proibido por R2).
+
 ## 6. Como testamos
 
 | Nível | O que cobre |

@@ -215,6 +215,29 @@ Cada agente tem **duas camadas** de plano:
 - Editar o plano é como mandar mensagem: só pelo painel desbloqueado (escopo `agentes:decide`), sem
   PIN, com auditoria (`agentes_plano`) e segredos escondidos.
 
+## Regras que você ensina e precedentes (Charles 3.0)
+
+Uma regra diz o que fazer quando um pedido de permissão casa com um padrão (`/api/v1/regras`):
+
+| Efeito | O que acontece |
+|---|---|
+| `perguntar` | vai para a fila "Esperando você", **mesmo** onde o modo aprovaria leitura sozinho |
+| `negar` | recusado na hora; o agente lê `Regra do Daniel #N: <seu motivo>` e segue sem aquilo |
+
+- **Não existe regra de aprovar** (R2): nem a API nem o banco aceitam. A regra é avaliada **antes**
+  do modo e só pode deixar o resultado **mais restrito**; isso é coberto por um teste que passa por
+  todas as combinações de modo × tipo × risco × efeito.
+- Casamento: `contem`, `comeca` (início do comando) ou `regex`; opcionalmente só para uma
+  ferramenta (`Bash`, `Write`...) ou um agente. Se duas casarem, `negar` vence.
+- Vale só para **pedidos de permissão**; perguntas do agente (`AskUserQuestion`) sempre esperam você.
+- Criar, ligar/desligar e apagar: painel desbloqueado, sem PIN (deixar mais restrito não precisa),
+  com auditoria `regras_*`. As regras ficam em memória (relidas a cada mudança) para não custar uma
+  leitura de disco a mais por pedido.
+- **Precedentes** (`GET /api/v1/agentes/decisoes/<id>/precedentes`): "da última vez você negou
+  isto". Junta pedidos com a mesma ferramenta e as 2 primeiras palavras do comando (`bash|git push`)
+  que **você** aprovou ou negou (aprovações do modo e negações de regra ficam de fora). Só mostra;
+  nunca decide.
+
 ## Notas e memória (Charles 3.0)
 
 Notas por escopo (**global**, de um **projeto** ou de um **agente**), com tags e busca

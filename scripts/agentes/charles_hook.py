@@ -362,6 +362,8 @@ def reagir(dados: dict[str, Any], relato: dict[str, Any]) -> dict[str, Any] | No
     if tipo == "permissao":
         acao = corpo.get("acao", "esperar") if isinstance(corpo, dict) else "esperar"
         info = esperar_decisao(agente, relato["chave"], espera) if acao == "esperar" and espera else None
+        if acao == "negar" and isinstance(corpo, dict) and isinstance(corpo.get("motivo"), str):
+            info = {"resposta": corpo["motivo"][:500]}  # regra do Daniel: o agente lê o motivo
         return saida_permissao(acao, info)
     if tipo == "pergunta" and espera:
         return saida_pergunta(esperar_decisao(agente, relato["chave"], espera))

@@ -37,6 +37,7 @@ from .application.ports import (
 )
 from .application.preferencias import PreferenciasService
 from .application.ratelimit import FailureLimiter
+from .application.regras import RegrasService
 from .application.services import ServiceControl
 from .application.storage import StorageService
 from .application.tasks import TaskService
@@ -66,12 +67,14 @@ from .infrastructure.demo_agentes import (
     seed_demo_controle,
     seed_demo_notas,
     seed_demo_plano,
+    seed_demo_regras,
     simular,
 )
 from .infrastructure.geoip import build_geolocator
 from .infrastructure.notas import SqliteNotasRepository
 from .infrastructure.plano import SqlitePlanoRepository
 from .infrastructure.prometheus import PrometheusClient, PrometheusConnectivitySource, PrometheusMetricsSource
+from .infrastructure.regras import SqliteRegrasRepository
 from .infrastructure.repositories import (
     SqliteActivityLog,
     SqliteAuditLog,
@@ -112,6 +115,7 @@ class Container:
     caixa_preta: CaixaPretaService
     busca: BuscaService
     notas: NotasService
+    regras: RegrasService
     barramento: Barramento
     workspace: WorkspaceService
     notifications: NotificationService | None = None
@@ -246,6 +250,8 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
     auth = build_auth(settings, db)
     agentes, controle = build_agentes(settings, db, barramento, auth)
     caixa_preta = build_caixa_preta(settings, db, agentes)
+    regras = RegrasService(SqliteRegrasRepository(db), clock, barramento, SqliteAuditLog(db))
+    agentes.ligar_regras(regras.avaliar)
     container = Container(
         settings=settings,
         db=db,
@@ -284,6 +290,7 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
         caixa_preta=caixa_preta,
         busca=BuscaService(SqliteBuscaRepository(db)),
         notas=NotasService(SqliteNotasRepository(db), clock, barramento, SqliteAuditLog(db)),
+        regras=regras,
         barramento=barramento,
         workspace=WorkspaceService(projects, SqliteEntryRepository(db), activity, tasks, clock),
         clients=clients,
@@ -301,6 +308,7 @@ def semear_demo(container: Container, simular_agentes: bool) -> None:
     seed_demo_controle(container.controle)
     seed_demo_plano(container.plano)
     seed_demo_notas(container.notas)
+    seed_demo_regras(container.regras)
     if simular_agentes:
         agentes, controle = container.agentes, container.controle
         container.background_jobs.append(("charles-demo-agentes", lambda: simular(agentes, controle.pausado)))

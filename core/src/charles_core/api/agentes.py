@@ -79,11 +79,15 @@ def atividade(
 
 @agentes_router.post("/agentes/eventos", response_model=None)
 def receber_evento(body: EventoAgenteRequest, _: AgentesReport, container: ContainerDep) -> Response | dict[str, Any]:
-    acao = container.agentes.registrar(_evento(body))
+    acao, motivo = container.agentes.registrar_com_motivo(_evento(body))
     if acao is None:
         return Response(status_code=status.HTTP_204_NO_CONTENT)
-    # Pedido de permissão/pergunta: o hook fica sabendo se espera você ou se o modo já decidiu.
-    return {"acao": acao.value, "modo": container.agentes.modo.value}
+    # Pedido de permissão/pergunta: o hook fica sabendo se espera você, se o modo aprovou leitura
+    # ou se uma regra sua negou (com o motivo, que o agente lê). "motivo" é campo novo (R6).
+    corpo: dict[str, Any] = {"acao": acao.value, "modo": container.agentes.modo.value}
+    if motivo:
+        corpo["motivo"] = motivo
+    return corpo
 
 
 @agentes_router.get("/agentes/decisoes/resposta")

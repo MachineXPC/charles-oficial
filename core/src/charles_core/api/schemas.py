@@ -190,6 +190,21 @@ class NotaContextoRequest(_In):
     usar: bool
 
 
+class RegraRequest(_In):
+    """Regra que o Daniel ensina. Não existe efeito "aprovar" (R2): o campo recusa."""
+
+    efeito: Literal["perguntar", "negar"]
+    casamento: Literal["contem", "comeca", "regex"] = "contem"
+    padrao: Annotated[str, Field(min_length=1, max_length=200)]
+    motivo: Annotated[str, Field(min_length=1, max_length=300)]
+    ferramenta: Annotated[str | None, Field(max_length=64)] = None
+    agente: Annotated[str | None, Field(max_length=40)] = None
+
+
+class RegraAtivaRequest(_In):
+    ativa: bool
+
+
 class PlanoRequest(_In):
     """O plano que o Daniel quer para um agente (até 30 passos; cada um é cortado em 200 caracteres)."""
 

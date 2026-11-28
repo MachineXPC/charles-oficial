@@ -37,16 +37,14 @@ def test_004_on_existing_database_keeps_data(tmp_path: Path) -> None:
         assert conn.execute("SELECT count(*) FROM totp_challenges").fetchone() == (0,)
         versions = [r[0] for r in conn.execute("SELECT version FROM schema_migrations ORDER BY version")]
     assert "004_totp_challenges.sql" in versions and versions == sorted(versions)
-    assert versions[-9:] == [
+    pasta = Path(__file__).resolve().parents[1] / "src" / "charles_core" / "infrastructure" / "migrations"
+    assert versions == sorted(p.name for p in pasta.glob("*.sql"))  # todas aplicadas, em ordem
+    assert versions[4:9] == [
         "005_agentes.sql",
         "006_workspace.sql",
         "007_decisoes_pelo_painel.sql",
         "008_risco_leitura.sql",
         "009_v3_controle.sql",
-        "010_plano_daniel.sql",
-        "011_caixa_preta.sql",
-        "012_busca.sql",
-        "013_notas.sql",
     ]
     Database(path).initialize()  # rodar de novo não muda nada
 
@@ -60,9 +58,19 @@ def test_009_sobre_banco_v2_preserva_agentes_e_decisoes(tmp_path: Path) -> None:
         sql_gatilhos = "SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'busca_%'"
         for gatilho in [r[0] for r in conn.execute(sql_gatilhos)]:
             conn.execute(f"DROP TRIGGER {gatilho}")
-        v3 = ("agente_controle", "controle_geral", "preferencias", "plano_daniel", "caixa_preta", "busca", "notas")
+        v3 = (
+            "agente_controle",
+            "controle_geral",
+            "preferencias",
+            "plano_daniel",
+            "caixa_preta",
+            "busca",
+            "notas",
+            "regras_ensinadas",
+        )
         for tabela in v3:
             conn.execute(f"DROP TABLE {tabela}")
+        conn.execute("DROP INDEX decisoes_ferramenta")
         conn.execute("DELETE FROM schema_migrations WHERE version >= '009'")
         conn.execute(
             "INSERT INTO agentes (nome, estado, sessao, plano, iniciado_em, atualizado_em)"

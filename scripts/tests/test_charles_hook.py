@@ -230,6 +230,18 @@ def test_saidas_no_formato_do_claude_code(hook: ModuleType) -> None:
     assert bloco["decision"] == "block" and "rode os testes" in bloco["reason"]
 
 
+def test_regra_do_daniel_nega_com_o_motivo(hook: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    """V3: o Core responde "negar" + motivo quando uma regra ensinada casa; o agente lê o motivo."""
+    corpo = {"acao": "negar", "modo": "copiloto", "motivo": "Regra do Daniel #1: nunca force push"}
+    monkeypatch.setattr(hook, "_pedir", lambda _caminho, _dados: (200, corpo))
+    relato = {"tipo": "permissao", "agente": "api", "chave": "a" * 32}
+    saida = hook.reagir({}, relato)
+    assert saida["hookSpecificOutput"]["decision"] == {
+        "behavior": "deny",
+        "message": "Regra do Daniel #1: nunca force push",
+    }
+
+
 class _CoreFalso(BaseHTTPRequestHandler):
     """Faz o papel do Core: o pedido fica pendente e é aprovado na 2ª consulta (você clicou)."""
 
