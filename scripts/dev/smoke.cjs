@@ -453,6 +453,11 @@ const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".
     // Deixa a demo como estava para os próximos passos.
     await p3.evaluate(() => fetch("/api/v1/agentes/refactor-api/checkpoints/1/restaurar", { method: "POST" }));
   });
+  await step("V3 Cabine: busca universal acha a nota da demo e destaca o termo", async () => {
+    await p3.fill("[data-componente='busca'] input[type=search]", "SQLite");
+    await p3.press("[data-componente='busca'] input[type=search]", "Enter");
+    await p3.waitForSelector("[data-componente='busca'] .achado mark", { timeout: 8000 });
+  });
   await step("V3: a fila anuncia a contagem para leitor de tela (aria-live)", async () => {
     await p3.waitForSelector("[data-componente='decisoes'] .meta[aria-live='polite']", { state: "attached", timeout: 5000 });
   });

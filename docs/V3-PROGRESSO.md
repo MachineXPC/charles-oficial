@@ -103,6 +103,8 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - 8d feito (OFI-06 na tela: componente `plano` com as duas camadas — a do agente só leitura, a sua
   editável, uma linha por passo; salvar vira mensagem; aviso do SSE não apaga o que você digita;
   regras puras em `componentes/conhecimento/regras.js` testadas em Node).
+- 8e feito (NUC-11 na tela: componente `busca` com filtro de fonte, destaque por `<mark>` montado
+  nó a nó — nunca HTML do servidor; variante P traz 10 achados; passo no smoke — **não rodado**).
 - **Próximo passo exato (precisa do Daniel / de navegador):** seguir o roteiro de Bloqueios →
   "Virada para a V3": instalar o Chromium do Playwright, `make demo` + `make smoke`, corrigir o que
   falhar, medir o RSS do Core (repouso e com 16 SSE + 3 agentes), e só então trocar o padrão `ui`
@@ -193,6 +195,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 | NUC-32 | ● | resumo dos agentes exportável (JSON/Markdown); MCP de missões fica para a etapa 5 | Etapa 2g |
 | NUC-33 | ★ | edições 1 tela / 3 telas, `tela.html`, 12 manifestos-esqueleto validados em Node | Etapa 1d |
 | OFI-06 tela | ★ | componente `plano` (camada do agente + a sua, editável) — **não validado no navegador** | Etapa 8d |
+| NUC-11 tela | ★ | componente `busca` (fontes do índice; arquivos ainda não) — **não validado no navegador** | Etapa 8e |
 | demais | — | pendente | — |
 
 ## 3. Decisões tomadas

@@ -34,6 +34,7 @@ export const CARREGADORES = {
   "feito-sozinho": () => import("./feito-sozinho.js"),
   "resumo-manha": () => import("./resumo-manha.js"),
   plano: () => import("./plano.js"),
+  busca: () => import("./busca.js"),
 };
 
 const PRONTOS = {};
