@@ -69,6 +69,11 @@ def test_009_sobre_banco_v2_preserva_agentes_e_decisoes(tmp_path: Path) -> None:
             "regras_ensinadas",
             "passo_a_passo",
             "travas",
+            "missao_plano",
+            "missao_eventos",
+            "missao_relatorios",
+            "missao_dependencias",
+            "missoes",
         )
         for tabela in v3:
             conn.execute(f"DROP TABLE {tabela}")
@@ -93,5 +98,6 @@ def test_009_sobre_banco_v2_preserva_agentes_e_decisoes(tmp_path: Path) -> None:
         assert conn.execute("SELECT count(*) FROM preferencias").fetchone() == (0,)
         assert conn.execute("SELECT count(*) FROM plano_daniel").fetchone() == (0,)
         assert conn.execute("SELECT plano FROM agentes").fetchall() == [("[]",)]
+        assert conn.execute("SELECT count(*) FROM missoes").fetchone() == (0,)  # 017
         # A 012 indexou a decisão que já existia (busca universal).
         assert conn.execute("SELECT fonte, titulo FROM busca").fetchall() == [("decisao", "Bash: ls")]

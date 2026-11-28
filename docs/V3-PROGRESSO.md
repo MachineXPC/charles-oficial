@@ -60,10 +60,18 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   Daniel por cookie HttpOnly, chaves com cara de segredo viram "•••"; testes em Node).
 - **Etapa 4 (Oficina) fechada no código** (falta o smoke no navegador). ● da Oficina adiados:
   ver Sugestões.
-- **Próximo passo exato:** **Etapa 5 (MISSÃO)**, começando por 5a: migração **017** de missões
-  (`missoes`, `missao_plano`, `missao_eventos`, `missao_relatorios`) + `domain/missoes.py` puro
-  (`Missao`, `EstadoMissao` com os 8 estados da spec 6.4, transições validadas, detector de
-  trava/loop/estouro reaproveitando `Orcamento`/`estourou` da 2f), com testes.
+- **Etapa 5 (MISSÃO) em andamento:** 5a feito (migração **017**: `missoes`, `missao_plano`,
+  `missao_eventos`, `missao_relatorios`, `missao_dependencias`, gatilhos da busca com fonte 6;
+  `domain/missoes.py` puro: 8 estados, transições, PIN em aprovar plano/reverter, coleira com
+  pastas/ferramentas/horário, detector de loop/trava/estouro, ciclos, tarefa por modelo fixo;
+  `infrastructure/missoes.py`; propriedade testada: só se chega em `executando` passando pelo
+  portão do plano).
+- **Próximo passo exato:** **5b** o maestro `application/missoes.py` (criar, planejar = iniciar
+  agente `missao-<id>` pela Oficina em ensaio/modo plan, plano pronto no `Stop` do agente ⇒
+  `aguardando_plano`, aprovar com PIN ⇒ copiar o TodoWrite para `missao_plano` e reiniciar em modo
+  default com a tarefa de execução, terminou ⇒ `em_revisao` + relatório, aceitar, reverter =
+  apagar só a branch `agent/missao-<id>` via `GitPort` com PIN), escopos `missoes:read`/
+  `missoes:write` (painel apenas para write), rotas `api/missoes.py`, tópico SSE `missoes`.
   Pendência transversal: rodar `make demo` + `make smoke` num lugar com Chromium.
 - A busca de **arquivos** (ripgrep em raízes permitidas, parte
   do NUC-11) ficou para depois, atrás de uma porta.
@@ -105,6 +113,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 | OFI-08 | ★ | backend: stage/unstage por trecho, status, branches, log, blame, worktrees, commit do Daniel (sem hooks, sem push); falta a tela | Etapa 4d |
 | OFI-07 | ★ | backend: `GET /log` (agente, tipos, texto literal, `depois_de` para ao vivo), sanitizado de novo na saída; falta a tela | Etapa 4c |
 | OFI-05 | ★ | backend: trava = regra negar + aviso + marca no diff (limite do Bash documentado); falta a tela | Etapa 4b |
+| MIS-01/02/03/06/08 | ★/● | domínio + banco: estados, portão do plano, coleira, detector, ciclos; falta o maestro | Etapa 5a |
 | OFI-11 | ● | console da API no front: só GET de lista fechada, segredos escondidos, testado | Etapa 4h |
 | OFI-02/09/13/14/15/16/18/20/21 | ★/● | **adiados** (ver Sugestões); OFI-02 fica atrás do `RuntimeAgentes` (attach pelo comando do "assumir") | — |
 | OFI-19 | ● | caixa de ferramentas no front (sem rede), funções puras testadas | Etapa 4g |
@@ -171,6 +180,10 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - 2g — Agendador próprio (dois formatos, regex fechada), estado em `agentes_config` (sem migração
   nova), marcado antes de rodar; atraso roda uma vez; primeira partida espera o próximo horário.
   O resumo de agentes é separado do `daily_summary` da V2 (que avisa saúde/infra). ADR-28.
+- 5a — Migração das missões é a **017** (a spec dizia 009). Pausar/retomar guardam
+  `antes_da_pausa` (planejando|executando): retomar volta exatamente para lá, sem adivinhar. A
+  coleira **pausa** quando o agente sai dela (nunca nega: R2). Nome do agente da missão fixo
+  (`missao-<id>`), para ligar evento de agente ↔ missão sem tabela extra. Busca: fonte 6.
 - 4f — Oficina 1 tela: a visão "Atividade" saiu do palco (o motor limita a 9 visões, Ctrl+1…9);
   o log ao vivo das ferramentas mostra o mesmo fluxo com filtros. Na 3 telas, log e banco entraram
   na tela direita. Inspetor só atualiza no "tick" de 30 s com a janela visível (R12).
@@ -246,6 +259,8 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - Após 4a: 595 Python, `node --test` 42 passando.
 - Após 4b: 598 Python, `node --test` 42 passando.
 - Após 4e: 610 Python, `node --test` 42 passando.
+- Após 4h: 610 Python, `node --test` 58 passando.
+- Após 5a: 623 Python, `node --test` 58 passando.
 - Após 4f: 610 Python, `node --test` 48 passando. Front novo: ~14 KB de JS (5 componentes + regras).
 - Após 4d: 605 Python, `node --test` 42 passando.
 - Após 4c: 601 Python, `node --test` 42 passando. Custo: nenhum armazenamento novo (lê a caixa-preta).

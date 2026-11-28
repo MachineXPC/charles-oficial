@@ -30,6 +30,7 @@ class Fonte(StrEnum):
     CAIXA_PRETA = "caixa_preta"
     AUDITORIA = "auditoria"
     NOTA = "nota"
+    MISSAO = "missao"
 
 
 # A auditoria tem logins, IPs e trocas de modo: só a pessoa no painel vê (nunca um token).
