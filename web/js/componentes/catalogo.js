@@ -23,6 +23,7 @@ export const CATALOGO = {
   inspetor: { titulo: "Inspetor", unico: true },
   "db-leitura": { titulo: "Banco (somente leitura)", unico: true },
   "chamar-agente": { titulo: "Chamar agente", unico: true },
+  "caixa-ferramentas": { titulo: "Caixa de ferramentas", unico: true },
   // novos, ainda por fazer
   plano: { titulo: "Plano de passos", etapa: 2 },
   "arvore-marcada": { titulo: "Arquivos que o agente tocou", etapa: 3 },
@@ -34,7 +35,6 @@ export const CATALOGO = {
   editor: { titulo: "Editor", etapa: 4 },
   terminal: { titulo: "Terminais", etapa: 4 },
   "console-api": { titulo: "Console da API", etapa: 4 },
-  "caixa-ferramentas": { titulo: "Caixa de ferramentas", etapa: 4 },
   "kanban-missoes": { titulo: "Quadro de missões", etapa: 5 },
   "detalhe-missao": { titulo: "Missão aberta", etapa: 5 },
   gantt: { titulo: "Linha do tempo das missões", etapa: 5 },

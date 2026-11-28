@@ -156,6 +156,7 @@ body.v3.is-locked .v3-main { filter: saturate(0.4); }
 
 /* Oficina (etapa 4): formulário de chamar agente, log com filtros, tabelas do inspetor e do banco. */
 .field--check { display: flex; align-items: center; gap: 8px; }
+.input--mono { font: 12px/1.45 var(--mono); }
 .log__filtros { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
 .log__filtros .input { flex: 1 1 120px; min-width: 0; }
 .tabela__rolagem { overflow: auto; max-height: 60vh; }

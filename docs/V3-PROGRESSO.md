@@ -54,8 +54,10 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - 4f feito (componentes da Oficina no front: `chamar-agente`, `git`, `log`, `inspetor`,
   `db-leitura`; regras puras em `componentes/oficina/regras.js` testadas em Node; ligados nos dois
   manifestos; passo novo no smoke — **não rodado**).
-- **Próximo passo exato:** os ● da Oficina que couberem (OFI-19 caixa de ferramentas no front,
-  OFI-11 console da API) e a **Etapa 5 (MISSÃO)**.
+- 4g feito (OFI-19 caixa de ferramentas: JSON, base64 UTF-8, regex, epoch↔ISO, SHA-1/256; só no
+  navegador, nada vai à rede; testes em Node).
+- **Próximo passo exato:** OFI-11 console da API (só GET de uma lista fechada de rotas, com a
+  sessão do Daniel, nunca mostra tokens) e depois a **Etapa 5 (MISSÃO)**.
   Pendência transversal: rodar `make demo` + `make smoke` num lugar com Chromium.
 - A busca de **arquivos** (ripgrep em raízes permitidas, parte
   do NUC-11) ficou para depois, atrás de uma porta.
@@ -97,6 +99,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 | OFI-08 | ★ | backend: stage/unstage por trecho, status, branches, log, blame, worktrees, commit do Daniel (sem hooks, sem push); falta a tela | Etapa 4d |
 | OFI-07 | ★ | backend: `GET /log` (agente, tipos, texto literal, `depois_de` para ao vivo), sanitizado de novo na saída; falta a tela | Etapa 4c |
 | OFI-05 | ★ | backend: trava = regra negar + aviso + marca no diff (limite do Bash documentado); falta a tela | Etapa 4b |
+| OFI-19 | ● | caixa de ferramentas no front (sem rede), funções puras testadas | Etapa 4g |
 | OFI-03/04/07/08/10/12 | ★/● | telas feitas (chamar/assumir, Git com stage por trecho e commit com confirmação, log com filtros, inspetor, banco) — **não validadas no navegador** | Etapa 4f |
 | NUC-08 | ● | ensaio = `--permission-mode plan` (documentado: é plano, não simulação) | Etapa 4a |
 | NUC-15 | ★ | agora recusa de verdade ao iniciar pela Oficina (e continua pausando sessão aberta por fora) | Etapa 4a |

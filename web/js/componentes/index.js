@@ -7,6 +7,7 @@ import chat from "../paineis/chat.js";
 import cluster from "../paineis/cluster.js";
 import decisoes from "../paineis/decisoes.js";
 import globo from "../paineis/globo.js";
+import caixaFerramentas from "./caixa-ferramentas.js";
 import cartao from "./cartao.js";
 import { CATALOGO } from "./catalogo.js";
 import chamarAgente from "./chamar-agente.js";
@@ -32,6 +33,7 @@ const DA_V3 = {
   inspetor,
   "db-leitura": dbLeitura,
   "chamar-agente": chamarAgente,
+  "caixa-ferramentas": caixaFerramentas,
 };
 const PRONTOS = { ...DA_V2, ...DA_V3 };
 
