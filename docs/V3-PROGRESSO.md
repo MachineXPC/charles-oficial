@@ -94,13 +94,14 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   edição, config `edicao`/`telas` sem quebrar `satelites`; a página no app usa a edição do app.
   Corrigido de quebra: `tela.html` aberta com sistema velho agora vai para o sistema do modo.
   **NÃO VALIDADO** com monitores reais (passo a passo em `docs/APP.md`).
-- **Próximo passo exato:** **Etapa 8** (acabamento e virada): 8a trocar o padrão da preferência
-  `ui` para `v3` (`application/preferencias.py` `PADROES`), ajustar testes e smoke que contam com
-  V2 por padrão; 8b acessibilidade (`aria-live` na fila, foco visível, reduced-motion conferidos);
-  8c docs (`docs/V3.md`, SECURITY, ARCHITECTURE ADRs 32+ das missões, ROADMAP, CHANGELOG
-  "Charles 3.0", README); 8d medições possíveis aqui (bytes de JS/CSS do hub); 8e relatório final.
-  Remover a V2 duplicada fica para **depois de o Daniel rodar o smoke** (sem navegador aqui, apagar
-  a V2 seria arriscar perder função sem conseguir conferir).
+- **Etapa 8 em andamento:** 8a feito (componentes por `import()` dinâmico: cada sistema/tela só
+  baixa os componentes do próprio manifesto — antes, os ~80 KB de componentes V3 + painéis V2
+  vinham todos; teste que impede import estático de volta; fila com `aria-live` na contagem).
+- **Próximo passo exato:** 8c docs (`docs/V3.md` novo; `SECURITY.md` com escopos `missoes:*`,
+  console da API, banco, R11; `ARCHITECTURE.md` ADR-32 missões/maestro e ADR-33 componentes sob
+  demanda; `ROADMAP.md` §3.1; `CHANGELOG.md` "Charles 3.0"; `README.md`; `AGENTES.md` seção
+  Missão), depois o relatório final. **Bloqueado aqui (precisa de navegador):** trocar o padrão de
+  `ui` para `v3` e remover a V2 duplicada — ver Bloqueios.
   Pendência transversal: rodar `make demo` + `make smoke` num lugar com Chromium.
 - A busca de **arquivos** (ripgrep em raízes permitidas, parte
   do NUC-11) ficou para depois, atrás de uma porta.
@@ -320,7 +321,12 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - Após 3f: 589 Python, `node --test` 38 passando. Front novo: ~19 KB de JS (5 componentes + 2 de
   apoio) e ~2,5 KB de CSS; ainda carregados junto com o shell V3 (import dinâmico por sistema fica
   para a etapa 8).
-- RSS do Core e bytes do hub: **não medidos ainda**.
+- Após 8a: 632 Python, `node --test` 76 passando.
+- **Peso do front (bytes no disco, sem compressão), medido em 8a:** CSS 55 KB no total
+  (`charles.css` + `tokens.css` + `shell.css`); JS da V2 (hub, painéis, views) 156 KB; shell V3
+  61 KB; componentes V3 80 KB (agora sob demanda, só os do sistema ativo); manifestos 11 KB (um por
+  vez). Peso *transferido* pelo navegador e com cache: **não medido** (precisa do navegador).
+- RSS do Core: **não medido** (o `make demo` precisa criar o usuário de forma interativa).
 
 ## 5. NÃO VALIDADO
 
@@ -388,5 +394,13 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   pacote `playwright` foi instalado só em `/tmp/charles-pw` (fora do repositório). Para destravar:
   `npx playwright install chromium` e rodar `make demo` + `make smoke`.
 - `make demo` pede para criar o usuário de forma interativa na primeira vez.
+- **Virada para a V3 (etapa 8, itens 1 e 7) não feita de propósito:** a V3 nunca rodou num
+  navegador. Trocar o padrão `ui` para `v3` faria a bancada do dia a dia depender de código que
+  ninguém viu funcionar, e apagar a V2 tiraria a rede de segurança (R9 e "Pronto quando: make smoke
+  verde"). Para destravar, nesta ordem: (1) `npx playwright install chromium`; (2) `make demo` e,
+  noutro terminal, `make smoke`; (3) corrigir o que falhar; (4) em `application/preferencias.py`,
+  `PADROES["ui"] = "v3"`, atualizar `core/tests/test_preferencias.py` e pôr `?ui=v2` nos passos V2
+  do `scripts/dev/smoke.cjs`; (5) só então remover a V2 duplicada com o checklist da seção 8 da
+  spec. Até lá, `?ui=v3` (ou a preferência `ui`) liga a V3 e `?ui=v2` força a V2.
 - **Push** da branch (autorizado pela spec) pede aprovação nesta sessão: os commits estão só locais.
   Para publicar: `git push -u origin danieli/charles-v3`.

@@ -1,53 +1,48 @@
 // Fábrica de componentes para o motor de layout. Os painéis da V2 entram como estão (mesma API,
 // mesmos testes); o que ainda não existe aparece como um aviso honesto com a etapa prevista.
+//
+// R12 (peso do front): nada é importado de antemão. `carregar(nomes)` busca, por import() dinâmico,
+// só os componentes do manifesto ativo; depois `montarComponente` (síncrono, usado pelo motor) acha
+// o módulo já carregado. Um sistema não paga o JavaScript dos outros.
 import { h } from "../dom.js";
-import agentes from "../paineis/agentes.js";
-import atividade from "../paineis/atividade.js";
-import chat from "../paineis/chat.js";
-import cluster from "../paineis/cluster.js";
-import decisoes from "../paineis/decisoes.js";
-import globo from "../paineis/globo.js";
-import caixaFerramentas from "./caixa-ferramentas.js";
-import cartao from "./cartao.js";
 import { CATALOGO } from "./catalogo.js";
-import chamarAgente from "./chamar-agente.js";
-import checkpoints from "./checkpoints.js";
-import consoleApi from "./console-api.js";
-import dbLeitura from "./db-leitura.js";
-import detalheMissao from "./detalhe-missao.js";
-import diff from "./diff.js";
-import feitoSozinho from "./feito-sozinho.js";
-import git from "./git.js";
-import inspetor from "./inspetor.js";
-import kanbanMissoes from "./kanban-missoes.js";
-import log from "./log.js";
-import passos from "./passos.js";
-import relatorioEntrega from "./relatorio-entrega.js";
-import resumoManha from "./resumo-manha.js";
-import verificacoes from "./verificacoes.js";
 
-const DA_V2 = { decisoes, chat, agentes, atividade, cluster3d: cluster, globo };
-// V3 (Cabine, etapa 3; Oficina, etapa 4): mesma interface dos painéis da V2 (montar + fontes).
-const DA_V3 = {
-  diff,
-  passos,
-  testes: verificacoes,
-  checkpoints,
-  "cartao-pedido": cartao,
-  git,
-  log,
-  inspetor,
-  "db-leitura": dbLeitura,
-  "chamar-agente": chamarAgente,
-  "caixa-ferramentas": caixaFerramentas,
-  "console-api": consoleApi,
-  "kanban-missoes": kanbanMissoes,
-  "detalhe-missao": detalheMissao,
-  "relatorio-entrega": relatorioEntrega,
-  "feito-sozinho": feitoSozinho,
-  "resumo-manha": resumoManha,
+export const CARREGADORES = {
+  // da V2
+  decisoes: () => import("../paineis/decisoes.js"),
+  chat: () => import("../paineis/chat.js"),
+  agentes: () => import("../paineis/agentes.js"),
+  atividade: () => import("../paineis/atividade.js"),
+  cluster3d: () => import("../paineis/cluster.js"),
+  globo: () => import("../paineis/globo.js"),
+  // V3: Cabine (etapa 3), Oficina (4), Missão (5) — mesma interface (montar + fontes)
+  diff: () => import("./diff.js"),
+  passos: () => import("./passos.js"),
+  testes: () => import("./verificacoes.js"),
+  checkpoints: () => import("./checkpoints.js"),
+  "cartao-pedido": () => import("./cartao.js"),
+  git: () => import("./git.js"),
+  log: () => import("./log.js"),
+  inspetor: () => import("./inspetor.js"),
+  "db-leitura": () => import("./db-leitura.js"),
+  "chamar-agente": () => import("./chamar-agente.js"),
+  "caixa-ferramentas": () => import("./caixa-ferramentas.js"),
+  "console-api": () => import("./console-api.js"),
+  "kanban-missoes": () => import("./kanban-missoes.js"),
+  "detalhe-missao": () => import("./detalhe-missao.js"),
+  "relatorio-entrega": () => import("./relatorio-entrega.js"),
+  "feito-sozinho": () => import("./feito-sozinho.js"),
+  "resumo-manha": () => import("./resumo-manha.js"),
 };
-const PRONTOS = { ...DA_V2, ...DA_V3 };
+
+const PRONTOS = {};
+
+/** Carrega (uma vez) os componentes pedidos. Os que ainda não existem viram "em construção". */
+export async function carregar(nomes) {
+  const faltam = [...new Set(nomes)].filter((n) => CARREGADORES[n] && !PRONTOS[n]);
+  const mods = await Promise.all(faltam.map((n) => CARREGADORES[n]()));
+  faltam.forEach((n, i) => (PRONTOS[n] = mods[i].default));
+}
 
 export function fontesDe(nome) {
   return PRONTOS[nome]?.fontes ?? [];
@@ -63,9 +58,11 @@ function emConstrucao(nome, variante) {
   );
 }
 
-/** Monta um componente do catálogo. `variante` (P/M/G ou apresentação) vira data-variante para o CSS. */
+/** Monta um componente do catálogo. `variante` (P/M/G ou apresentação) vira data-variante para o CSS.
+ * Precisa de `carregar` antes (o motor monta de forma síncrona). */
 export function montarComponente(nome, store, { variante } = {}) {
   const pronto = PRONTOS[nome];
+  if (!pronto && CARREGADORES[nome]) throw new Error(`componente '${nome}' não foi carregado antes de montar`);
   const el = pronto ? pronto.montar(store, { popout: true, variante }) : emConstrucao(nome, variante);
   el.dataset.componente = nome;
   if (variante) el.dataset.variante = variante;

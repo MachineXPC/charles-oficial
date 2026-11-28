@@ -4,7 +4,7 @@
 //   /tela.html?s=<sistema>&t=<tela> → uma tela da edição 3 telas
 //   /painel.html?p=<id>           → painel solto da V2, agora com a barra global em cima (R1)
 import { api } from "../api.js";
-import { fontesDe } from "../componentes/index.js";
+import { carregar, fontesDe } from "../componentes/index.js";
 import { $, h } from "../dom.js";
 import { Store } from "../store.js";
 import { bindLock, prepareLock, tickLockClock } from "../views/lock.js";
@@ -176,6 +176,7 @@ export async function montarV3({ me, pagina, prefs }) {
   aplicar(prefs, { sistema, edicao });
 
   const manifesto = await carregarManifesto(sistema, edicao, tela);
+  await carregar(componentesDoManifesto(manifesto)); // só o JavaScript deste sistema/tela (R12)
   const store = new Store([...BASE, ...componentesDoManifesto(manifesto).flatMap(fontesDe)]);
   document.title = `Charles · ${NOMES[sistema]}${tela ? ` · ${tela}` : ""}`;
 

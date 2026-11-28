@@ -453,6 +453,9 @@ const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".
     // Deixa a demo como estava para os próximos passos.
     await p3.evaluate(() => fetch("/api/v1/agentes/refactor-api/checkpoints/1/restaurar", { method: "POST" }));
   });
+  await step("V3: a fila anuncia a contagem para leitor de tela (aria-live)", async () => {
+    await p3.waitForSelector("[data-componente='decisoes'] .meta[aria-live='polite']", { state: "attached", timeout: 5000 });
+  });
   await step("V3 Cabine: atalho N na fila abre o PIN (nunca decide sem ele)", async () => {
     await p3.focus("[data-componente='decisoes'] .dec--foco");
     await p3.keyboard.press("n");

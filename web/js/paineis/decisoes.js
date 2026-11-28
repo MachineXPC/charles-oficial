@@ -129,6 +129,9 @@ export default {
       return cards;
     };
     m.sec.setAttribute("aria-keyshortcuts", "J K A N R E");
+    // NUC-31: leitor de tela anuncia quando chega (ou sai) decisão — só a contagem, não cada cartão.
+    m.meta.setAttribute("role", "status");
+    m.meta.setAttribute("aria-live", "polite");
     m.sec.addEventListener("keydown", (ev) => {
       if (ehCampo(ev.target) || !podeDecidir() || !ultimo) return;
       const pend = ultimo.pendentes;
