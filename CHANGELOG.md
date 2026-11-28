@@ -1,11 +1,37 @@
 # Novidades
 
-## Charles 3.0 — em andamento
+## Charles 3.0 — em andamento (branch `danieli/charles-v3`)
+
+> A interface V3 fica atrás de `?ui=v3` (ou da preferência `ui`) até rodar no navegador: a V2
+> continua sendo o padrão. Guia: [docs/V3.md](docs/V3.md); progresso e o que falta validar:
+> [docs/V3-PROGRESSO.md](docs/V3-PROGRESSO.md).
 
 - **Etapa 0 — a IA nunca decide risco.** Nova classe `leitura` (migração `008_risco_leitura.sql`).
   O modo autônomo só aprova sozinho o que é somente leitura reconhecido com certeza (falha
   fechada); risco normal passa a esperar você. O modo manual **não nega mais sozinho**: mostra e
   espera. Matriz e testes de burla (`ls; rm`, `cat > x`, `$(…)`, `| xargs`…) em `core/tests`.
+- **Etapa 1 — fundação.** Versão 3.0.0; uma paleta só (`tokens.css`, contraste 4,5:1 testado);
+  shell com barra global em toda janela (PARAR, pânico, chat do Charles que só propõe, Ctrl+K, fila,
+  selo); 3 sistemas (Missão/Cabine/Oficina = autônomo/co-piloto/manual) × 2 edições por manifestos
+  declarativos; `tela.html`; PARAR por pausa cooperativa no hook; preferências no servidor.
+- **Etapa 2 — dados e conhecimento.** Plano do Daniel, caixa-preta com cadeia de hash, busca
+  universal FTS5, notas com R11, regras ensinadas (só perguntar/negar) e precedentes, uso por
+  agente e limite de simultâneos, agendador mínimo e resumo no Telegram, consulta da auditoria.
+- **Etapa 3 — Cabine.** Diff por trecho (rejeitar = `apply --reverse` com o agente pausado),
+  comentários que viram instrução, checkpoints em `refs/charles/`, passo a passo, verificações só
+  pelo Daniel e como o usuário dos agentes, cartão de pedido, atalhos J/K/A/N/R/E com PIN.
+- **Etapa 4 — Oficina.** Chamar/assumir/devolver agente (tmux, worktree nova, nunca
+  `--dangerously-skip-permissions`), travas de arquivo, Git com stage por trecho e commit do Daniel
+  (sem hooks, sem push), log ao vivo, inspetor, banco somente leitura, console da API (só GET),
+  caixa de ferramentas local.
+- **Etapa 5 — Missão.** Missões com portão de plano (PIN), coleira, pausa automática por laço,
+  trava ou orçamento, relatório de entrega (`.md`), aceitar sem merge, reverter guardando refs,
+  dependências sem ciclo, resumo da manhã, MCP só leitura (`charles_missoes`, `charles_relatorio`,
+  escopo `missoes:read` — rode o bootstrap de novo para reemitir o token). Migração 017.
+- **Etapa 7 — app.** Edições 1/3 telas no Electron: atribuição de monitores pela geometria
+  (testada), preload mínimo só leitura, pergunta antes de trocar de edição.
+- **Etapa 8 (parcial).** Componentes da tela carregados sob demanda; fila com `aria-live`.
+- **Ainda não:** etapa 6 (infra extras) e a virada para a V3 como padrão.
 
 ## Máquina principal (Dell T110 II) — 2026-11-27
 

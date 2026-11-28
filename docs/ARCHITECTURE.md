@@ -672,6 +672,32 @@ risco; não contorne a fila"; o comando é montado e testado no domínio e nunca
 `claude -p` sem terminal (o Daniel perde o "assumir"); criar a worktree como o Core e dar `chown`
 (precisaria de root). Tudo isso é NÃO VALIDADO até rodar com tmux, sudo e Claude Code reais.
 
+**ADR-32 — V3: missões por um maestro em cima da Oficina, com portão de plano e só pausas.**
+*Contexto:* o sistema MISSÃO (MIS-01…07) precisa que um agente planeje, espere o Daniel, execute e
+entregue, sem nunca decidir risco (R2) nem fazer push/merge (R10). *Decisão:* `domain/missoes.py`
+tem as regras puras (8 estados, transições, PIN em aprovar plano e reverter, coleira, detector de
+laço/trava/orçamento, ciclos de dependência, tarefa por modelo fixo — R11). O maestro
+(`application/missoes.py`) **reusa a Oficina**: planejar = iniciar o agente `missao-<id>` em modo
+`plan`; o `Stop` do agente (observado por um gancho novo do AgentesService) marca "plano pronto";
+aprovar copia o TodoWrite para `missao_plano`, **encerra a sessão do plano e abre outra** em modo
+`default` na mesma worktree (`RuntimeAgentes.continuar`). Reverter guarda antes a ponta da branch
+e o `stash create` em `refs/charles/missoes/<id>/` e só então apaga worktree e branch
+(`RuntimeAgentes.descartar`, que recusa qualquer branch fora de `agent/missao-*`). O detector roda
+dentro da trava do AgentesService e por isso só **pausa** pela via sem trava do ControleService; a
+"trava" (sem evento) é conferida quando alguém lista as missões, sem laço de fundo (R12).
+Escopos: `missoes:read` (token pode, o MCP usa) e `missoes:write` (só painel). Migração 017.
+*Descartado:* sair do modo plan pelo `ExitPlanMode` (comportamento do Claude Code não confirmado);
+uma tabela de "agente da missão" (o nome fixo `missao-<id>` já liga os dois); detector em laço
+de fundo. NÃO VALIDADO com o Claude Code real.
+
+**ADR-33 — V3: componentes de tela carregados sob demanda.**
+*Contexto:* R12 pede que cada sistema/edição baixe só o próprio código; os componentes V3 já passam
+de 80 KB e eram importados todos de uma vez. *Decisão:* `componentes/index.js` só tem
+carregadores (`() => import(...)`); o shell chama `carregar(nomes do manifesto)` antes de montar e
+o motor continua síncrono. Um teste em Node impede import estático de volta e confere que catálogo
+e carregadores batem. *Descartado:* motor assíncrono (mudaria todos os componentes e o motor sem
+ganho real); um pacote por sistema (exigiria etapa de build, proibida pelo R7).
+
 ## 6. Como testamos
 
 | Nível | O que cobre |

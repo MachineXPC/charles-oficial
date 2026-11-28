@@ -482,3 +482,39 @@ o que aconteceu, mas não impede. Apagar a trava apaga a regra junto.
   O horário é no fuso de `[home] timezone`. Se o Core estava desligado na hora, o resumo sai **uma
   vez** quando ele voltar (não acumula); ao ligar pela primeira vez, espera o próximo horário. A
   última execução fica no banco, então reiniciar não repete o resumo do dia.
+- Com missões, o resumo ganha **uma linha só com contagens** ("🎯 Missões: 2 andaram · 1 pausa
+  automática · 1 esperando você") — nunca título, objetivo ou motivo.
+
+## Missões (Charles 3.0, sistema MISSÃO)
+
+Uma missão é um objetivo seu que **um agente planeja e executa**. Ela não é "100% autônoma": os
+pedidos de permissão do agente continuam indo para a fila, e risco é sempre seu (R2).
+
+1. **Criar** (`POST /api/v1/missoes`): título, objetivo, critérios de aceite, prioridade, prazo,
+   orçamento (máx. de ações e/ou de minutos), coleira (pastas, ferramentas, horário `HH:MM-HH:MM`)
+   e o repositório (da lista `[agentes] repositorios`). Nasce no **backlog**.
+2. **Planejar**: o Charles inicia o agente `missao-<id>` pela Oficina, em worktree própria
+   (`agent/missao-<id>`), em **modo `plan`** — o Claude Code só planeja, não altera nada. A tarefa
+   que ele recebe é um modelo fixo com os campos da missão (nunca nota ou saída de outro agente).
+3. Quando o agente termina a vez (`Stop`), a missão fica **aguardando o seu OK**, com o plano do
+   TodoWrite à mostra.
+4. **Aprovar o plano (PIN)**: o plano é copiado para a missão, a sessão do plano é encerrada e uma
+   **sessão nova** abre na mesma worktree em modo `default`, com o plano aprovado no prompt.
+   *Por quê sessão nova:* não dá para tirar o Claude Code do modo `plan` por fora com segurança.
+5. Quando ele termina, a missão vai para **revisão** com o **relatório de entrega**. Você
+   **aceita** (não faz merge: a branch fica para você), **pede ajuste** (vira texto na sessão dele)
+   ou **reverte**.
+
+O Charles **pausa** a missão sozinho (nunca nega nada) quando: o agente sai da **coleira**; repete a
+mesma ação 5 vezes (**laço**); estoura o **orçamento**; ou fica 15 min sem nenhum evento
+(**trava** — conferida quando você olha as missões; esperar uma decisão sua não conta). Retomar é
+seu. **Reverter** (PIN + confirmação) descarta a worktree e a branch da missão, mas guarda antes a
+ponta da branch e as mudanças não commitadas em `refs/charles/missoes/<id>/{branch,wip}` —
+arquivos **não rastreados** não entram (limite do `git stash create`). Para recuperar:
+`git branch recuperada refs/charles/missoes/<id>/branch`.
+
+- Escopos: ler com `missoes:read` (o MCP tem: `charles_missoes`, `charles_relatorio`); escrever
+  com `missoes:write`, que **só o painel** tem.
+- Limites honestos: o "tempo ativo" do orçamento conta desde o início da sessão (aproximação);
+  tokens não são contados (o hook não informa). O fluxo com o Claude Code real **não foi
+  validado** — veja `docs/V3-PROGRESSO.md`.

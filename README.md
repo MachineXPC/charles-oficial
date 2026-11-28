@@ -14,6 +14,11 @@ O plano por etapas, com o que já está pronto separado do que é futuro, está 
 
 O que mudou desde a V1: [CHANGELOG.md](CHANGELOG.md).
 
+> **Charles 3.0 (em andamento, branch `danieli/charles-v3`):** cada modo vira um sistema inteiro —
+> **Missão** (autônomo), **Cabine** (co-piloto), **Oficina** (manual) —, cada um com edição de 1 tela
+> e de 3 telas, e a regra de que **a IA nunca decide risco** em modo nenhum. Ligue com `/?ui=v3`.
+> Guia: [docs/V3.md](docs/V3.md). A V2 continua sendo o padrão até a V3 rodar no navegador.
+
 ## O que ele faz
 
 - **Claude sempre disponível**: sessão persistente (tmux) na máquina principal (ou no Pi Backend), acessível pelo painel ou por
@@ -185,6 +190,11 @@ e o desempenho dos agentes no T110 (veja ARCHITECTURE.md, seção 4).
 de verdade (testado com o script real contra um Core simulado, inclusive esperar e aprovar), o app
 Electron numa tela de verdade (as regras dele têm testes; a janela não), o code-server atrás do
 Caddy e o `Caddyfile` num Pi (a CI valida a sintaxe com `caddy validate`).
+
+**Charles 3.0** (branch `danieli/charles-v3`): 632 testes Python e 76 em Node passando; a interface
+V3 **ainda não rodou num navegador** e o runtime real dos agentes (tmux, worktrees) e as edições no
+Electron ainda não rodaram em máquina de verdade — lista completa em
+[docs/V3-PROGRESSO.md](docs/V3-PROGRESSO.md).
 
 ## Créditos
 

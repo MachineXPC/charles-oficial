@@ -102,6 +102,14 @@ plano vão aparecer. Ela tem a própria sequência, sempre da mais segura para a
 | B4 | Editor (code-server) e terminais ([EDITOR.md](EDITOR.md)) | Etapa 7 (ambiente de desenvolvimento) | ✅ (instalar na máquina dos agentes) |
 | B4+ | O Claude principal consulta agentes, modo e fila pelo MCP (só leitura, `agentes:read`) | Etapa 8 (o Claude acompanha os agentes) | ✅ |
 | B5 | Sessão dedicada no Linux / imagem própria | — | algum dia |
+| B6 | **Charles 3.0, etapa 0:** a IA nunca decide risco (nível `leitura`, falha fechada; manual não nega) | seção 4 (níveis de autonomia) | ✅ |
+| B7 | **3.0, etapas 1–2:** barra global (PARAR, pânico, chat, Ctrl+K), edições 1/3 telas, preferências, caixa-preta, busca FTS5, notas (R11), regras ensinadas, uso/limite, resumo no Telegram | Etapa 8 (supervisão) | 🟡 código e testes; **falta rodar no navegador** |
+| B8 | **3.0, etapa 3 — Cabine:** diff por trecho, checkpoints, passo a passo, verificações, cartão, atalhos | Etapa 7 (desenvolvimento) | 🟡 idem |
+| B9 | **3.0, etapa 4 — Oficina:** chamar/assumir agente (tmux), travas, Git por trecho, log, inspetor, banco só leitura, console da API, caixa de ferramentas | Etapas 4 e 7 | 🟡 idem; runtime tmux não validado |
+| B10 | **3.0, etapa 5 — Missão:** missões com portão de plano (PIN), coleira, detector, relatório, reverter guardando refs, resumo da manhã, MCP só leitura | Etapas 4 e 8 | 🟡 idem; fluxo com o Claude Code real não validado |
+| B11 | **3.0, etapa 6 — infra extras** (SMART, restauração do backup, WoL, logs, alertas) | Etapas 3 e 5 | 📋 adiada (precisa do hardware) |
+| B12 | **3.0, etapa 7 — app:** edições no Electron (atribuição de monitores, preload só leitura) | B3 | 🟡 testes puros; janela real não validada |
+| B13 | **3.0, etapa 8 — virada:** V3 como padrão, remover V2 duplicada | — | 📋 bloqueada até o `make smoke` rodar |
 
 Os agentes de hoje são sessões do Claude Code, cada uma num worktree/branch próprio, que **relatam**
 ao Core com um token `agentes:report`. Quando o `charles-runner` (Etapa 4) existir, as execuções

@@ -120,9 +120,17 @@ sondas primeiro e o Core por último (OPERATIONS.md → "Atualizar").
 - **Bloqueio por inatividade validado no servidor** (não depende do JavaScript): após 10 min sem
   atividade, a sessão só enxerga o status geral até o PIN.
 - **CSRF**: toda requisição que altera algo precisa vir da origem do painel.
-- **Escopos**: tokens de API nunca recebem `terminal` nem `agentes:decide`; o token do MCP não
-  administra nada e, dos agentes, só lê (`agentes:read`: agentes, modo, fila e atividade); o token
+- **Escopos**: tokens de API nunca recebem `terminal`, `agentes:decide`, `agentes:controle`
+  (PARAR, retomar, iniciar/assumir agentes) nem `missoes:write` (criar, planejar, aprovar, aceitar,
+  reverter missões) — os quatro são **só do painel** (`PAINEL_SCOPES`, com teste). O token do MCP
+  não administra nada e, dos agentes e das missões, só lê (`agentes:read`, `missoes:read`); o token
   do hook dos agentes só relata (`agentes:report`).
+- **Missões (V3, ADR-32):** aprovar o plano e reverter pedem o **PIN**; reverter e cancelar pedem
+  confirmação explícita no corpo. O Charles só **pausa** uma missão (coleira, laço, orçamento,
+  trava) — nunca aprova nem nega pedido dela (R2). Reverter só apaga `agent/missao-<id>` e guarda
+  antes a ponta e as mudanças em `refs/charles/missoes/<id>/` (arquivos não rastreados se perdem).
+  Aceitar não faz merge; nada faz push (R10). A tarefa do agente vem de modelo fixo + campos do
+  Daniel já limpos, nunca de nota ou saída de outro agente (R11).
 - **Decisões dos agentes** (aprovar/negar/responder, trocar o modo, chat): só a sessão do painel
   desbloqueada, com o **PIN a cada decisão** (erros contam junto com os do desbloqueio) e auditoria.
   Irreversível nunca é aprovado sozinho, em modo nenhum. O primeiro a decidir vence (HTTP 409 para
@@ -193,6 +201,16 @@ O Claude pode ler algo malicioso e ser induzido a agir. Por isso:
   por engano. Texto passa por `ocultar_segredos`; binário vira só o tamanho. Há teste que prova;
 - **inspetor (V3, OFI-10):** só painel desbloqueado; processos com pid, nome curto, usuário e
   memória — **nunca a linha de comando** (pode ter senha); portas só as que escutam;
+- **console da API (V3, OFI-11):** roda no navegador com a sessão do painel (cookie `HttpOnly`: o
+  JS nunca vê o token); só **GET** de uma **lista fechada** de rotas de leitura (fora: `/eventos`,
+  `/me`, `/internal/*`, a espera longa do hook, downloads); caminho com `..`, `//`, `#` ou
+  caracteres fora da lista é recusado; na resposta, qualquer chave com cara de segredo vira
+  "•••" antes de aparecer. Não abre poder novo: só mostra o que a sessão já podia ler;
+- **caixa de ferramentas (V3, OFI-19):** JSON, base64, regex, tempo e hash rodam **no navegador**;
+  nada do que você cola vai ao Core nem à rede;
+- **app Electron, preload (V3, etapa 7):** só expõe `charlesApp.telas()` (quantos monitores e a
+  edição), somente leitura, e o processo principal só responde a páginas do próprio Charles;
+  continua sem Node na página, isolado e em sandbox;
 - **consulta da auditoria (V3):** `GET /api/v1/auditoria` (filtro por prefixo de evento, texto,
   datas; página por id) e `/auditoria/eventos` só respondem à sessão do painel **desbloqueada**
   (token: 403; bloqueada: 423). O texto do filtro é procurado literalmente (`%` e `_` escapados, SQL

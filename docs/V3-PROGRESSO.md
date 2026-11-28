@@ -97,11 +97,37 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - **Etapa 8 em andamento:** 8a feito (componentes por `import()` dinâmico: cada sistema/tela só
   baixa os componentes do próprio manifesto — antes, os ~80 KB de componentes V3 + painéis V2
   vinham todos; teste que impede import estático de volta; fila com `aria-live` na contagem).
-- **Próximo passo exato:** 8c docs (`docs/V3.md` novo; `SECURITY.md` com escopos `missoes:*`,
-  console da API, banco, R11; `ARCHITECTURE.md` ADR-32 missões/maestro e ADR-33 componentes sob
-  demanda; `ROADMAP.md` §3.1; `CHANGELOG.md` "Charles 3.0"; `README.md`; `AGENTES.md` seção
-  Missão), depois o relatório final. **Bloqueado aqui (precisa de navegador):** trocar o padrão de
-  `ui` para `v3` e remover a V2 duplicada — ver Bloqueios.
+- 8c feito (docs: `V3.md` com o tour do que existe, `SECURITY.md` com escopos `missoes:*`, console
+  da API, caixa de ferramentas e preload; ADR-32 missões e ADR-33 componentes sob demanda;
+  `ROADMAP.md` §3.1 B6–B13; `CHANGELOG.md`; `README.md`; `AGENTES.md` seção Missões).
+- **Próximo passo exato (precisa do Daniel / de navegador):** seguir o roteiro de Bloqueios →
+  "Virada para a V3": instalar o Chromium do Playwright, `make demo` + `make smoke`, corrigir o que
+  falhar, medir o RSS do Core (repouso e com 16 SSE + 3 agentes), e só então trocar o padrão `ui`
+  para `v3` e remover a V2 duplicada. Em paralelo, no hardware: validar o hook `--pausa`, o
+  `RuntimeTmux` (iniciar/continuar/descartar) e as edições do app com 3 monitores. Funções ●
+  restantes: ver Sugestões.
+
+### Auto-revisão (seção 14 da spec), 2026-11-28
+
+- R1 PARAR/chat/fila/selo em todas as janelas: **sim no código** (barra em hub, `tela.html`,
+  `painel.html`; passo do smoke escrito) — **não conferido no navegador**.
+- R2 algo aprova/nega risco sozinho: **não** (propriedade testada em Etapa 0/2e; missões só pausam).
+- R3 token decide/controla: **não** (`PAINEL_SCOPES` com `agentes:decide`, `agentes:controle`,
+  `missoes:write`, `terminal`; testes em `test_controle.py`, `test_maestro.py`, MCP).
+- R4 textos de agente sanitizados: **sim** (diff/log/caixa-preta/relatório/console); o console
+  ainda esconde chaves com cara de segredo.
+- R5 CSS por sistema: **não** (teste `shell-css.test.mjs` proíbe `[data-sistema` e cor própria).
+- R6 incompatibilidade: **não** encontrada (campos novos só acrescentados; preferências aceitam `_`
+  no nome da chave; modos `autonomo|copiloto|manual` intactos).
+- R7 CSP: **intacta** (sem inline, sem CDN; preload do Electron não muda a página).
+- R9 teste ou smoke para cada função nova: **sim** (Python, Node; smoke escrito, **não rodado**).
+- R10 push/merge/PR/deploy sozinho: **não** (commit só do Daniel, sem push; aceitar não faz merge).
+- R11 agente virou instrução de outro: **não** (tarefas por modelo fixo; notas só com "usar como
+  contexto").
+- R12 medi memória e peso: **peso do front sim (bytes); RSS do Core não** (ver Linha de base).
+- Demo cobre: **sim** (missões andam sozinhas na demo); docs e ledger: **sim**; commits: **sim**.
+- **Conclusão:** não dá para marcar o Charles 3.0 como concluído — faltam o smoke no navegador, a
+  virada para a V3, a etapa 6 e a validação no hardware.
   Pendência transversal: rodar `make demo` + `make smoke` num lugar com Chromium.
 - A busca de **arquivos** (ripgrep em raízes permitidas, parte
   do NUC-11) ficou para depois, atrás de uma porta.
