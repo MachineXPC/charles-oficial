@@ -183,6 +183,8 @@ class AgentesConfig(_Model):
     # Oficina (OFI-08): autor dos commits que o DANIEL faz pelo painel (o Charles nunca commita sozinho).
     git_autor: str = "Daniel"
     git_email: str = "daniel@localhost"
+    # Oficina (OFI-10): pontos de montagem que o inspetor mostra (uso de disco).
+    inspetor_discos: Annotated[list[str], Field(max_length=10)] = ["/"]
 
     @field_validator("verificacoes")
     @classmethod

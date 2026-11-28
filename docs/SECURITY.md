@@ -185,6 +185,14 @@ O Claude pode ler algo malicioso e ser induzido a agir. Por isso:
 - **verificações da Cabine (V3, CAB-05):** só comandos fixos do `core.toml` (o painel manda o
   nome, nunca o comando), só pelo painel, nunca automáticas, uma por vez, com tempo limite e
   **sempre com troca de usuário** (`executor_prefixo`): sem ela, ficam desligadas (ADR-30);
+- **visualizador do banco (V3, OFI-12):** só para a sessão do painel desbloqueada; abre o arquivo
+  com `mode=ro` + `query_only` (não dá para escrever); **sem SQL livre** (só "tabela X, página N");
+  **lista de tabelas permitidas** (falha fechada: `users`, `sessions`, `api_tokens`,
+  `totp_challenges`, `notify_outbox` e o índice `busca` não aparecem, e tabela nova também não até
+  ser liberada) e, por cima, um filtro de nome que nega tudo com cara de segredo mesmo se liberado
+  por engano. Texto passa por `ocultar_segredos`; binário vira só o tamanho. Há teste que prova;
+- **inspetor (V3, OFI-10):** só painel desbloqueado; processos com pid, nome curto, usuário e
+  memória — **nunca a linha de comando** (pode ter senha); portas só as que escutam;
 - **consulta da auditoria (V3):** `GET /api/v1/auditoria` (filtro por prefixo de evento, texto,
   datas; página por id) e `/auditoria/eventos` só respondem à sessão do painel **desbloqueada**
   (token: 403; bloqueada: 423). O texto do filtro é procurado literalmente (`%` e `_` escapados, SQL

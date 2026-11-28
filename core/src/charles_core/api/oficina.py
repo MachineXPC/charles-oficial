@@ -7,10 +7,12 @@ from __future__ import annotations
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Path
+from fastapi import APIRouter, Depends, Path, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..domain.auth import Principal, Scope
+from ..domain.inspetor import tabela_permitida, tabelas_visiveis
+from .auditoria import painel_desbloqueado
 from .deps import ContainerDep, require
 
 AgentesRead = Annotated[Principal, Depends(require(Scope.AGENTES_READ))]
@@ -36,6 +38,41 @@ class IniciarRequest(_Corpo):
 
 class TextoRequest(_Corpo):
     texto: str = Field(min_length=1, max_length=2000)
+
+
+Painel = Annotated[Principal, Depends(painel_desbloqueado)]
+
+
+@oficina_router.get("/oficina/inspetor")
+def inspetor(_: Painel, container: ContainerDep) -> dict[str, Any]:
+    """OFI-10: processos (sem linha de comando), portas escutando, memória, carga e discos."""
+    i = container.inspetor
+    total, livre = i.memoria()
+    return {
+        "memoria": {"total_mb": total, "disponivel_mb": livre},
+        "carga": list(i.carga()),
+        "processos": [{"pid": p.pid, "nome": p.nome, "usuario": p.usuario, "rss_mb": p.rss_mb} for p in i.processos()],
+        "portas": [{"protocolo": p.protocolo, "endereco": p.endereco, "porta": p.porta} for p in i.portas()],
+        "discos": [{"ponto": d, "total_mb": t, "usado_mb": u} for d, t, u in i.discos()],
+    }
+
+
+@oficina_router.get("/oficina/banco")
+def banco(_: Painel, container: ContainerDep) -> dict[str, list[str]]:
+    """OFI-12: só as tabelas permitidas (lista fechada; tokens, sessões, usuários e TOTP nunca)."""
+    return {"tabelas": tabelas_visiveis(container.banco.tabelas())}
+
+
+@oficina_router.get("/oficina/banco/{tabela}")
+def banco_tabela(
+    tabela: Annotated[str, Path(pattern=r"^[a-z_]{1,40}$")],
+    _: Painel,
+    container: ContainerDep,
+    pagina: Annotated[int, Query(ge=0, le=10_000)] = 0,
+) -> dict[str, Any]:
+    nome = tabela_permitida(tabela, container.banco.tabelas())
+    colunas, linhas, total = container.banco.linhas(nome, pagina)
+    return {"tabela": nome, "colunas": colunas, "linhas": linhas, "total": total, "pagina": pagina}
 
 
 @oficina_router.get("/oficina")

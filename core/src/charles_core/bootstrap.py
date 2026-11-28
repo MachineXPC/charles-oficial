@@ -32,10 +32,12 @@ from .application.oficina import OficinaService
 from .application.passos import PassoAPassoService
 from .application.plano import PlanoService
 from .application.ports import (
+    BancoLeituraPort,
     ConnectivitySource,
     ExecutorPort,
     GeoLocator,
     GitPort,
+    InspetorPort,
     MetricsSource,
     RuntimeAgentes,
     ServiceManager,
@@ -89,6 +91,7 @@ from .infrastructure.demo_git import GitDemo
 from .infrastructure.executor import ExecutorComPrefixo, ExecutorDemo
 from .infrastructure.geoip import build_geolocator
 from .infrastructure.git_cli import GitCli
+from .infrastructure.inspetor import BancoSomenteLeitura, InspetorProc
 from .infrastructure.notas import SqliteNotasRepository
 from .infrastructure.passos import SqlitePassoAPasso
 from .infrastructure.plano import SqlitePlanoRepository
@@ -148,6 +151,8 @@ class Container:
     oficina: OficinaService
     travas: TravasService
     git_oficina: GitOficinaService
+    inspetor: InspetorPort
+    banco: BancoLeituraPort
     barramento: Barramento
     workspace: WorkspaceService
     notifications: NotificationService | None = None
@@ -338,6 +343,8 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
         verificacoes=build_verificacoes(settings, db, revisao, barramento),
         oficina=build_oficina(settings, db, runtime, agentes, controle, barramento, travas),
         travas=travas,
+        inspetor=InspetorProc(settings.agentes.inspetor_discos),
+        banco=BancoSomenteLeitura(settings.database.path),
         git_oficina=GitOficinaService(
             revisao.git,
             revisao,

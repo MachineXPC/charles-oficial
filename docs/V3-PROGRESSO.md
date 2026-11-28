@@ -48,9 +48,15 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   vivo OFI-07 = `GET /log` sobre a caixa-preta com filtros e `depois_de`).
 - 4d feito (Git da Oficina OFI-08: stage/unstage por trecho, status, branches, log, blame,
   worktrees, commit só pelo Daniel sem hooks nem push; testado em repositório temporário).
-- **Próximo passo exato:** **4e** inspetor
-  (OFI-10, campos permitidos) e banco somente leitura (OFI-12, `mode=ro` + tabelas negadas com
-  teste que prova que tokens/sessões/TOTP não aparecem), 4f componentes e manifestos da Oficina.
+- 4e feito (inspetor OFI-10 lendo `/proc` sem linha de comando; banco OFI-12 `mode=ro` com lista
+  de tabelas permitidas + filtro de nome; testes provam que users/sessions/api_tokens/totp não
+  aparecem).
+- **Próximo passo exato:** **4f** componentes da Oficina em `web/js/componentes/` (`chamar-agente`
+  = formulário de iniciar com escopo/travados/ensaio; `git` = status + stage por trecho + commit com
+  confirmação; `log` com filtros e `depois_de`; `inspetor`; `db-leitura`), ligados nos manifestos
+  `oficina/manifesto.1tela.js` e `.3telas.js`, regras puras testadas em Node, passo no smoke;
+  depois os ● da Oficina que couberem (OFI-19 caixa de ferramentas no front, OFI-11 console da
+  API) e a **Etapa 5 (MISSÃO)**.
   Pendência transversal: rodar `make demo` + `make smoke` num lugar com Chromium.
 - A busca de **arquivos** (ripgrep em raízes permitidas, parte
   do NUC-11) ficou para depois, atrás de uma porta.
@@ -87,6 +93,8 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 | CAB-07/10/13/15/18 | ● | pedidos prontos por modelo fixo (alternativas, por quê, lateral, commit sem commitar, aula); botões no diff | Etapa 3h |
 | OFI-03 | ★ | backend: iniciar de repositório da lista em worktree nova, prompt fixo com escopo/travados; falta a tela | Etapa 4a |
 | OFI-04 | ★ | backend: assumir (pausa + interrompe + comando de attach) e devolver; falta a tela/terminal | Etapa 4a |
+| OFI-10 | ● | backend: inspetor (memória, carga, processos sem cmdline, portas, discos); falta a tela | Etapa 4e |
+| OFI-12 | ● | backend: banco somente leitura com lista permitida + filtro de nome; falta a tela | Etapa 4e |
 | OFI-08 | ★ | backend: stage/unstage por trecho, status, branches, log, blame, worktrees, commit do Daniel (sem hooks, sem push); falta a tela | Etapa 4d |
 | OFI-07 | ★ | backend: `GET /log` (agente, tipos, texto literal, `depois_de` para ao vivo), sanitizado de novo na saída; falta a tela | Etapa 4c |
 | OFI-05 | ★ | backend: trava = regra negar + aviso + marca no diff (limite do Bash documentado); falta a tela | Etapa 4b |
@@ -152,6 +160,9 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - 2g — Agendador próprio (dois formatos, regex fechada), estado em `agentes_config` (sem migração
   nova), marcado antes de rodar; atraso roda uma vez; primeira partida espera o próximo horário.
   O resumo de agentes é separado do `daily_summary` da V2 (que avisa saúde/infra). ADR-28.
+- 4e — Banco com lista **permitida** (a spec pedia lista negada): falha fechada, tabela nova não
+  aparece sozinha; mais um filtro de nome por cima. Inspetor só da máquina do Core (os Pis ficam
+  para a etapa 6, pelo Prometheus que já existe).
 - 4d — Commit pelo painel **sem hooks** do repositório (o hook é código do agente e rodaria como o
   Core). **Confirmar com o Daniel**: se ele quiser os hooks, o caminho seguro é rodar o commit pelo
   `executor_prefixo` (como o usuário dos agentes). Stage por trecho usa `git diff` (índice ×
@@ -220,6 +231,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - Após 3h: 591 Python, `node --test` 42 passando.
 - Após 4a: 595 Python, `node --test` 42 passando.
 - Após 4b: 598 Python, `node --test` 42 passando.
+- Após 4e: 610 Python, `node --test` 42 passando.
 - Após 4d: 605 Python, `node --test` 42 passando.
 - Após 4c: 601 Python, `node --test` 42 passando. Custo: nenhum armazenamento novo (lê a caixa-preta).
 - Após 3f: 589 Python, `node --test` 38 passando. Front novo: ~19 KB de JS (5 componentes + 2 de

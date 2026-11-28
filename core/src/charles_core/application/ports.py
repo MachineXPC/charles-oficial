@@ -6,7 +6,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from enum import StrEnum
-from typing import Protocol
+from typing import Any, Protocol
 
 from ..domain.agentes import Agente, Decisao, Mensagem, PlanoDaniel, Risco, StatusDecisao, TipoDecisao
 from ..domain.auditoria import FiltroAuditoria
@@ -14,6 +14,7 @@ from ..domain.auth import ApiToken, Scope, Session, User
 from ..domain.busca import Fonte, Resultado
 from ..domain.caixa_preta import Registro
 from ..domain.controle import ControleAgente, EstadoGeral
+from ..domain.inspetor import Porta, Processo
 from ..domain.internet import InternetSeries, ProbeReading
 from ..domain.log import FiltroLog
 from ..domain.monitoring import Alert, NodeHistory, NodeInfo, NodeMetrics
@@ -256,6 +257,23 @@ class TravasRepository(Protocol):
     def listar(self, agente: str | None = None) -> list[Trava]: ...
     def gravar(self, t: Trava) -> None: ...
     def apagar(self, agente: str, caminho: str) -> Trava | None: ...
+
+
+class InspetorPort(Protocol):
+    """OFI-10: a máquina do Core, só leitura e só campos de lista fechada (domain/inspetor.py)."""
+
+    def memoria(self) -> tuple[int, int]: ...
+    def carga(self) -> tuple[float, float, float]: ...
+    def portas(self) -> list[Porta]: ...
+    def processos(self) -> list[Processo]: ...
+    def discos(self) -> list[tuple[str, int, int]]: ...
+
+
+class BancoLeituraPort(Protocol):
+    """OFI-12: o banco do Core aberto só para leitura."""
+
+    def tabelas(self) -> set[str]: ...
+    def linhas(self, tabela: str, pagina: int) -> tuple[list[str], list[list[Any]], int]: ...
 
 
 class AuditoriaConsulta(Protocol):

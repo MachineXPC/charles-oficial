@@ -388,6 +388,14 @@ Na worktree de um agente (mesmas raízes e a mesma recusa de config perigosa da 
   projeto depende de pre-commit, rode as verificações da Cabine antes. **Nada faz push.**
 - Escopos: ler com `agentes:read`; preparar e commit com `agentes:decide` (só o painel).
 
+### Inspetor e banco (Oficina)
+
+- `GET /api/v1/oficina/inspetor`: memória, carga, os 30 processos que mais usam memória (sem a
+  linha de comando), portas escutando e uso dos discos de `[agentes] inspetor_discos`.
+- `GET /api/v1/oficina/banco` e `.../banco/{tabela}?pagina=`: o banco do Core **só para ler**,
+  200 linhas por página, das tabelas permitidas (ver `docs/SECURITY.md`).
+- Os dois só com a sessão do painel desbloqueada (nenhum token).
+
 ### Log ao vivo (Oficina)
 
 `GET /api/v1/log?agente=&tipo=acao&tipo=aviso&texto=&depois_de=<id>&limite=200` lê a **caixa-preta**
