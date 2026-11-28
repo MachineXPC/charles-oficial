@@ -40,6 +40,11 @@ TABELAS_PERMITIDAS = frozenset(
         "regras_ensinadas",
         "passo_a_passo",
         "travas",
+        "missoes",
+        "missao_plano",
+        "missao_eventos",
+        "missao_relatorios",
+        "missao_dependencias",
         "schema_migrations",
     }
 )

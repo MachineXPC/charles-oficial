@@ -394,6 +394,59 @@ def relatorio_markdown(r: dict[str, object]) -> str:
     return "\n".join(linhas) + "\n"
 
 
+# ------------------------------------------------------------------ resumo da manhã (MIS-07)
+@dataclass(frozen=True, slots=True)
+class ResumoMissoes:
+    desde: datetime
+    andaram: tuple[tuple[int, str, str], ...]  # (id, título, estado atual) das que mudaram de estado
+    pausas: tuple[tuple[int, str, str], ...]  # (id, título, motivo) das pausas automáticas
+    esperando_voce: tuple[tuple[int, str, str], ...]  # (id, título, estado): plano ou revisão
+    entregues: int
+    pedidos_na_fila: int
+
+
+def resumir(
+    missoes: Sequence[Missao], eventos: Sequence[dict[str, object]], pedidos_na_fila: int, desde: datetime
+) -> ResumoMissoes:
+    """O que aconteceu desde a última vez que o Daniel olhou. `eventos` = linha do tempo das missões
+    desde `desde` (com `missao_id`, `tipo`, `para`, `texto`)."""
+    por_id = {m.id: m for m in missoes}
+    mudaram: dict[int, None] = {}
+    pausas: list[tuple[int, str, str]] = []
+    entregues = 0
+    for e in eventos:
+        mid = e.get("missao_id")
+        if not isinstance(mid, int) or mid not in por_id:
+            continue
+        if e.get("para") and e.get("tipo") != "criada":
+            mudaram[mid] = None
+        if e.get("tipo") == "pausa_automatica":
+            pausas.append((mid, por_id[mid].dados.titulo, str(e.get("texto") or "")))
+        if e.get("para") == EstadoMissao.ENTREGUE.value:
+            entregues += 1
+    esperando = tuple(
+        (m.id, m.dados.titulo, m.estado.value)
+        for m in missoes
+        if m.estado in (EstadoMissao.AGUARDANDO_PLANO, EstadoMissao.EM_REVISAO)
+    )
+    andaram = tuple((mid, por_id[mid].dados.titulo, por_id[mid].estado.value) for mid in mudaram)
+    return ResumoMissoes(desde, andaram, tuple(pausas), esperando, entregues, pedidos_na_fila)
+
+
+def linha_telegram(r: ResumoMissoes) -> str | None:
+    """Só contagens (o Telegram é de fora, R3): nada de título, objetivo ou motivo."""
+    if not (r.andaram or r.pausas or r.esperando_voce):
+        return None
+    partes = [f"{len(r.andaram)} andaram"]
+    if r.entregues:
+        partes.append(f"{r.entregues} entregue(s)")
+    if r.pausas:
+        partes.append(f"{len(r.pausas)} pausa(s) automática(s)")
+    if r.esperando_voce:
+        partes.append(f"{len(r.esperando_voce)} esperando você")
+    return "• 🎯 Missões: " + " · ".join(partes)
+
+
 # ------------------------------------------------------------------ dependências (MIS-08)
 def criaria_ciclo(arestas: Iterable[tuple[int, int]], nova: tuple[int, int]) -> bool:
     """`(a, b)` = "a depende de b". A nova aresta fecha um ciclo se b já chega em a."""

@@ -6,7 +6,7 @@ o PIN; reverter e cancelar pedem confirmação explícita; o resto não pede (se
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Path, Query, Request
@@ -128,6 +128,24 @@ def listar(
         "estados": [e.value for e in EstadoMissao],
         "repositorios": container.oficina.repositorios(),
         "disponivel": container.oficina.disponivel,
+    }
+
+
+@missoes_router.get("/missoes/resumo")
+def resumo(_: MissoesRead, container: ContainerDep, desde: datetime | None = None) -> dict[str, Any]:
+    """MIS-07: o que aconteceu desde `desde` (a tela manda a última visita; sem ela, 24 h)."""
+    r = container.missoes.resumo(desde)
+
+    def trio(xs: tuple[tuple[int, str, str], ...], chave: str) -> list[dict[str, Any]]:
+        return [{"id": i, "titulo": t, chave: v} for i, t, v in xs]
+
+    return {
+        "desde": iso(r.desde),
+        "andaram": trio(r.andaram, "estado"),
+        "pausas": trio(r.pausas, "motivo"),
+        "esperando_voce": trio(r.esperando_voce, "estado"),
+        "entregues": r.entregues,
+        "pedidos_na_fila": r.pedidos_na_fila,
     }
 
 

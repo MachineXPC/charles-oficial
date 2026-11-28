@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from collections.abc import Callable
+from datetime import datetime, timedelta
 
 from ..domain.agentes import StatusDecisao
 from ..domain.notas import EstadoNota
@@ -17,12 +18,18 @@ DECISOES_LIDAS = 1000  # teto da leitura: um resumo nunca varre o banco inteiro
 
 class RelatoriosService:
     def __init__(
-        self, agentes: AgentesService, caixa_preta: CaixaPretaService, notas: NotasService, clock: Clock
+        self,
+        agentes: AgentesService,
+        caixa_preta: CaixaPretaService,
+        notas: NotasService,
+        clock: Clock,
+        linha_missoes: Callable[[datetime], str | None] | None = None,
     ) -> None:
         self._agentes = agentes
         self._caixa_preta = caixa_preta
         self._notas = notas
         self._clock = clock
+        self._linha_missoes = linha_missoes
 
     def fatos(self, dias: int = 1) -> FatosAgentes:
         dias = max(1, min(dias, 31))
@@ -57,4 +64,5 @@ class RelatoriosService:
             esperando_agora=len(pendentes),
             sugestoes_de_nota=len(self._notas.listar(estado=EstadoNota.SUGERIDA, limite=200)),
             uso=tuple(sorted(uso.values(), key=lambda u: u.agente)),
+            missoes=self._linha_missoes(desde) if self._linha_missoes else None,
         )

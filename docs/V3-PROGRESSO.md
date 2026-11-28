@@ -78,10 +78,17 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   com só os botões que a transição permite — aprovar/reverter pelo PIN, reverter/cancelar com
   confirmação —, `relatorio-entrega` com download `.md`, `feito-sozinho`; regras puras testadas
   em Node; passo de ponta a ponta no smoke — **não rodado**).
-- **Próximo passo exato:** **5d** MIS-07 resumo da manhã (`GET /missoes/resumo?desde=` com o que
-  mudou desde a última visita: missões que andaram, pausas automáticas, pedidos na fila; última
-  visita guardada nas preferências; componente `resumo-manha`; Telegram opcional reaproveitando o
-  agendador da 2g, só contagens) e o MCP somente leitura `charles_missoes`.
+- 5d feito (MIS-07 resumo da manhã: `GET /missoes/resumo?desde=`, última visita na preferência
+  `missoes_visto_em`, componente `resumo-manha`, uma linha só com contagens no resumo do Telegram
+  da 2g; MCP somente leitura `charles_missoes` e `charles_relatorio` com o escopo `missoes:read`
+  acrescentado ao token do MCP em `scripts/roles/backend.sh`; o SSE do front agora assina
+  `missoes` e `notas`; tabelas das missões no visualizador do banco).
+- **Etapa 5 (MISSÃO): os ★ estão feitos no código** (MIS-01…07). ● feitos: MIS-08 (dependências
+  sem ciclo, no backend). ● adiados: ver Sugestões.
+- **Próximo passo exato:** **Etapa 6** (infra extras, só ●) — avaliar o que cabe sem inventar
+  métrica (ler `infrastructure/prometheus.py` e `deploy/`); se nada couber com segurança, registrar
+  como sugestão e ir para a **Etapa 7** (Electron: função pura de atribuição de monitores em
+  `app/lib/` + testes `node --test`, config `edicao`/`telas`, preload mínimo).
   Pendência transversal: rodar `make demo` + `make smoke` num lugar com Chromium.
 - A busca de **arquivos** (ripgrep em raízes permitidas, parte
   do NUC-11) ficou para depois, atrás de uma porta.
@@ -125,6 +132,9 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 | OFI-05 | ★ | backend: trava = regra negar + aviso + marca no diff (limite do Bash documentado); falta a tela | Etapa 4b |
 | MIS-01/02/03/06/08 | ★/● | domínio + banco: estados, portão do plano, coleira, detector, ciclos | Etapa 5a |
 | MIS-01…06, 08 | ★/● | backend completo (maestro, rotas, PIN, relatório, reverter guardando refs, pausa automática) | Etapa 5b |
+| MIS-07 | ★ | resumo da manhã (rota, preferência da última visita, tela, linha no Telegram só com contagens) | Etapa 5d |
+| NUC-32 (missões) | ● | relatório `.md` + MCP `charles_missoes`/`charles_relatorio` só leitura | Etapa 5b/5d |
+| MIS-09…18 | ● | **adiados** (ver Sugestões) | — |
 | MIS-01/02/04/05 telas | ★ | quadro, detalhe com ações por estado, relatório, feito sozinho — **não validadas no navegador** | Etapa 5c |
 | OFI-11 | ● | console da API no front: só GET de lista fechada, segredos escondidos, testado | Etapa 4h |
 | OFI-02/09/13/14/15/16/18/20/21 | ★/● | **adiados** (ver Sugestões); OFI-02 fica atrás do `RuntimeAgentes` (attach pelo comando do "assumir") | — |
@@ -192,6 +202,10 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - 2g — Agendador próprio (dois formatos, regex fechada), estado em `agentes_config` (sem migração
   nova), marcado antes de rodar; atraso roda uma vez; primeira partida espera o próximo horário.
   O resumo de agentes é separado do `daily_summary` da V2 (que avisa saúde/infra). ADR-28.
+- 5d — `scripts/roles/backend.sh`: só `missoes:read` acrescentado ao `MCP_SCOPES` (o próprio
+  script reemite o token quando falta escopo; R14: mudança mínima, `shellcheck` ok). Rodar o
+  bootstrap de novo no hardware para o MCP ganhar as ferramentas de missões. Rota das
+  preferências aceita `_` no nome da chave (a lista de chaves continua fechada).
 - 5b — Plano → execução = **encerrar a sessão do plano e abrir outra** em modo `default` na mesma
   worktree (o Claude Code não sai do modo `plan` por fora; confiar no `ExitPlanMode` seria
   comportamento não confirmado). Reverter **guarda antes** a ponta da branch e as mudanças não
@@ -282,6 +296,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - Após 4e: 610 Python, `node --test` 42 passando.
 - Após 4h: 610 Python, `node --test` 58 passando.
 - Após 5a: 623 Python, `node --test` 58 passando.
+- Após 5d: 632 Python (com o MCP), `node --test` 65 passando.
 - Após 5c: 630 Python, `node --test` 65 passando. Front novo: ~17 KB de JS, ~1 KB de CSS.
 - Após 5b: 630 Python, `node --test` 58 passando. Custo: até 400 ações por missão em memória.
 - Após 4f: 610 Python, `node --test` 48 passando. Front novo: ~14 KB de JS (5 componentes + regras).
@@ -328,6 +343,13 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   - CAB-14 cursor compartilhado/travar trecho: depende de OFI-05 (travar arquivos) da etapa 4.
   - CAB-16 preview em `iframe` sandbox: exige mexer na CSP (`frame-src`) com ADR; melhor com o Daniel.
   - CAB-17 checklists de revisão editáveis: dá para fazer como notas com tag `checklist` (2d).
+- **Missão ● adiados** (o fluxo ★ ficou completo; estes ampliam):
+  - MIS-08 na tela (grafo de dependências) e Gantt — o backend das dependências já existe.
+  - MIS-09 equipe com papéis, MIS-10 pipeline de entrega, MIS-11 recorrentes (o agendador da 2g
+    serve), MIS-12 templates, MIS-13 conflitos entre missões, MIS-14 mapa de impacto, MIS-15
+    (= ensaio, já é o planejar), MIS-16 placar, MIS-17 janela/modo noturno (a coleira já tem
+    horário), MIS-18 modo foco.
+  - `radar-faixa` e `agenda` da Missão continuam "em construção".
 - **Oficina ● adiados** (para chegar na Missão, que é ★):
   - OFI-02 terminais múltiplos no painel: precisa de `ttyd` por sessão atrás do Caddy com
     `forward_auth` (mexe em deploy, R14); por ora o "assumir" devolve o comando `tmux attach`.

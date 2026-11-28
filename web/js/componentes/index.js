@@ -23,6 +23,7 @@ import kanbanMissoes from "./kanban-missoes.js";
 import log from "./log.js";
 import passos from "./passos.js";
 import relatorioEntrega from "./relatorio-entrega.js";
+import resumoManha from "./resumo-manha.js";
 import verificacoes from "./verificacoes.js";
 
 const DA_V2 = { decisoes, chat, agentes, atividade, cluster3d: cluster, globo };
@@ -44,6 +45,7 @@ const DA_V3 = {
   "detalhe-missao": detalheMissao,
   "relatorio-entrega": relatorioEntrega,
   "feito-sozinho": feitoSozinho,
+  "resumo-manha": resumoManha,
 };
 const PRONTOS = { ...DA_V2, ...DA_V3 };
 

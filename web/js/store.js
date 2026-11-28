@@ -27,7 +27,7 @@ export const FONTES = {
   preferencias: { url: "/api/v1/preferencias", topicos: ["preferencias"], cada: 300_000, escopo: "status:read" },
 };
 
-const TOPICOS_SSE = ["agentes", "decisoes", "atividade", "mensagens", "controle", "preferencias", "revisao"];
+const TOPICOS_SSE = ["agentes", "decisoes", "atividade", "mensagens", "controle", "preferencias", "revisao", "notas", "missoes"];
 
 const SEM_SSE_CADA = 10_000; // sem o fluxo ao vivo, as fontes dos agentes são consultadas mais vezes
 

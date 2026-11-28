@@ -29,10 +29,12 @@ from ..domain.missoes import (
     EstadoMissao,
     EventoMissao,
     Missao,
+    ResumoMissoes,
     criaria_ciclo,
     montar_relatorio,
     montar_tarefa,
     problema,
+    resumir,
     transicao,
     validar_dados,
 )
@@ -113,6 +115,11 @@ class MissoesService:
             return aprovado
         a = self._agentes.agente(m.agente)
         return [p.texto for p in a.plano] if a else []
+
+    def resumo(self, desde: datetime | None = None) -> ResumoMissoes:
+        """MIS-07: desde a última visita (ou 24 h). Só lê."""
+        inicio = desde or self._clock.now() - timedelta(hours=24)
+        return resumir(self._repo.listar(), self._repo.eventos_desde(inicio), len(self._agentes.pendentes()), inicio)
 
     def plano_aprovado(self, mid: int) -> bool:
         return bool(self._repo.plano(mid))

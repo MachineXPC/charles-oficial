@@ -32,6 +32,7 @@ class FatosAgentes:
     esperando_agora: int
     sugestoes_de_nota: int
     uso: tuple[UsoAgente, ...]
+    missoes: str | None = None  # MIS-07: linha só com contagens (domain/missoes.linha_telegram)
 
 
 def texto_resumo(f: FatosAgentes) -> str:
@@ -54,6 +55,8 @@ def texto_resumo(f: FatosAgentes) -> str:
         linhas.append(f"• ⏳ {f.esperando_agora} pedido(s) esperando você agora")
     if f.sugestoes_de_nota:
         linhas.append(f"• 📝 {f.sugestoes_de_nota} sugestão(ões) de nota para revisar")
+    if f.missoes:
+        linhas.append(f.missoes)
     linhas.append("Detalhes só no painel.")
     return "\n".join(linhas)
 

@@ -151,6 +151,23 @@ class SqliteMissoesRepository:
             for r in linhas
         ]
 
+    def eventos_desde(self, desde: datetime, limite: int = 1000) -> list[dict[str, Any]]:
+        with self._db.connect() as conn:
+            linhas = conn.execute(
+                "SELECT * FROM missao_eventos WHERE em >= ? ORDER BY id LIMIT ?", (to_db(desde), limite)
+            ).fetchall()
+        return [
+            {
+                "missao_id": r["missao_id"],
+                "em": from_db_required(r["em"]),
+                "tipo": r["tipo"],
+                "de": r["de"],
+                "para": r["para"],
+                "texto": r["texto"],
+            }
+            for r in linhas
+        ]
+
     # ------------------------------------------------------------ plano aprovado
     def salvar_plano(self, mid: int, passos: list[str]) -> None:
         with self._db.transaction() as conn:

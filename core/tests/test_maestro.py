@@ -13,6 +13,7 @@ from charles_core.application.missoes import id_do_agente
 from charles_core.domain.agentes import EstadoPasso, Evento, Passo, TipoEvento
 from charles_core.domain.auth import PAINEL_SCOPES, Scope
 from charles_core.domain.errors import ValidationFailedError
+from charles_core.domain.relatorios import texto_resumo
 from charles_core.infrastructure import demo_agentes
 from charles_core.infrastructure.runtime_tmux import RuntimeTmux
 
@@ -179,6 +180,36 @@ def test_campos_e_repositorio_validados(client: Any) -> None:
     assert r.status_code == 422
     sem_repo = client.post("/api/v1/missoes", json={"titulo": "x", "objetivo": "y"}, headers=H).json()
     assert client.post(f"/api/v1/missoes/{sem_repo['id']}/planejar", headers=H).status_code == 422
+
+
+def test_resumo_da_manha_e_linha_do_telegram(client: Any) -> None:
+    """MIS-07: o que andou desde a última visita; no Telegram, só contagens."""
+    login(client)
+    m = _criar(client)
+    mid, nome = m["id"], f"missao-{m['id']}"
+    client.post(f"/api/v1/missoes/{mid}/planejar", headers=H)
+    for _ in range(5):
+        _ev(nome, TipoEvento.ACAO, client, ferramenta="Bash", resumo="Bash: make test")
+    client.post(f"/api/v1/missoes/{mid}/retomar", headers=H)
+    _plano(client, nome)
+    _ev(nome, TipoEvento.PARADO, client)
+    r = client.get("/api/v1/missoes/resumo").json()
+    assert [x["id"] for x in r["esperando_voce"]] == [mid] and r["esperando_voce"][0]["estado"] == "aguardando_plano"
+    assert [x["id"] for x in r["pausas"]] == [mid] and "mesma ação" in r["pausas"][0]["motivo"]
+    assert [x["id"] for x in r["andaram"]] == [mid]
+    # Depois de "visto", nada andou.
+    futuro = "2999-01-01T00:00:00+00:00"
+    vazio = client.get("/api/v1/missoes/resumo", params={"desde": futuro}).json()
+    assert vazio["andaram"] == [] and vazio["pausas"] == [] and vazio["esperando_voce"] != []
+    # A preferência da última visita (vale em todas as janelas).
+    ok = client.put("/api/v1/preferencias/missoes_visto_em", json={"valor": futuro}, headers=H)
+    assert ok.status_code == 200 and ok.json()["missoes_visto_em"] == futuro
+    assert client.put("/api/v1/preferencias/missoes_visto_em", json={"valor": "ontem"}, headers=H).status_code == 422
+
+    texto = texto_resumo(client.container.relatorios.fatos(1))
+    linha = next(x for x in texto.splitlines() if x.startswith("• 🎯 Missões"))
+    assert "1 pausa(s) automática(s)" in linha and "1 esperando você" in linha
+    assert "Revisar o README" not in texto and "make test" not in texto  # R3: só contagens
 
 
 def test_runtime_tmux_continuar_e_descartar() -> None:

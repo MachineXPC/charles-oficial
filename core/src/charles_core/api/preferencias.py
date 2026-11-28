@@ -13,7 +13,7 @@ from .deps import ContainerDep, require
 from .schemas import PreferenciaRequest
 
 StatusRead = Annotated[Principal, Depends(require(Scope.STATUS_READ))]
-Chave = Annotated[str, Path(min_length=1, max_length=40, pattern=r"^[a-z]{1,40}$")]
+Chave = Annotated[str, Path(min_length=1, max_length=40, pattern=r"^[a-z][a-z_]{0,39}$")]
 
 preferencias_router = APIRouter(prefix="/api/v1", tags=["preferencias"])
 

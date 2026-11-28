@@ -11,6 +11,8 @@ from charles_core.api.app import create_app
 from charles_core.config import Settings
 from charles_core.domain.agentes import Escolha, Modo
 from charles_core.domain.errors import ValidationFailedError
+from charles_core.domain.missoes import Coleira
+from charles_core.domain.uso import Orcamento
 from charles_core.infrastructure.security import Argon2Hasher
 from charles_mcp.server import CharlesApi, build_server
 
@@ -23,6 +25,7 @@ ALL = [
     "projects:read",
     "projects:write",
     "agentes:read",
+    "missoes:read",
 ]
 
 
@@ -83,7 +86,12 @@ async def test_tool_catalog_has_no_dangerous_tools(container: bootstrap.Containe
         "charles_agentes",
         "charles_decisoes",
         "charles_agentes_atividade",
+        "charles_missoes",
+        "charles_relatorio",
     }
+    # Missões: só leitura (R10/R3).
+    for name in ("charles_missoes", "charles_relatorio"):
+        assert tools[name].annotations.read_only_hint is True
     # Nada de apagar: nem tarefas, nem registros, nem projetos.
     assert not [name for name in tools if "delete" in name or "remove" in name]
     # Dos agentes, só leitura: nada de aprovar, negar, responder, trocar o modo ou mandar mensagem.
@@ -293,6 +301,24 @@ async def test_agent_tools_need_agentes_read(container: bootstrap.Container) -> 
     for tool in ("charles_agentes", "charles_decisoes", "charles_agentes_atividade"):
         with pytest.raises(ToolError, match="403"):
             await server.call_tool(tool, {})
+
+
+async def test_missoes_so_leitura(container: bootstrap.Container) -> None:
+    server = server_for(container, ALL)
+    assert "Nenhuma missão" in await text(server, "charles_missoes")
+    d = container.missoes.criar(
+        "daniel", "Revisar docs", "README claro", [], "media", None, Orcamento(), Coleira(), None
+    )
+    lista = await text(server, "charles_missoes")
+    assert f"#{d.id} [backlog] Revisar docs" in lista and "Só leitura" in lista
+    assert "ainda não tem relatório" in await text(server, "charles_relatorio", {"missao": d.id})
+    # Token sem missoes:read: 403 (o bootstrap reemite o token com o escopo novo).
+    sem = server_for(container, [s for s in ALL if s != "missoes:read"], name="sem-missoes")
+    with pytest.raises(ToolError, match="403"):
+        await sem.call_tool("charles_missoes", {})
+    # Nem o MCP consegue o escopo de escrita das missões (R3).
+    with pytest.raises(ValidationFailedError):
+        container.auth.create_token("mcp-missoes", [*ALL, "missoes:write"], None)
 
 
 def test_mcp_token_cannot_get_the_decide_scope(container: bootstrap.Container) -> None:

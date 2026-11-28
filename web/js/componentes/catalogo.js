@@ -30,6 +30,7 @@ export const CATALOGO = {
   "detalhe-missao": { titulo: "Missão aberta", unico: true },
   "relatorio-entrega": { titulo: "Relatório de entrega", unico: true },
   "feito-sozinho": { titulo: "Feito sozinho (só leitura)", unico: true },
+  "resumo-manha": { titulo: "Resumo da manhã", unico: true },
   // novos, ainda por fazer
   plano: { titulo: "Plano de passos", etapa: 2 },
   "arvore-marcada": { titulo: "Arquivos que o agente tocou", etapa: 3 },
@@ -43,7 +44,6 @@ export const CATALOGO = {
   gantt: { titulo: "Linha do tempo das missões", etapa: 5 },
   "radar-faixa": { titulo: "Radar", etapa: 5 },
   agenda: { titulo: "Agenda", etapa: 5 },
-  "resumo-manha": { titulo: "Resumo da manhã", etapa: 5 },
   placar: { titulo: "Placar de agentes", etapa: 5 },
   sondas: { titulo: "Sondas", etapa: 6 },
   alertas: { titulo: "Alertas", etapa: 6 },

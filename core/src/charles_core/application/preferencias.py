@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable
+from datetime import datetime
 from typing import Any
 
 from ..domain.errors import ValidationFailedError
@@ -60,7 +61,21 @@ def _recentes(v: Any) -> Any:
     return v
 
 
+def _momento(v: Any) -> Any:
+    """Data/hora ISO (ex.: a última vez que o Daniel viu o resumo das missões) ou null."""
+    if v is None:
+        return None
+    if not isinstance(v, str) or len(v) > 40:
+        raise ValidationFailedError("Use uma data/hora ISO.")
+    try:
+        datetime.fromisoformat(v)
+    except ValueError:
+        raise ValidationFailedError("Use uma data/hora ISO.") from None
+    return v
+
+
 VALIDADORES: dict[str, Callable[[Any], Any]] = {
+    "missoes_visto_em": _momento,
     "ui": _escolha("v2", "v3"),
     "edicao": _escolha("auto", "1tela", "3telas"),
     "tema": _escolha("escuro", "claro"),
@@ -81,6 +96,7 @@ PADROES: dict[str, Any] = {
     "atalhos": {},
     "layout": {},
     "recentes": [],
+    "missoes_visto_em": None,
 }
 
 

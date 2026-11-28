@@ -59,6 +59,7 @@ from .application.workspace import WorkspaceService
 from .config import ConfigError, SecretStore, Settings
 from .domain.agenda import ler_horario
 from .domain.agentes import Decisao, Modo, Risco, TipoDecisao
+from .domain.missoes import linha_telegram
 from .domain.monitoring import AlertSeverity, NodeInfo, Thresholds
 from .domain.network import HomeLocation
 from .domain.notify import QuietHours, parse_clock
@@ -338,7 +339,9 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
         busca=BuscaService(SqliteBuscaRepository(db)),
         notas=notas,
         regras=regras,
-        relatorios=RelatoriosService(agentes, caixa_preta, notas, clock),
+        relatorios=RelatoriosService(
+            agentes, caixa_preta, notas, clock, lambda desde: linha_telegram(missoes.resumo(desde))
+        ),
         auditoria=AuditoriaService(SqliteAuditLog(db)),
         revisao=revisao,
         verificacoes=verificacoes,

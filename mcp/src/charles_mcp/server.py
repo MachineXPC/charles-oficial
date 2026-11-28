@@ -714,6 +714,76 @@ def format_atividade(data: dict[str, Any]) -> str:
     return "\n".join(["Atividade dos agentes (mais recente primeiro):", *lines, AVISO_AGENTES])
 
 
+ESTADO_MISSAO = {
+    "backlog": "backlog",
+    "planejando": "planejando",
+    "aguardando_plano": "plano esperando o Daniel",
+    "executando": "executando",
+    "em_revisao": "em revisão (esperando o Daniel)",
+    "entregue": "entregue",
+    "pausada": "pausada",
+    "cancelada": "cancelada",
+}
+
+
+def format_missoes(data: dict[str, Any]) -> str:
+    ms = data["missoes"]
+    if not ms:
+        return "Nenhuma missão. Missões são criadas pelo Daniel no sistema MISSÃO da bancada."
+    lines = [f"Missões ({len(ms)}):"]
+    for m in ms:
+        extra = " · ".join(
+            x
+            for x in (
+                m.get("agente"),
+                m.get("branch") and f"branch {m['branch']}",
+                m.get("motivo_pausa") and f"pausa: {_corta(m['motivo_pausa'], 120)}",
+            )
+            if x
+        )
+        lines.append(
+            f"- #{m['id']} [{ESTADO_MISSAO.get(m['estado'], m['estado'])}] {_corta(m['titulo'], 120)}"
+            + (f" · {extra}" if extra else "")
+            + f" · atualizada {_ago(m['atualizada_em'])}"
+        )
+    lines.append("(Só leitura: criar, planejar, aprovar o plano (PIN), aceitar e reverter são do Daniel, na bancada.)")
+    return "\n".join(lines)
+
+
+def format_relatorio(data: dict[str, Any], mid: int) -> str:
+    r = data.get("relatorio")
+    if not r:
+        return f"A missão #{mid} ainda não tem relatório (ele aparece quando chega em revisão)."
+    t = r["total"]
+    lines = [
+        f"Relatório da missão #{mid}: {_corta(r['titulo'], 120)}",
+        f"Mudou: {t['arquivos']} arquivo(s), +{t['adicionadas']} −{t['removidas']}",
+        *[f"  - {a['caminho']} +{a['adicionadas']} −{a['removidas']}" for a in r["arquivos"][:30]],
+        "Verificações: "
+        + (", ".join(f"{x['nome']} {'ok' if x['ok'] else 'FALHOU'}" for x in r["testes"]) or "nenhuma rodada"),
+        *[f"Risco: {x}" for x in r["riscos"]],
+        f"Desfazer: {r['desfazer']}",
+        AVISO_AGENTES,
+    ]
+    return "\n".join(lines)
+
+
+def _missoes_tools(server: MCPServer, api: CharlesApi) -> None:
+    @server.tool(annotations=READ_ONLY)
+    async def charles_missoes() -> str:
+        """As missões do sistema MISSÃO: objetivo dado pelo Daniel, estado (backlog, planejando, plano
+        esperando o Daniel, executando, em revisão, entregue, pausada, cancelada), agente e branch.
+        Só leitura: nada aqui cria, aprova ou reverte missão."""
+        return format_missoes(await api.request("GET", "/api/v1/missoes"))
+
+    @server.tool(annotations=READ_ONLY)
+    async def charles_relatorio(missao: int) -> str:
+        """O relatório de entrega de uma missão (o que mudou, verificações, riscos, como desfazer).
+        missao: o número da missão (veja charles_missoes)."""
+        mid = max(1, int(missao))
+        return format_relatorio(await api.request("GET", f"/api/v1/missoes/{mid}/relatorio"), mid)
+
+
 def _agentes_tools(server: MCPServer, api: CharlesApi) -> None:
     @server.tool(annotations=READ_ONLY)
     async def charles_agentes() -> str:
@@ -745,6 +815,7 @@ def build_server(api: CharlesApi) -> MCPServer:
     _project_tools(server, api)
     _ops_tools(server, api)
     _agentes_tools(server, api)
+    _missoes_tools(server, api)
     return server
 
 
