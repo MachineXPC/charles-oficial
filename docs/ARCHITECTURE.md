@@ -657,6 +657,21 @@ painel). Uma por vez no Core, tempo limite com morte do grupo de processos, saí
 (confirmação não muda quem roda o código); rodar dentro do tmux do agente (o runtime é da etapa 4
 e misturaria a saída com o terminal dele — pode virar o adaptador real depois, atrás da mesma porta).
 
+**ADR-31 — V3: runtime dos agentes em tmux, como o usuário dos agentes, de lista fechada.**
+*Contexto:* a Oficina inicia agentes (OFI-03), assume e devolve (OFI-04); o limite de simultâneos
+precisa recusar de verdade (NUC-15). *Decisão:* a porta `RuntimeAgentes` ganhou `iniciar`,
+`enviar_texto` e `sessoes`. O adaptador real (`runtime_tmux.py`) roda **tudo** com o mesmo
+`executor_prefixo` do ADR-30: `git worktree add -b agent/<nome>` e `tmux new-session -s
+charles-<nome>` saem como o usuário dos agentes (a worktree nasce com o dono certo, e o Claude Code
+nunca roda como o Core). Repositório só da lista `[agentes] repositorios`; worktree só em
+`[agentes] worktrees/<nome>`, que precisa estar dentro de `raizes_git` (o mesmo lugar onde a Cabine
+roda git). O prompt é um modelo fixo + campos do Daniel (R11), sempre com "peça permissão para
+risco; não contorne a fila"; o comando é montado e testado no domínio e nunca leva
+`--dangerously-skip-permissions` (R13). Ensaio (NUC-08) = `--permission-mode plan`. Texto enviado
+à sessão vai com `send-keys -l` (literal: nenhum nome de tecla escondido no texto). *Descartado:*
+`claude -p` sem terminal (o Daniel perde o "assumir"); criar a worktree como o Core e dar `chown`
+(precisaria de root). Tudo isso é NÃO VALIDADO até rodar com tmux, sudo e Claude Code reais.
+
 ## 6. Como testamos
 
 | Nível | O que cobre |

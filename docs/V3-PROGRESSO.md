@@ -39,10 +39,11 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   smoke — **não rodado**), 3g feito (CAB-21: atalhos J/K/A/N/R/E na fila, só com foco nela, cada
   decisão abre o PIN; `web/js/decisoes-teclas.js` testado em Node), 3h feito (pedidos prontos
   CAB-07/10/13/15/18 por modelos fixos, botões no diff). **Etapa 3 (Cabine) fechada no código**
-  (falta o smoke no navegador). Próximo: **Etapa 4 (OFICINA)**, começando por **4a** a porta
-  `RuntimeAgentes` completa (iniciar agente em worktree/tmux com escopo explícito — OFI-03,
-  assumir/devolver — OFI-04, listar worktrees) com o falso estendido e um `runtime_tmux.py` real
-  NÃO VALIDADO; depois 4b travar arquivos (OFI-05: lista por agente + aviso no prompt + verificação
+  (falta o smoke no navegador).
+- **Etapa 4 (OFICINA) em andamento:** 4a feito (`RuntimeAgentes` com iniciar/enviar/sessões;
+  `domain/runtime.py` com prompt fixo e comando sem `--dangerously-skip-permissions`;
+  `runtime_tmux.py` real NÃO VALIDADO; `OficinaService` + `/oficina`; limite recusa de verdade;
+  ensaio = modo plan; ADR-31). Próximo: **4b** travar arquivos (OFI-05: lista por agente + aviso no prompt + verificação
   no diff), 4c log ao vivo com filtros (OFI-07), 4d Git da Oficina (stage por trecho, branches,
   log, blame — OFI-08; commit só pelo Daniel), 4e inspetor e banco somente leitura (OFI-10/12),
   4f componentes e manifestos da Oficina.
@@ -79,6 +80,11 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 | CAB-04 | ★ | backend: cartão (intenção, comando, arquivos estimados, risco e porquê, "se negar", precedentes); falta a tela | Etapa 3e |
 | CAB-21 | ★ | atalhos na fila (foco dentro da fila; cada decisão pede PIN); regra pura testada; smoke escrito | Etapa 3g |
 | CAB-07/10/13/15/18 | ● | pedidos prontos por modelo fixo (alternativas, por quê, lateral, commit sem commitar, aula); botões no diff | Etapa 3h |
+| OFI-03 | ★ | backend: iniciar de repositório da lista em worktree nova, prompt fixo com escopo/travados; falta a tela | Etapa 4a |
+| OFI-04 | ★ | backend: assumir (pausa + interrompe + comando de attach) e devolver; falta a tela/terminal | Etapa 4a |
+| NUC-08 | ● | ensaio = `--permission-mode plan` (documentado: é plano, não simulação) | Etapa 4a |
+| NUC-15 | ★ | agora recusa de verdade ao iniciar pela Oficina (e continua pausando sessão aberta por fora) | Etapa 4a |
+| NUC-27 | ● | modelo por agente, só da lista `[agentes] modelos` | Etapa 4a |
 | CAB-11/12/14/16/17 | ● | **adiados** (ver Sugestões) | — |
 | CAB-05 | ★ | backend: verificações por nome, só pelo Daniel, troca de usuário obrigatória, uma por vez; falta a tela | Etapa 3c |
 | NUC-05 | ★ | consulta da auditoria no backend (prefixo de evento, texto literal, datas, página por id; só painel desbloqueado; saída sanitizada); falta a tela | Etapa 2h |
@@ -138,6 +144,10 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - 2g — Agendador próprio (dois formatos, regex fechada), estado em `agentes_config` (sem migração
   nova), marcado antes de rodar; atraso roda uma vez; primeira partida espera o próximo horário.
   O resumo de agentes é separado do `daily_summary` da V2 (que avisa saúde/infra). ADR-28.
+- 4a — Runtime real roda git e tmux com o `executor_prefixo` (worktree com o dono certo; o Claude
+  Code nunca como o Core). Repositórios de lista fechada; worktrees dentro de `raizes_git`. Sem
+  prefixo → `SemRuntime` (Oficina não inicia, explica por quê). ADR-31. **Confirmar com o Daniel**
+  o usuário `agentes` e a regra do sudoers.
 - 3g — Atalhos só com o foco DENTRO da fila (não globais: não brigam com Esc Esc nem com a digitação).
   "E editar" virou "outra resposta" (texto livre) nas perguntas; em permissão não faz nada, porque o
   Claude Code não deixa editar o comando de um pedido. Destaque só aparece com foco na fila (a V2 em
@@ -193,6 +203,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - Após 3e: 589 Python passando, 14 pulados (~40 s).
 - Após 3g: 589 Python, `node --test` 42 passando.
 - Após 3h: 591 Python, `node --test` 42 passando.
+- Após 4a: 595 Python, `node --test` 42 passando.
 - Após 3f: 589 Python, `node --test` 38 passando. Front novo: ~19 KB de JS (5 componentes + 2 de
   apoio) e ~2,5 KB de CSS; ainda carregados junto com o shell V3 (import dinâmico por sistema fica
   para a etapa 8).
@@ -208,6 +219,9 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   Os passos V3 do smoke foram escritos mas não rodados.
 - **Componentes da Cabine no navegador** (diff, passos, verificações, checkpoints, cartão): só
   carga dos módulos e regras puras testadas em Node; o passo do smoke foi escrito, não rodado.
+- `RuntimeTmux` inteiro (git worktree + tmux + `claude --permission-mode`) com sudo, tmux e Claude
+  Code reais; flags do Claude Code (`--permission-mode default|plan`, `--model`) conferidas só pela
+  documentação. Testado com um executor que grava os comandos.
 - `ExecutorComPrefixo` com `sudo -n -u agentes` real (testado só com `env` como prefixo).
 - `git_cli.py` nas worktrees reais dos agentes (dono diferente do Core → o git pode exigir
   `safe.directory`; permissão de escrita do usuário do Core na worktree).

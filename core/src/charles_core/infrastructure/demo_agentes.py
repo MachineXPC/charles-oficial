@@ -198,6 +198,13 @@ def encerrar_demo(agentes: AgentesService, nome: str) -> None:
     agentes.registrar(_ev(nome, TipoEvento.FIM, sessao=atual.sessao if atual else f"demo-{nome}"))
 
 
+def iniciar_demo(agentes: AgentesService, nome: str, worktree: str, tarefa: str) -> None:
+    """O runtime falso "inicia" um agente pela Oficina: na demo, ele aparece como um de verdade (o
+    hook relataria o início e o pedido)."""
+    agentes.registrar(_ev(nome, TipoEvento.INICIO, worktree=worktree, sessao=f"oficina-{nome}"))
+    agentes.registrar(_ev(nome, TipoEvento.PEDIDO, worktree=worktree, sessao=f"oficina-{nome}", resumo=tarefa))
+
+
 async def simular(
     agentes: AgentesService, pausado: Callable[[str], bool] = lambda _nome: False, intervalo: float = 6.0
 ) -> None:

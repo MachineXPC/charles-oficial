@@ -27,6 +27,7 @@ from .application.monitoring import MonitoringService, SondaSnapshots
 from .application.network import NetworkService
 from .application.notas import NotasService
 from .application.notifications import DailySummary, NotificationService, NotifySettings
+from .application.oficina import OficinaService
 from .application.passos import PassoAPassoService
 from .application.plano import PlanoService
 from .application.ports import (
@@ -74,6 +75,7 @@ from .infrastructure.demo import (
 )
 from .infrastructure.demo_agentes import (
     encerrar_demo,
+    iniciar_demo,
     seed_demo_agentes,
     seed_demo_controle,
     seed_demo_notas,
@@ -103,6 +105,7 @@ from .infrastructure.repositories import (
     SqliteUserRepository,
 )
 from .infrastructure.runtime_falso import RuntimeFalso, SemRuntime
+from .infrastructure.runtime_tmux import RuntimeTmux
 from .infrastructure.security import Argon2Hasher, SystemClock, Totp
 from .infrastructure.sistema import ram_total_mb
 from .infrastructure.sondas import HttpSondaGateway, SondaEndpoint
@@ -139,6 +142,7 @@ class Container:
     revisao: RevisaoService
     verificacoes: VerificacoesService
     passos: PassoAPassoService
+    oficina: OficinaService
     barramento: Barramento
     workspace: WorkspaceService
     notifications: NotificationService | None = None
@@ -274,7 +278,7 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
         projects=projects,
     )
     auth = build_auth(settings, db)
-    agentes, controle = build_agentes(settings, db, barramento, auth)
+    agentes, controle, runtime = build_agentes(settings, db, barramento, auth)
     caixa_preta = build_caixa_preta(settings, db, agentes)
     regras = RegrasService(SqliteRegrasRepository(db), clock, barramento, SqliteAuditLog(db))
     notas = NotasService(SqliteNotasRepository(db), clock, barramento, SqliteAuditLog(db))
@@ -323,6 +327,7 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
         auditoria=AuditoriaService(SqliteAuditLog(db)),
         revisao=revisao,
         verificacoes=build_verificacoes(settings, db, revisao, barramento),
+        oficina=build_oficina(settings, db, runtime, agentes, controle, barramento),
         passos=PassoAPassoService(SqlitePassoAPasso(db), agentes, controle, clock, barramento, SqliteAuditLog(db)),
         barramento=barramento,
         workspace=WorkspaceService(projects, SqliteEntryRepository(db), activity, tasks, clock),
@@ -393,7 +398,7 @@ _RISCO = {Risco.LEITURA: "", Risco.NORMAL: "", Risco.ALTO: " (risco alto)", Risc
 
 def build_agentes(
     settings: Settings, db: Database, barramento: Barramento, auth: AuthService
-) -> tuple[AgentesService, ControleService]:
+) -> tuple[AgentesService, ControleService, RuntimeAgentes]:
     clock = SystemClock()
     agentes = AgentesService(
         SqliteAgentesRepository(db),
@@ -403,10 +408,18 @@ def build_agentes(
         avisar=build_decision_notice(settings, db),
         auditoria=SqliteAuditLog(db),
     )
-    # Sem runtime real ainda (tmux, etapa 4): fora da demo, só a pausa cooperativa (hook) funciona.
-    runtime: RuntimeAgentes = (
-        RuntimeFalso(ao_encerrar=lambda nome: encerrar_demo(agentes, nome)) if settings.demo.enabled else SemRuntime()
-    )
+    # Runtime: na demo, falso; com executor_prefixo, tmux real como o usuário dos agentes (ADR-30);
+    # sem prefixo, nenhum (só a pausa cooperativa do hook funciona, e a Oficina não inicia agentes).
+    runtime: RuntimeAgentes
+    if settings.demo.enabled:
+        runtime = RuntimeFalso(
+            ao_encerrar=lambda nome: encerrar_demo(agentes, nome),
+            ao_iniciar=lambda pedido, wt: iniciar_demo(agentes, pedido.nome, wt, pedido.tarefa),
+        )
+    elif settings.agentes.executor_prefixo:
+        runtime = RuntimeTmux(settings.agentes.executor_prefixo, settings.agentes.claude)
+    else:
+        runtime = SemRuntime()
     controle = ControleService(
         SqliteControleRepository(db),
         agentes,
@@ -418,7 +431,7 @@ def build_agentes(
         avisar=build_text_notice(settings, db),
     )
     agentes.ligar_limite(settings.agentes.max_simultaneos, controle.pausar_por_limite)
-    return agentes, controle
+    return agentes, controle, runtime
 
 
 def build_caixa_preta(settings: Settings, db: Database, agentes: AgentesService) -> CaixaPretaService:
@@ -442,6 +455,29 @@ def build_revisao(
     else:
         git, raizes = GitCli(), tuple(settings.agentes.raizes_git)
     return RevisaoService(git, agentes, controle, SystemClock(), barramento, SqliteAuditLog(db), raizes)
+
+
+DEMO_REPOSITORIO = "/demo/charles-v1"  # só um nome na demo: o RuntimeFalso não toca no disco
+
+
+def build_oficina(
+    settings: Settings,
+    db: Database,
+    runtime: RuntimeAgentes,
+    agentes: AgentesService,
+    controle: ControleService,
+    barramento: Barramento,
+) -> OficinaService:
+    cfg = settings.agentes
+    repos: tuple[Path, ...]
+    worktrees: Path | None
+    if settings.demo.enabled:
+        repos, worktrees = (Path(DEMO_REPOSITORIO),), Path(DEMO_WORKTREES).resolve()
+    else:
+        repos, worktrees = tuple(cfg.repositorios), cfg.worktrees
+    return OficinaService(
+        runtime, agentes, controle, SystemClock(), barramento, SqliteAuditLog(db), repos, worktrees, tuple(cfg.modelos)
+    )
 
 
 DEMO_VERIFICACOES = {"testes": ["make", "test"], "lint": ["make", "lint"], "tipos": ["make", "typecheck"]}

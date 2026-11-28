@@ -174,6 +174,12 @@ class AgentesConfig(_Model):
     # verificações desligadas: o código da worktree é do agente e não pode rodar como o Core.
     executor_prefixo: list[str] = []
     verificacao_timeout: Annotated[int, Field(ge=10, le=1800)] = 300
+    # Oficina (V3, OFI-03): de quais repositórios o Daniel pode iniciar agentes (lista FECHADA) e onde
+    # nascem as worktrees (precisa ficar dentro de raizes_git). Sem isso, a Oficina não inicia agentes.
+    repositorios: Annotated[list[Path], Field(max_length=20)] = []
+    worktrees: Path | None = None
+    modelos: Annotated[list[str], Field(max_length=10)] = []  # NUC-27: modelos que dá para escolher
+    claude: str = "claude"  # executável do Claude Code na máquina dos agentes
 
     @field_validator("verificacoes")
     @classmethod
@@ -192,6 +198,17 @@ class AgentesConfig(_Model):
             return validar_argv(value, "executor_prefixo")
         except DomainError as exc:
             raise ValueError(str(exc)) from exc
+
+    @model_validator(mode="after")
+    def _worktrees_nas_raizes(self) -> AgentesConfig:
+        for p in self.repositorios:
+            if not p.is_absolute():
+                raise ValueError(f"repositorios: use caminhos absolutos (não '{p}').")
+        if self.worktrees is not None:
+            dentro = any(self.worktrees == r or self.worktrees.is_relative_to(r) for r in self.raizes_git)
+            if not self.worktrees.is_absolute() or not dentro:
+                raise ValueError("worktrees: caminho absoluto DENTRO de uma das raizes_git.")
+        return self
 
     @field_validator("raizes_git")
     @classmethod

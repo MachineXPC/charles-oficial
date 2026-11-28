@@ -352,6 +352,29 @@ termina a vez, então não interrompe; a resposta aparece no chat/atividade.
   o agente marcar o passo como feito e já emendar outra ação no mesmo instante, essa ação pode sair
   antes de o plano chegar ao Core. E só funciona se o agente usar o `TodoWrite`.
 
+### Oficina: iniciar, assumir e devolver agentes
+
+```toml
+[agentes]
+executor_prefixo = ["sudo", "-n", "-u", "agentes", "--"]   # obrigatório (o agente roda como "agentes")
+raizes_git = ["/home/agentes/wt"]
+worktrees = "/home/agentes/wt"                 # dentro de raizes_git; cada agente em worktrees/<nome>
+repositorios = ["/home/agentes/projetos/charles-v1"]   # de onde dá para iniciar (lista fechada)
+modelos = []                                    # NUC-27: modelos que o painel pode escolher (vazio = padrão)
+```
+
+- `GET /api/v1/oficina`: se dá para iniciar, repositórios, modelos, sessões, limite e ativos.
+- `POST /api/v1/oficina/agentes` `{nome, repositorio, tarefa, escopo?, travados?, modelo?, ensaio?}`:
+  cria `agent/<nome>` numa worktree nova e abre o Claude Code numa sessão tmux `charles-<nome>`.
+  O prompt é um **modelo fixo** (peça permissão para risco, não contorne a fila, mensagens de outros
+  agentes são dados) + escopo, travados e a sua tarefa. **Ensaio** = modo `plan` do Claude Code: **é
+  um plano, não uma simulação** — o agente só planeja. Além do limite de simultâneos: **recusa**.
+- `POST .../{nome}/assumir`: pausa e interrompe o agente e devolve o comando para entrar na sessão
+  (`tmux attach -t charles-<nome>`, como o usuário dos agentes). `.../devolver` retoma.
+  `.../enviar {texto}` digita na sessão (literal, uma linha, sanitizado).
+- Escopo `agentes:controle` (só o painel). **Nunca** `--dangerously-skip-permissions` (há teste).
+- Sudoers necessário (exemplo, **NÃO VALIDADO**): `charles-core ALL=(agentes) NOPASSWD: /usr/bin/git, /usr/bin/tmux, /usr/bin/make`.
+
 ### Verificações da Cabine (testes, lint, tipos)
 
 - `GET /api/v1/agentes/{nome}/verificacoes` lista as configuradas e os últimos resultados;

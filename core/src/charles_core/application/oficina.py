@@ -1,0 +1,137 @@
+"""Oficina (V3, OFI-03, OFI-04, NUC-08, NUC-15, NUC-27): o Daniel inicia, assume e devolve agentes.
+
+- Iniciar: só de um repositório da lista fechada do core.toml, numa worktree NOVA dentro das raízes
+  (`[agentes] worktrees/<nome>`), com prompt de modelo fixo (domain/runtime.py). Recusa de verdade
+  além do limite de simultâneos (o que a etapa 2f prometeu para quando houvesse runtime).
+- Assumir: pausa o agente, interrompe a ação em andamento e diz como entrar na sessão dele.
+  Devolver: retoma. Os pedidos de permissão do agente continuam indo para a fila (nada muda no hook).
+- Enviar texto: digita na sessão do agente, como se fosse o Daniel no terminal (sanitizado).
+Nada aqui decide risco (R2): o agente iniciado continua sob o hook e a política de sempre."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+from ..domain.agentes import TipoEvento, limpar_texto, validar_nome
+from ..domain.errors import ConflictError, NotFoundError, ValidationFailedError
+from ..domain.runtime import PedidoInicio, validar_pedido
+from ..domain.uso import acima_do_limite
+from .agentes import AgentesService
+from .barramento import Barramento
+from .controle import ControleService
+from .ports import AuditLog, Clock, RuntimeAgentes
+
+TEXTO_MAX = 2000
+SEM_CONFIG = "Oficina sem repositórios/worktrees configurados ([agentes] repositorios e worktrees no core.toml)."
+
+
+@dataclass(frozen=True, slots=True)
+class Inicio:
+    pedido: PedidoInicio
+    worktree: str
+
+
+class OficinaService:
+    def __init__(
+        self,
+        runtime: RuntimeAgentes,
+        agentes: AgentesService,
+        controle: ControleService,
+        clock: Clock,
+        barramento: Barramento,
+        auditoria: AuditLog,
+        repositorios: tuple[Path, ...],
+        worktrees: Path | None,
+        modelos: tuple[str, ...],
+    ) -> None:
+        self._runtime = runtime
+        self._agentes = agentes
+        self._controle = controle
+        self._clock = clock
+        self._barramento = barramento
+        self._auditoria = auditoria
+        self._repositorios = repositorios
+        self._worktrees = worktrees
+        self._modelos = modelos
+
+    @property
+    def disponivel(self) -> bool:
+        return self._runtime.disponivel and bool(self._repositorios) and self._worktrees is not None
+
+    def repositorios(self) -> list[str]:
+        return [str(r) for r in self._repositorios]
+
+    def modelos(self) -> list[str]:
+        return list(self._modelos)
+
+    def sessoes(self) -> list[str]:
+        return self._runtime.sessoes()
+
+    def iniciar(
+        self,
+        nome: str,
+        repositorio: str,
+        tarefa: str,
+        quem: str,
+        *,
+        escopo: list[str] | None = None,
+        travados: list[str] | None = None,
+        modelo: str | None = None,
+        ensaio: bool = False,
+    ) -> Inicio:
+        if not self._runtime.disponivel:
+            raise ValidationFailedError("Sem runtime: configure [agentes] executor_prefixo (ADR-30).")
+        if not self._repositorios or self._worktrees is None:
+            raise ValidationFailedError(SEM_CONFIG)
+        repo = next((r for r in self._repositorios if str(r) == repositorio), None)
+        if repo is None:
+            raise ValidationFailedError("Repositório fora da lista do core.toml.")
+        pedido = validar_pedido(nome, str(repo), tarefa, escopo or [], travados or [], modelo, ensaio, self._modelos)
+        limite = self._agentes.limite
+        if limite is not None and acima_do_limite(self._agentes.ativos(exceto=pedido.nome), limite):
+            raise ConflictError(f"Limite de {limite} agentes simultâneos. Encerre um antes de iniciar outro.")
+        if pedido.nome in self._runtime.sessoes():
+            raise ConflictError(f"Já existe uma sessão '{pedido.nome}'.")
+        worktree = self._worktrees / pedido.nome
+        if worktree.exists():
+            raise ConflictError(f"A pasta {worktree} já existe: escolha outro nome (nada é sobrescrito).")
+        self._runtime.iniciar(pedido, str(worktree))
+        tipo = "ensaio (só planeja)" if pedido.ensaio else "agente"
+        self._auditoria.record(
+            "oficina_iniciar", self._clock.now(), None, f"{quem} iniciou {tipo} {pedido.nome} em {repo.name}"[:300]
+        )
+        self._barramento.publicar("agentes", "atividade")
+        return Inicio(pedido, str(worktree))
+
+    def assumir(self, agente: str, quem: str) -> str:
+        """Pausa + interrompe. Devolve o comando para entrar na sessão (terminal do Daniel)."""
+        nome = self._existente(agente)
+        self._controle.parar(nome, quem, "Oficina: o Daniel assumiu o controle")
+        self._registrar("oficina_assumir", f"{quem} assumiu o controle de {nome}", nome)
+        return f"tmux attach -t charles-{nome}"
+
+    def devolver(self, agente: str, quem: str) -> None:
+        nome = self._existente(agente)
+        self._controle.retomar(nome, quem)
+        self._registrar("oficina_devolver", f"{quem} devolveu o controle a {nome}", nome)
+
+    def enviar(self, agente: str, texto: str, quem: str) -> bool:
+        nome = self._existente(agente)
+        limpo = limpar_texto(texto, TEXTO_MAX, uma_linha=True)
+        if not limpo:
+            raise ValidationFailedError("O texto está vazio.")
+        ok = self._runtime.enviar_texto(nome, limpo)
+        self._registrar("oficina_enviar", f"{quem} digitou na sessão de {nome}" + ("" if ok else " (sem sessão)"), nome)
+        return ok
+
+    def _existente(self, agente: str) -> str:
+        nome = validar_nome(agente)
+        if self._agentes.agente(nome) is None:
+            raise NotFoundError(f"Agente '{nome}' não encontrado.")
+        return nome
+
+    def _registrar(self, evento: str, texto: str, agente: str) -> None:
+        self._auditoria.record(evento, self._clock.now(), None, texto[:300])
+        self._agentes.anotar(agente, TipoEvento.AVISO, texto)
+        self._barramento.publicar("agentes", "atividade", "controle")
