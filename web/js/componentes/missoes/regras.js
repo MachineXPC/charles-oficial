@@ -277,6 +277,76 @@ export function feitasSozinho(decisoes, max = 30) {
   return (decisoes ?? []).filter((d) => String(d.resolvida_por ?? "").startsWith("modo")).slice(0, max);
 }
 
+// ------------------------------------------------------------------ grafo de dependências (MIS-08)
+export const GRAFO = { largura: 190, altura: 46, folgaX: 60, folgaY: 16, margem: 12, max: 60, tituloMax: 24 };
+const TOM_NO = { executando: "g", planejando: "g", entregue: "g", aguardando_plano: "a", em_revisao: "a", pausada: "a" };
+
+/**
+ * Desenho do grafo: só as missões que aparecem em alguma dependência (as soltas viram uma contagem).
+ * Coluna = maior caminho desde uma missão sem pré-requisito (pré-requisito à esquerda); dentro da
+ * coluna, por id. O servidor já recusa ciclos; mesmo assim o laço tem teto (nunca trava a tela).
+ * `arestas` vem de /missoes como [missão, depende_de].
+ */
+export function layoutGrafo(missoes, arestas) {
+  const por = new Map((missoes ?? []).map((m) => [m.id, m]));
+  const validas = (arestas ?? []).filter(([a, b]) => por.has(a) && por.has(b) && a !== b);
+  const ids = [...new Set(validas.flat())].sort((x, y) => x - y);
+  const cortado = ids.length > GRAFO.max;
+  const usados = new Set(ids.slice(0, GRAFO.max));
+  const lig = validas.filter(([a, b]) => usados.has(a) && usados.has(b));
+  const camada = new Map([...usados].map((id) => [id, 0]));
+  for (let i = 0; i < usados.size; i++) {
+    let mudou = false;
+    for (const [dep, pre] of lig) {
+      if (camada.get(dep) < camada.get(pre) + 1) {
+        camada.set(dep, camada.get(pre) + 1);
+        mudou = true;
+      }
+    }
+    if (!mudou) break;
+  }
+  const linhaNa = new Map();
+  const nos = [...usados].map((id) => {
+    const c = camada.get(id);
+    const l = linhaNa.get(c) ?? 0;
+    linhaNa.set(c, l + 1);
+    const m = por.get(id);
+    const espera = lig.filter(([dep, pre]) => dep === id && por.get(pre).estado !== "entregue").map(([, pre]) => pre);
+    const t = String(m.titulo ?? "");
+    return {
+      id,
+      titulo: t.length > GRAFO.tituloMax ? `${t.slice(0, GRAFO.tituloMax - 1)}…` : t,
+      tituloInteiro: t,
+      estado: m.estado,
+      tom: TOM_NO[m.estado] ?? "n",
+      espera,
+      x: GRAFO.margem + c * (GRAFO.largura + GRAFO.folgaX),
+      y: GRAFO.margem + l * (GRAFO.altura + GRAFO.folgaY),
+    };
+  });
+  const no = new Map(nos.map((n) => [n.id, n]));
+  const ligacoes = lig.map(([dep, pre]) => {
+    const a = no.get(pre);
+    const b = no.get(dep);
+    const x1 = a.x + GRAFO.largura;
+    const y1 = a.y + GRAFO.altura / 2;
+    const x2 = b.x;
+    const y2 = b.y + GRAFO.altura / 2;
+    const meio = (x1 + x2) / 2;
+    return { de: pre, para: dep, d: `M${x1} ${y1} C${meio} ${y1} ${meio} ${y2} ${x2} ${y2}`, pronta: por.get(pre).estado === "entregue" };
+  });
+  const colunas = Math.max(0, ...nos.map((n) => camada.get(n.id) + 1));
+  const linhas = Math.max(0, ...linhaNa.values());
+  return {
+    nos,
+    ligacoes,
+    largura: GRAFO.margem * 2 + colunas * GRAFO.largura + Math.max(0, colunas - 1) * GRAFO.folgaX,
+    altura: GRAFO.margem * 2 + linhas * GRAFO.altura + Math.max(0, linhas - 1) * GRAFO.folgaY,
+    soltas: (missoes ?? []).filter((m) => !ids.includes(m.id) && m.estado !== "entregue" && m.estado !== "cancelada").length,
+    cortado,
+  };
+}
+
 // ------------------------------------------------------------------ Gantt (linha do tempo)
 // Tom por estado, com a paleta única (R5): verde = andando; âmbar = parada esperando você (ou
 // pausada); neutro = ainda não começou. Vermelho fica para risco/PARAR — cancelar não é risco.

@@ -11,7 +11,7 @@ export const esquerda = {
     palco: {
       visoes: [
         { id: "arvore", titulo: "Arquivos marcados", componentes: [{ c: "arvore-marcada", variante: "G" }] },
-        { id: "grafo", titulo: "Grafo de código", componentes: [{ c: "grafo" }] },
+        { id: "grafo", titulo: "Grafo de código", componentes: [{ c: "grafo-codigo" }] },
         { id: "busca", titulo: "Busca", componentes: [{ c: "busca" }] },
         { id: "notas", titulo: "Notas", componentes: [{ c: "notas" }] },
       ],

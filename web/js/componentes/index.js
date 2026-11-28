@@ -50,6 +50,7 @@ export const CARREGADORES = {
   placar: () => import("./placar.js"),
   "arvore-marcada": () => import("./arvore-marcada.js"),
   gantt: () => import("./gantt.js"),
+  grafo: () => import("./grafo.js"),
 };
 
 const PRONTOS = {};

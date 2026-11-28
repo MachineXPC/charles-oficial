@@ -562,6 +562,16 @@ const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".
     // A missão que acabou de passar por planejar → aprovar → entregue tem barras na linha do tempo.
     await p3.goto(`${base}/?ui=v3#historico`);
     await p3.waitForSelector("[data-componente='gantt'] .gantt__linha .gantt__trecho", { state: "attached", timeout: 8000 });
+    // MIS-08 desenhado: liga a missão do smoke a outra pela API e confere o nó no grafo (3 telas, centro).
+    const ligou = await p3.evaluate(async () => {
+      const { missoes } = await (await fetch("/api/v1/missoes")).json();
+      const [a, b] = missoes.filter((x) => x.estado !== "cancelada").map((x) => x.id);
+      const r = await fetch(`/api/v1/missoes/${a}/dependencias`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ depende_de: b }) });
+      return r.ok || r.status === 409 ? a : null;
+    });
+    if (!ligou) throw new Error("não deu para criar a dependência na demo");
+    await p3.goto(`${base}/tela.html?s=missao&t=centro#grafo`);
+    await p3.waitForSelector(`[data-componente='grafo'] .grafo__no[data-missao='${ligou}']`, { state: "attached", timeout: 8000 });
     await trocarSistema("cabine", false);
   });
   for (const [w, hgt] of [[3440, 1440], [2560, 1080], [1366, 768]]) {

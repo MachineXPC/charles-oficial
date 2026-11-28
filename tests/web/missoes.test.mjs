@@ -5,6 +5,8 @@ import assert from "node:assert/strict";
 import {
   barrasGantt,
   duracaoCurta,
+  GRAFO,
+  layoutGrafo,
   linhasDoPlacar,
   usoPorAgente,
   quandoAgenda,
@@ -29,6 +31,42 @@ import {
   progresso,
   rotuloEstado,
 } from "../../web/js/componentes/missoes/regras.js";
+
+test("grafo: pré-requisito à esquerda, quem espera, soltas e ligações prontas", () => {
+  const missoes = [
+    { id: 1, titulo: "Base", estado: "entregue" },
+    { id: 2, titulo: "Meio com um título bem comprido demais", estado: "executando" },
+    { id: 3, titulo: "Fim", estado: "backlog" },
+    { id: 4, titulo: "Outra", estado: "aguardando_plano" },
+    { id: 5, titulo: "Solta", estado: "backlog" },
+    { id: 6, titulo: "Solta final", estado: "entregue" },
+  ];
+  // 2 depende de 1; 3 depende de 2 e de 1; 4 depende de 1; 99 não existe (ignorada); laço próprio ignorado
+  const arestas = [[2, 1], [3, 2], [3, 1], [4, 1], [7, 99], [5, 5]];
+  const l = layoutGrafo(missoes, arestas);
+  const por = Object.fromEntries(l.nos.map((n) => [n.id, n]));
+  assert.deepEqual(Object.keys(por).map(Number), [1, 2, 3, 4]);
+  const col = (id) => (por[id].x - GRAFO.margem) / (GRAFO.largura + GRAFO.folgaX);
+  assert.deepEqual([col(1), col(2), col(3), col(4)], [0, 1, 2, 1]); // 3 fica depois do 2 (maior caminho)
+  assert.equal(por[2].y < por[4].y, true); // na mesma coluna, por id
+  assert.deepEqual(por[3].espera, [2]); // 1 já foi entregue: não conta como espera
+  assert.equal(por[2].titulo.length, GRAFO.tituloMax);
+  assert.ok(por[2].titulo.endsWith("…"));
+  assert.equal(por[1].tom, "g");
+  assert.equal(por[4].tom, "a");
+  assert.equal(l.soltas, 1); // a 5 (a 6 já terminou)
+  assert.equal(l.ligacoes.length, 4);
+  assert.equal(l.ligacoes.find((x) => x.de === 1 && x.para === 2).pronta, true);
+  assert.equal(l.ligacoes.find((x) => x.de === 2 && x.para === 3).pronta, false);
+  assert.equal(l.largura, GRAFO.margem * 2 + 3 * GRAFO.largura + 2 * GRAFO.folgaX);
+  assert.ok(!JSON.stringify(l.nos.map((n) => n.tom)).includes('"r"')); // R5
+
+  const vazio = layoutGrafo(missoes, []);
+  assert.deepEqual([vazio.nos.length, vazio.soltas, vazio.largura], [0, 4, GRAFO.margem * 2]);
+  // ciclo (o servidor recusa, mas a tela não pode travar)
+  const ciclo = layoutGrafo(missoes.slice(0, 2), [[1, 2], [2, 1]]);
+  assert.equal(ciclo.nos.length, 2);
+});
 
 test("Gantt: duração curta", () => {
   assert.equal(duracaoCurta(0), "0 min");

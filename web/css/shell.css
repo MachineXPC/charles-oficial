@@ -165,6 +165,19 @@ body.v3.is-locked .v3-main { filter: saturate(0.4); }
 .gantt__trecho--n { background: var(--muted); }
 .gantt__prazo { position: absolute; top: -2px; bottom: -2px; left: var(--esq); width: 2px; background: var(--text); }
 .gantt__amostra { display: inline-block; position: static; width: 12px; height: 8px; border-radius: 2px; }
+.grafo { overflow: auto; max-width: 100%; }
+.grafo__svg { display: block; }
+.grafo__no { cursor: pointer; }
+.grafo__no rect { fill: var(--sunk); stroke: var(--muted); stroke-width: 1.5; }
+.grafo__no--g rect { stroke: var(--green); }
+.grafo__no--a rect { stroke: var(--amber); }
+.grafo__no.is-foco rect { stroke-width: 3; }
+.grafo__no:focus-visible { outline: none; }
+.grafo__no:focus-visible rect { stroke: var(--text); stroke-width: 3; }
+.grafo__titulo { fill: var(--text); font-size: 12.5px; font-weight: 600; }
+.grafo__estado { fill: var(--text2); font-size: 11.5px; }
+.grafo__ligacao { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.grafo__ligacao.is-pronta { stroke: var(--green); stroke-dasharray: none; }
 .cartao { display: grid; gap: 6px; margin: 0; }
 .cartao__linha { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 8px; }
 .cartao__linha dt { color: var(--muted); }
