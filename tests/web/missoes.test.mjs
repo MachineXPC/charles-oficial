@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  itensDoRadar,
   candidatasADependencia,
   dependenciasDe,
   fraseRecorrencia,
@@ -142,6 +143,28 @@ test("feito sozinho = só o que o modo resolveu", () => {
   assert.deepEqual(feitasSozinho(ds).map((d) => d.id), [1]);
   assert.equal(progresso(["a", "b"], 1), "1/2 passos");
   assert.equal(progresso([], 0), "sem plano");
+});
+
+test("radar: servidor, nós, agentes, ações de hoje e alertas — só dados reais", () => {
+  const ov = {
+    thresholds: { cpu_warning: 80, memory_warning: 80, memory_critical: 92, disk_warning: 80, disk_critical: 90 },
+    nodes: [
+      { role: "display", online: true, cpu_percent: 5 },
+      { role: "principal", online: true, cpu_percent: 85.4, memory_percent: 40, disk_percent: null },
+      { role: "sentinela", online: false },
+    ],
+    alerts: [{ severity: "warning" }],
+  };
+  const uso = { ativos: 3, limite: 3, dias: [{ dia: "2026-11-28", acoes: 30 }, { dia: "2026-11-28", acoes: 11 }, { dia: "2026-11-27", acoes: 99 }] };
+  const por = Object.fromEntries(itensDoRadar(ov, uso, "2026-11-28").map((i) => [i.rotulo, i]));
+  assert.deepEqual([por.CPU.valor, por.CPU.tom], ["85%", "a"]); // o principal, não o primeiro da lista
+  assert.deepEqual([por.disco.valor, por.disco.tom], ["n/d", "n"]); // sem métrica: n/d, nunca inventa
+  assert.deepEqual([por["nós"].valor, por["nós"].tom], ["2/3", "a"]);
+  assert.deepEqual([por.agentes.valor, por.agentes.tom], ["3/3", "a"]);
+  assert.equal(por.hoje.valor, "41 ações");
+  assert.equal(por.alertas.tom, "a");
+  assert.equal(itensDoRadar({ ...ov, alerts: [{ severity: "critical" }] }, null, "x").find((i) => i.rotulo === "alertas").tom, "r");
+  assert.deepEqual(itensDoRadar(null, null, "x"), []);
 });
 
 test("MIS-08: dependências da missão e candidatas sem ciclo", () => {

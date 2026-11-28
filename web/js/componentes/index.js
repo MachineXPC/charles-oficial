@@ -45,6 +45,7 @@ export const CARREGADORES = {
   sondas: () => import("./sondas.js"),
   alertas: () => import("./alertas.js"),
   auditoria: () => import("./auditoria.js"),
+  "radar-faixa": () => import("./radar-faixa.js"),
 };
 
 const PRONTOS = {};

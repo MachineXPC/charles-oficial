@@ -160,6 +160,38 @@ export function candidatasADependencia(arestas, missoes, mid) {
   return (missoes ?? []).filter((m) => m.id !== mid && !ja.has(m.id) && m.estado !== "cancelada" && !alcanca(arestas ?? [], m.id, mid));
 }
 
+// Radar (faixa da Missão): poucos números, sempre à vista. Só dados reais: sem métrica, "n/d".
+const tomDe = (v, aviso, critico) => (v == null ? "n" : critico != null && v >= critico ? "r" : aviso != null && v >= aviso ? "a" : "g");
+const pctOuNd = (v) => (v == null ? "n/d" : `${Math.round(v)}%`);
+
+/** overview + uso (GET /agentes/uso) + dia de hoje (UTC, como o banco) → itens {rotulo, valor, tom}. */
+export function itensDoRadar(ov, uso, hojeUtc) {
+  const itens = [];
+  const nos = ov?.nodes ?? [];
+  const t = ov?.thresholds ?? {};
+  const servidor = nos.find((n) => n.role === "principal") ?? nos.find((n) => n.role === "backend") ?? nos[0];
+  if (servidor) {
+    itens.push({ rotulo: "CPU", valor: pctOuNd(servidor.cpu_percent), tom: tomDe(servidor.cpu_percent, t.cpu_warning, null) });
+    itens.push({ rotulo: "RAM", valor: pctOuNd(servidor.memory_percent), tom: tomDe(servidor.memory_percent, t.memory_warning, t.memory_critical) });
+    itens.push({ rotulo: "disco", valor: pctOuNd(servidor.disk_percent), tom: tomDe(servidor.disk_percent, t.disk_warning, t.disk_critical) });
+  }
+  if (nos.length) {
+    const on = nos.filter((n) => n.online === true).length;
+    itens.push({ rotulo: "nós", valor: `${on}/${nos.length}`, tom: on === nos.length ? "g" : "a" });
+  }
+  if (uso) {
+    itens.push({ rotulo: "agentes", valor: `${uso.ativos}/${uso.limite}`, tom: uso.ativos >= uso.limite ? "a" : "n" });
+    const acoes = (uso.dias ?? []).filter((d) => d.dia === hojeUtc).reduce((s, d) => s + d.acoes, 0);
+    itens.push({ rotulo: "hoje", valor: `${acoes} ações`, tom: "n" });
+  }
+  if (ov) {
+    const alertas = ov.alerts ?? [];
+    const tom = alertas.some((a) => a.severity === "critical") ? "r" : alertas.length ? "a" : "g";
+    itens.push({ rotulo: "alertas", valor: String(alertas.length), tom });
+  }
+  return itens;
+}
+
 /** Formulário de nova missão → {erros, corpo} para POST /missoes. */
 export function corpoDaMissao(f) {
   const erros = [];

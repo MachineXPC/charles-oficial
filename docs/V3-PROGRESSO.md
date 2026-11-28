@@ -160,6 +160,10 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   páginas por `antes_de`, conferir a cadeia da caixa-preta, exportar `.jsonl`; véu bloqueado;
   visão "Auditoria" na Oficina 1 tela e na direita da 3 telas; a esquerda da Oficina 3 telas
   ganhou a visão "Infra". Regras puras testadas em Node; passo no smoke — **não rodado**).
+- 8s feito (`radar-faixa` da Missão: CPU/RAM/disco do servidor — o nó `principal`, senão o
+  `backend` —, nós no ar, agentes ativos/limite, ações de hoje (dia UTC, como o banco) e alertas;
+  sem métrica = "n/d"; uso relido no tick só com a janela visível. Regras puras testadas; passo
+  no smoke — **não rodado**).
 - **Próximo passo exato (precisa do Daniel / de navegador):** seguir o roteiro de Bloqueios →
   "Virada para a V3": instalar o Chromium do Playwright, `make demo` + `make smoke`, corrigir o que
   falhar, medir o RSS do Core (repouso e com 16 SSE + 3 agentes), e só então trocar o padrão `ui`

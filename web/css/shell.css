@@ -194,6 +194,10 @@ body.v3.is-locked .v3-main { filter: saturate(0.4); }
 .regra--inativa { color: var(--muted); }
 .notas, .regras { display: grid; gap: 10px; }
 
+/* Radar da Missão: uma linha de números (faixa) ou uma coluna. */
+.radar { display: flex; flex-wrap: wrap; gap: 6px 14px; list-style: none; margin: 0; padding: 0; align-items: center; }
+.radar--coluna { flex-direction: column; align-items: flex-start; }
+
 /* Editor e terminal embutidos (OFI-01/02): o iframe ocupa o painel inteiro. */
 .embutido { display: flex; flex-direction: column; min-height: 60vh; height: 100%; }
 .embutido iframe { flex: 1; border: 0; width: 100%; min-height: 60vh; background: var(--bg); }

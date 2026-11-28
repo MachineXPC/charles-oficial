@@ -531,6 +531,7 @@ const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".
   });
   await step("V3 Missão: criar, planejar, aprovar o plano com PIN, aceitar a entrega", async () => {
     await trocarSistema("missao", true);
+    await p3.waitForSelector("[data-componente='radar-faixa'] [data-radar='nós']", { timeout: 8000 });
     await p3.click(".missoes__nova > summary");
     await p3.fill(".missoes__nova label:has-text('Título') input", "Smoke: revisar o README");
     await p3.fill(".missoes__nova label:has-text('Objetivo') textarea", "Deixar o README claro");
