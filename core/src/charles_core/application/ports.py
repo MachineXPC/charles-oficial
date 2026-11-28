@@ -391,6 +391,14 @@ class BuscaArquivosPort(Protocol):
     def buscar(self, raiz: Path, termo: str, limite: int) -> list[tuple[str, int, str]]: ...
 
 
+class LeitorCodigoPort(Protocol):
+    """Lê os arquivos de código de uma worktree para o grafo (CAB-12): caminho relativo com `/` →
+    texto. Só o que `grafo_codigo.ler_este` aceita; sem seguir link simbólico, com teto de arquivos
+    e de tamanho. Devolve também se parou no teto."""
+
+    def ler(self, raiz: Path) -> tuple[dict[str, str], bool]: ...
+
+
 class NotasRepository(Protocol):
     """Notas e memória (migração 013)."""
 

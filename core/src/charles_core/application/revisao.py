@@ -71,6 +71,10 @@ class RevisaoService:
             aceitos = frozenset(self._aceitos.get(nome, set()))
         return sanitizar_diff(bruto), aceitos
 
+    def worktree(self, agente: str) -> str:
+        """Caminho real da worktree do agente, só se estiver dentro das raízes (para outros leitores)."""
+        return self._repo(agente)[1]
+
     def checkpoints(self, agente: str) -> list[Checkpoint]:
         nome, repo = self._repo(agente)
         return self._git.checkpoints(repo, f"{REF_CHECKPOINT}/{nome}")

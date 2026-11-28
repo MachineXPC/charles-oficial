@@ -149,6 +149,52 @@ export function montarArvore(arquivos) {
   return { ...fechar(raiz), fora };
 }
 
+// ------------------------------------------------------------------ grafo de código (CAB-12)
+/** Índices de ida e volta a partir de GET /agentes/{nome}/grafo-codigo. */
+export function indexarGrafo(g) {
+  const importa = new Map();
+  const importadoPor = new Map();
+  for (const [de, para] of g?.arestas ?? []) {
+    if (!importa.has(de)) importa.set(de, []);
+    if (!importadoPor.has(para)) importadoPor.set(para, []);
+    importa.get(de).push(para);
+    importadoPor.get(para).push(de);
+  }
+  for (const lista of [...importa.values(), ...importadoPor.values()]) lista.sort();
+  return { importa, importadoPor, nos: (g?.nos ?? []).map((n) => n.caminho) };
+}
+
+/**
+ * Para cada arquivo do diff: quem o importa direto e quantos dependem dele em qualquer distância
+ * (o "raio" da mudança). Arquivo que ninguém importa fica com 0 — não quer dizer que é seguro,
+ * só que o leitor estático não viu ligação (import dinâmico, outra linguagem…).
+ */
+export function impactoDoDiff(idx, arquivosDiff, max = 2000) {
+  return (arquivosDiff ?? []).map((caminho) => {
+    const vistos = new Set();
+    const fila = [...(idx.importadoPor.get(caminho) ?? [])];
+    while (fila.length && vistos.size < max) {
+      const c = fila.shift();
+      if (vistos.has(c) || c === caminho) continue;
+      vistos.add(c);
+      fila.push(...(idx.importadoPor.get(c) ?? []));
+    }
+    return { caminho, diretos: idx.importadoPor.get(caminho) ?? [], raio: vistos.size };
+  });
+}
+
+/** Os `n` mais importados (desempate pelo caminho). */
+export function maisImportados(g, n = 15) {
+  return [...(g?.nos ?? [])].filter((x) => x.entra > 0).sort((a, b) => b.entra - a.entra || a.caminho.localeCompare(b.caminho)).slice(0, n);
+}
+
+/** Nós cujo caminho contém o texto (sem diferenciar maiúsculas), até `max`. */
+export function filtrarNos(idx, texto, max = 30) {
+  const t = String(texto ?? "").trim().toLowerCase();
+  if (!t) return [];
+  return idx.nos.filter((c) => c.toLowerCase().includes(t)).slice(0, max);
+}
+
 /** A decisão pendente que o cartão mostra: a mais antiga do agente da Cabine (ou a mais antiga de todas). */
 export function decisaoDoCartao(pendentes, agente) {
   const lista = [...(pendentes ?? [])].sort((a, b) => String(a.criada_em).localeCompare(String(b.criada_em)));

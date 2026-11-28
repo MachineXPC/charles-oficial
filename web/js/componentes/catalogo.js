@@ -51,7 +51,7 @@ export const CATALOGO = {
   "arvore-marcada": { titulo: "Arquivos que o agente tocou", unico: true },
   gantt: { titulo: "Linha do tempo das missões", unico: true },
   grafo: { titulo: "Dependências entre missões", unico: true },
+  "grafo-codigo": { titulo: "Grafo de código", unico: true },
   // novos, ainda por fazer
   preview: { titulo: "Preview", etapa: 3 },
-  "grafo-codigo": { titulo: "Grafo de código", etapa: 3 },
 };

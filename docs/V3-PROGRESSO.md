@@ -188,8 +188,17 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   nó a nó, camadas pelo maior caminho, teto de 60 nós e laço com limite mesmo se vier ciclo, nó
   focável com `Enter`; dados do `GET /missoes` que já existia. O grafo **de código** da Cabine
   virou a entrada própria `grafo-codigo` (CAB-12, ainda "em construção": é um analisador novo).
-  Passo no smoke — **não rodado**). Pendentes "em construção": `preview` (CAB-16, mexe na CSP:
-  fazer com o Daniel) e `grafo-codigo` (CAB-12).
+  Passo no smoke — **não rodado**).
+- 8y feito (CAB-12 grafo de código: `domain/grafo_codigo.py` puro — Python por `ast` (sem
+  executar; nome com dois donos fica de fora em vez de chutar; erro de sintaxe só conta), JS por
+  regex só de especificadores relativos (`.js/.mjs/.ts`, `index`); teto de 500 nós pelos mais
+  ligados. Porta `LeitorCodigoPort`: `LeitorCodigoDisco` (sem seguir link de arquivo nem de pasta,
+  sem ocultos/pastas geradas, 3000 arquivos × 300 KB × 5 s) e `LeitorCodigoDemo`.
+  `GET /agentes/{nome}/grafo-codigo` só no painel desbloqueado, só caminhos (`limpar_linha`).
+  Componente com impacto do diff (diretos + raio), mais importados e busca; só monta quando
+  pedido. Testes Python (inclui link simbólico real em pasta temporária) e Node; passo no smoke —
+  **não rodado**). Único "em construção" restante: `preview` (CAB-16 — exige `frame-src` na CSP,
+  fazer com o Daniel).
 - **Próximo passo exato (precisa do Daniel / de navegador):** seguir o roteiro de Bloqueios →
   "Virada para a V3": instalar o Chromium do Playwright, `make demo` + `make smoke`, corrigir o que
   falhar, medir o RSS do Core (repouso e com 16 SSE + 3 agentes), e só então trocar o padrão `ui`
@@ -298,6 +307,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 | NUC-20 | ★ | Infra da V2 (nós, histórico, serviços, internet, armazenamento, conexões, alertas) dentro da V3 — **não validada no navegador** | Etapa 8q |
 | NUC-05 / NUC-09 tela | ★/● | auditoria com filtros + conferir/exportar a caixa-preta — **não validada no navegador** | Etapa 8r |
 | MIS-16 | ● | placar só com contagens reais (missões 30 dias + uso por agente 7 dias) — tela **não validada no navegador** | Etapa 8u |
+| CAB-12 | ● | grafo de código (ast + import relativo, impacto do diff) — leitor em disco testado em pasta temporária; worktree real de outro usuário e tela **não validadas** | Etapa 8y |
 | MIS-08 grafo | ● | grafo de dependências desenhado (SVG) — **não validado no navegador** | Etapa 8x |
 | gantt (Missão, etapa 5) | ● | linha do tempo por estado só com transições reais — tela **não validada no navegador** | Etapa 8w |
 | árvore marcada (Cabine, etapa 3) | ★ | componente `arvore-marcada` (log + diff + travas) — **não validado no navegador** | Etapa 8v |
@@ -486,6 +496,8 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   regras), sob demanda só na Cabine.
 - Após 8w: 688 Python passando, 15 pulados (~66 s), `node --test` 102 passando. Custo: uma
   leitura de até 5000 eventos só quando a tela pede.
+- Após 8y: 694 Python passando, 15 pulados (~66 s), `node --test` 104 passando. Custo do grafo:
+  uma caminhada na worktree (≤3000 arquivos, ≤5 s) por clique; nada em segundo plano.
 - **Peso do front (bytes no disco, sem compressão), medido em 8a:** CSS 55 KB no total
   (`charles.css` + `tokens.css` + `shell.css`); JS da V2 (hub, painéis, views) 156 KB; shell V3
   61 KB; componentes V3 80 KB (agora sob demanda, só os do sistema ativo); manifestos 11 KB (um por
@@ -519,6 +531,9 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - `git_cli.py` nas worktrees reais dos agentes (dono diferente do Core → o git pode exigir
   `safe.directory`; permissão de escrita do usuário do Core na worktree).
 - Resumo dos agentes chegando num bot de Telegram real (testado só o texto e o agendamento).
+- `LeitorCodigoDisco` (grafo de código) nas worktrees reais dos agentes: dono diferente do Core
+  pode impedir a leitura (os arquivos somem do grafo, sem erro); tempo num repositório grande no
+  T110.
 - `BuscaArquivosRg` com o `rg` real (só o leitor do `--json` é testado, com amostras; o teste de
   ponta a ponta roda sozinho quando o `rg` existir). Desempenho das duas buscas num repositório
   grande no T110.
@@ -529,7 +544,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 
 - **Cabine ● adiados** (para caber o resto das etapas; nenhum é bloqueante):
   - CAB-11 revisor automático: precisa do runtime real (iniciar um 2º agente só leitura) — etapa 4+.
-  - CAB-12 grafo de código (`ast` + imports, ≤500 nós): útil, mas é um analisador novo inteiro.
+  - ~~CAB-12 grafo de código~~ (feito na 8y).
   - CAB-14 cursor compartilhado/travar trecho: depende de OFI-05 (travar arquivos) da etapa 4.
   - CAB-16 preview em `iframe` sandbox: exige mexer na CSP (`frame-src`) com ADR; melhor com o Daniel.
   - ~~CAB-17~~ feito na 8h (como preferência, não como nota: é do Daniel e não deve ir a agente).

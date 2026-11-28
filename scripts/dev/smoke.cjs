@@ -465,6 +465,13 @@ const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".
     await p3.click("[data-componente='arvore-marcada'] button:has-text('Atualizar')");
     await p3.waitForSelector("[data-componente='arvore-marcada'] .arvore__arquivo .pill:has-text('mudou')", { timeout: 8000 });
   });
+  await step("V3 Cabine 3 telas: grafo de código só monta quando pedido e mostra quem depende do diff", async () => {
+    await p3.goto(`${base}/tela.html?s=cabine&t=esquerda#grafo`);
+    await p3.click("[data-componente='grafo-codigo'] button:has-text('Montar o grafo')", { timeout: 8000 });
+    await p3.waitForSelector("[data-componente='grafo-codigo'] [data-impacto], [data-componente='grafo-codigo'] .empty", { timeout: 8000 });
+    await p3.goto(`${base}/?ui=v3`);
+    await sistemaAtual("cabine");
+  });
   await step("V3 Cabine: busca universal acha a nota da demo e destaca o termo", async () => {
     await p3.fill("[data-componente='busca'] input[type=search]", "SQLite");
     await p3.press("[data-componente='busca'] input[type=search]", "Enter");

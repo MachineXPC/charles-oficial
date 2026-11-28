@@ -7,7 +7,11 @@ import {
   ARVORE_MAX,
   classeLinha,
   decisaoDoCartao,
+  filtrarNos,
   foraDaWorktree,
+  impactoDoDiff,
+  indexarGrafo,
+  maisImportados,
   marcarArquivos,
   marcasDe,
   montarArvore,
@@ -114,6 +118,37 @@ test("árvore marcada: junta log, diff e travas", () => {
   assert.deepEqual(t("velho.txt"), ["apagado", "mudou sem Edit/Write"]);
   assert.deepEqual(t("README.md"), ["leu 2×"]);
   assert.equal(marcasDe(por["scripts/gerado.sh"])[0].tom, "r");
+});
+
+test("grafo de código: índice, impacto do diff com raio, mais importados e filtro", () => {
+  const g = {
+    nos: [
+      { caminho: "core/risco.py", entra: 2, sai: 0 },
+      { caminho: "core/agentes.py", entra: 1, sai: 1 },
+      { caminho: "core/missoes.py", entra: 0, sai: 2 },
+      { caminho: "core/api.py", entra: 0, sai: 1 },
+    ],
+    arestas: [
+      ["core/agentes.py", "core/risco.py"],
+      ["core/missoes.py", "core/risco.py"],
+      ["core/missoes.py", "core/agentes.py"],
+      ["core/api.py", "core/agentes.py"],
+    ],
+  };
+  const idx = indexarGrafo(g);
+  assert.deepEqual(idx.importadoPor.get("core/risco.py"), ["core/agentes.py", "core/missoes.py"]);
+  assert.deepEqual(idx.importa.get("core/missoes.py"), ["core/agentes.py", "core/risco.py"]);
+  const [risco, novo] = impactoDoDiff(idx, ["core/risco.py", "web/novo.js"]);
+  assert.deepEqual(risco.diretos, ["core/agentes.py", "core/missoes.py"]);
+  assert.equal(risco.raio, 3); // agentes, missoes e (via agentes) api
+  assert.deepEqual([novo.diretos, novo.raio], [[], 0]);
+  // ciclo não trava
+  const ciclo = indexarGrafo({ nos: [], arestas: [["a", "b"], ["b", "a"]] });
+  assert.equal(impactoDoDiff(ciclo, ["a"])[0].raio, 1);
+  assert.deepEqual(maisImportados(g, 2).map((n) => n.caminho), ["core/risco.py", "core/agentes.py"]);
+  assert.deepEqual(filtrarNos(idx, "  MISS "), ["core/missoes.py"]);
+  assert.deepEqual(filtrarNos(idx, ""), []);
+  assert.deepEqual(impactoDoDiff(indexarGrafo(null), undefined), []);
 });
 
 test("árvore marcada: pastas antes de arquivos, fora da worktree à parte, limite", () => {

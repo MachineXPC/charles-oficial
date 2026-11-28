@@ -12,10 +12,12 @@ from fastapi import APIRouter, Depends, Path
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..application.ports import Checkpoint
+from ..domain.agentes import limpar_linha
 from ..domain.auth import Principal, Scope
 from ..domain.git import Diff
 from ..domain.pedidos_cabine import Pedido
 from ..domain.verificacoes import Resultado
+from .auditoria import Painel
 from .deps import ContainerDep, require
 from .presenters import iso
 
@@ -51,6 +53,26 @@ def diff(nome: Nome, _: AgentesRead, container: ContainerDep) -> dict[str, Any]:
 
 class TravaRequest(_Corpo):
     caminho: str = Field(min_length=1, max_length=300)
+
+
+@revisao_router.get("/agentes/{nome}/grafo-codigo")
+def grafo_codigo(nome: Nome, _: Painel, container: ContainerDep) -> dict[str, Any]:
+    """CAB-12: quem importa quem na worktree. Só o painel desbloqueado: cada chamada percorre a
+    worktree (um token de leitura do MCP não pode ficar pedindo isso). Só caminhos, nunca conteúdo;
+    os nomes de arquivo vêm do agente, então passam por limpar_linha (R4)."""
+    g, parou, lidos = container.grafo_codigo.grafo(nome)
+
+    def limpo(caminho: str) -> str:
+        return limpar_linha(caminho, 400)
+
+    return {
+        "nos": [{"caminho": limpo(n.caminho), "entra": n.entra, "sai": n.sai} for n in g.nos],
+        "arestas": [[limpo(de), limpo(para)] for de, para in g.arestas],
+        "cortado": g.cortado,
+        "parou_no_teto": parou,
+        "com_erro": g.com_erro,
+        "arquivos_lidos": lidos,
+    }
 
 
 @revisao_router.get("/agentes/{nome}/travas")

@@ -190,6 +190,13 @@ O Claude pode ler algo malicioso e ser induzido a agir. Por isso:
   `[agentes] repositorios` e `raizes_git`, sem seguir links simbólicos, sem arquivos ocultos
   (`.env`, `.git`, `.ssh`…), chaves (`*.pem`, `*.key`, `id_rsa`…) nem nomes com
   `secret|segredo|credential`, e cada linha passa por `ocultar_segredos` antes de sair;
+- **Grafo de código (V3, Cabine, CAB-12):** `/agentes/{nome}/grafo-codigo` só para a sessão
+  desbloqueada (cada chamada percorre a worktree; um token de leitura não pode ficar pedindo). A
+  worktree passa pela mesma conferência de `raizes_git` da revisão; o leitor não segue link
+  simbólico (nem de arquivo nem de pasta), pula ocultos e pastas geradas, até 3000 arquivos de até
+  300 KB e 5 s. O Python é lido por `ast.parse` — **nunca executado**; o JS por expressão
+  regular. A resposta traz só caminhos e ligações (nunca conteúdo), e cada caminho passa por
+  `limpar_linha` (o nome do arquivo é do agente, R4);
 - **Git nas worktrees dos agentes (V3, Cabine):** só dentro de `[agentes] raizes_git` (caminho
   resolvido, links seguidos); ambiente do git zerado (sem config do sistema/global), hooks e
   fsmonitor desligados por `-c`, `--no-ext-diff --no-textconv`; e recusa total do repositório se a

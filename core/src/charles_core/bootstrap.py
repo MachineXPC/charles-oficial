@@ -24,6 +24,7 @@ from .application.cache import AsyncTTLCache
 from .application.caixa_preta import CaixaPretaService
 from .application.controle import ControleService
 from .application.git_oficina import GitOficinaService
+from .application.grafo_codigo import GrafoCodigoService
 from .application.internet import InternetMonitor
 from .application.missoes import MissoesService
 from .application.monitoring import MonitoringService, SondaSnapshots
@@ -100,6 +101,7 @@ from .infrastructure.executor import ExecutorComPrefixo, ExecutorDemo
 from .infrastructure.geoip import build_geolocator
 from .infrastructure.git_cli import GitCli
 from .infrastructure.inspetor import BancoSomenteLeitura, InspetorProc
+from .infrastructure.leitor_codigo import LeitorCodigoDemo, LeitorCodigoDisco
 from .infrastructure.missoes import SqliteMissoesRepository
 from .infrastructure.notas import SqliteNotasRepository
 from .infrastructure.passos import SqlitePassoAPasso
@@ -156,6 +158,7 @@ class Container:
     relatorios: RelatoriosService
     auditoria: AuditoriaService
     revisao: RevisaoService
+    grafo_codigo: GrafoCodigoService
     verificacoes: VerificacoesService
     passos: PassoAPassoService
     oficina: OficinaService
@@ -352,6 +355,7 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
         ),
         auditoria=AuditoriaService(SqliteAuditLog(db)),
         revisao=revisao,
+        grafo_codigo=GrafoCodigoService(revisao, LeitorCodigoDemo() if settings.demo.enabled else LeitorCodigoDisco()),
         verificacoes=verificacoes,
         oficina=oficina,
         missoes=missoes,
