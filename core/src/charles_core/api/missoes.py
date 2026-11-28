@@ -139,6 +139,7 @@ def listar(
         "estados": [e.value for e in EstadoMissao],
         "repositorios": container.oficina.repositorios(),
         "disponivel": container.oficina.disponivel,
+        "janela_execucao": container.oficina.janela,
     }
 
 

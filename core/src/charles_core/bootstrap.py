@@ -64,7 +64,7 @@ from .config import ConfigError, SecretStore, Settings
 from .domain.agenda import ler_horario
 from .domain.agentes import Decisao, Modo, Risco, TipoDecisao
 from .domain.foco import TipoAviso, silenciado
-from .domain.missoes import Coleira, linha_telegram
+from .domain.missoes import Coleira, linha_telegram, validar_horario
 from .domain.monitoring import AlertSeverity, NodeInfo, Thresholds
 from .domain.network import HomeLocation
 from .domain.notify import QuietHours, parse_clock
@@ -531,6 +531,7 @@ def build_trabalho(
         clock,
         barramento,
         SqliteAuditLog(db),
+        fuso=ZoneInfo(settings.home.timezone),
     )
     return revisao, travas, verificacoes, oficina, missoes
 
@@ -602,6 +603,8 @@ def build_oficina(
         worktrees,
         tuple(cfg.modelos),
         travar=travas.travar,
+        janela=validar_horario(cfg.janela_execucao),
+        fuso=ZoneInfo(settings.home.timezone),
     )
 
 

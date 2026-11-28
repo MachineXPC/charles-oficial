@@ -25,6 +25,7 @@ from pydantic import (
 
 from .domain.agenda import ler_horario
 from .domain.errors import DomainError
+from .domain.missoes import validar_horario
 from .domain.notify import QuietHours, parse_clock
 from .domain.verificacoes import validar_argv, validar_verificacoes
 
@@ -185,6 +186,21 @@ class AgentesConfig(_Model):
     git_email: str = "daniel@localhost"
     # Oficina (OFI-10): pontos de montagem que o inspetor mostra (uso de disco).
     inspetor_discos: Annotated[list[str], Field(max_length=10)] = ["/"]
+    # MIS-17: horário em que um agente pode COMEÇAR (Oficina e Missão), na hora de [home] timezone.
+    # Ex.: "08:00-22:00" (pode virar a meia-noite: "22:00-06:00"). Vazio = a qualquer hora. Quem já
+    # roda não é parado pelo relógio. "Modo noturno" dos avisos = [telegram] quiet_hours.
+    janela_execucao: str | None = None
+
+    @field_validator("janela_execucao")
+    @classmethod
+    def _janela(cls, value: str | None) -> str | None:
+        if not value:
+            return None
+        try:
+            validar_horario(value)
+        except DomainError as exc:
+            raise ValueError(str(exc)) from exc
+        return value
 
     @field_validator("verificacoes")
     @classmethod

@@ -313,6 +313,7 @@ modo = "copiloto"        # autonomo | copiloto | manual — o padrão; depois vo
 aviso_telegram = true    # avisa no celular quando um agente fica esperando você
 max_janelas = 16         # conexões ao vivo (SSE) ao mesmo tempo
 max_simultaneos = 8      # agentes vivos ao mesmo tempo; a sessão além disso nasce PAUSADA (V3)
+# janela_execucao = "08:00-22:00"  # MIS-17: agente só COMEÇA nesse horário (hora local); vazio = sempre
 caixa_preta_dias = 30    # retenção da caixa-preta (o menor entre dias e linhas)
 caixa_preta_linhas = 50000
 raizes_git = ["/home/agentes/wt"]  # Cabine: só roda git em worktrees DENTRO destas pastas (vazio = desligado)

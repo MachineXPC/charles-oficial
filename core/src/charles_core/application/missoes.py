@@ -17,7 +17,7 @@ from __future__ import annotations
 import threading
 from collections import deque
 from dataclasses import replace
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta, tzinfo
 from typing import Any
 
 from ..domain.agentes import Agente, Estado, Evento, TipoEvento, limpar_texto
@@ -82,7 +82,10 @@ class MissoesService:
         clock: Clock,
         barramento: Barramento,
         auditoria: AuditLog,
+        *,
+        fuso: tzinfo = UTC,
     ) -> None:
+        self._fuso = fuso
         self._repo = repo
         self._oficina = oficina
         self._controle = controle
@@ -192,6 +195,7 @@ class MissoesService:
             novo = transicao(m.estado, evento)
             if self._bloqueada_por_dependencia(m):
                 raise ConflictError("Esta missão depende de outra que ainda não foi entregue.")
+            self._oficina.conferir_janela()  # antes de encerrar a sessão do plano anterior (MIS-17)
             nome = m.nome_agente
             tarefa = montar_tarefa(m, E.PLANEJANDO)
             escopo = list(m.dados.coleira.pastas)
@@ -215,6 +219,7 @@ class MissoesService:
             passos = [p.texto for p in a.plano] if a else []
             if not passos or m.agente is None or m.dados.repositorio is None:
                 raise ValidationFailedError("O agente ainda não montou um plano (TodoWrite): peça outro plano.")
+            self._oficina.conferir_janela()  # fora da janela: nada muda (nem o plano salvo, nem a sessão)
             self._repo.salvar_plano(mid, passos)
             self._encerrar_sessao(m.agente, quem)
             tarefa = montar_tarefa(m, E.EXECUTANDO, passos)
@@ -389,7 +394,10 @@ class MissoesService:
         caminho = None
         if ev.ferramenta in _FERRAMENTAS_DE_ARQUIVO and ev.resumo and " " in ev.resumo:
             caminho = ev.resumo.split(" ", 1)[1].split("\n", 1)[0].strip() or None
-        lista.append(AtividadeMissao(agora, f"{ev.ferramenta}:{(ev.resumo or '')[:200]}", ev.ferramenta, caminho))
+        # Hora LOCAL: o horário da coleira ("08:00-18:00") é o do relógio do Daniel, não o UTC do banco.
+        # (Datas com fuso continuam comparáveis entre si, então a trava e o laço não mudam.)
+        em = agora.astimezone(self._fuso)
+        lista.append(AtividadeMissao(em, f"{ev.ferramenta}:{(ev.resumo or '')[:200]}", ev.ferramenta, caminho))
         # Minutos desde o início da sessão (aproximação do tempo ativo; o uso exato vem da caixa-preta).
         ativo = agora - agente.iniciado_em
         # A trava ("sem evento há X min") NÃO é olhada aqui: um intervalo grande antes desta ação pode

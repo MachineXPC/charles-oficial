@@ -3,16 +3,19 @@
 from __future__ import annotations
 
 import secrets
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import pytest
-from core_helpers import ORIGIN, login
+from core_helpers import ORIGIN, FakeClock, login, make_settings
 
 from charles_core import bootstrap
 from charles_core.application.missoes import id_do_agente
 from charles_core.domain.agentes import EstadoPasso, Evento, Passo, TipoEvento
 from charles_core.domain.auth import PAINEL_SCOPES, Scope
 from charles_core.domain.errors import ValidationFailedError
+from charles_core.domain.missoes import validar_horario
 from charles_core.domain.relatorios import texto_resumo
 from charles_core.infrastructure import demo_agentes
 from charles_core.infrastructure.runtime_tmux import RuntimeTmux
@@ -118,6 +121,62 @@ def test_pausa_automatica_por_loop_e_coleira(client: Any) -> None:
     client.post(f"/api/v1/missoes/{mid}/retomar", headers=H)
     _ev(nome, TipoEvento.ACAO, client, ferramenta="WebFetch", resumo="WebFetch x")
     assert "ferramenta WebFetch" in client.get(f"/api/v1/missoes/{mid}").json()["missao"]["motivo_pausa"]
+
+
+def test_horario_da_coleira_e_na_hora_local(client: Any) -> None:
+    """Bug corrigido: o horário da coleira era comparado em UTC. 11:30 UTC = 08:30 em São Paulo."""
+    login(client)
+    c = client.container
+    relogio = FakeClock(datetime(2026, 11, 28, 11, 30, tzinfo=UTC))
+    c.agentes._clock = relogio  # o observador das missões recebe o "agora" do serviço dos agentes
+    m = _criar(client, coleira={"horario": "08:00-09:00"})
+    mid, nome = m["id"], f"missao-{m['id']}"
+    client.post(f"/api/v1/missoes/{mid}/planejar", headers=H)
+    _ev(nome, TipoEvento.ACAO, client, ferramenta="Read", resumo="Read README.md")
+    assert client.get(f"/api/v1/missoes/{mid}").json()["missao"]["estado"] == "planejando"  # 08:30 local
+    relogio.advance(hours=1)  # 09:30 local
+    _ev(nome, TipoEvento.ACAO, client, ferramenta="Read", resumo="Read docs/a.md")
+    s = client.get(f"/api/v1/missoes/{mid}").json()["missao"]
+    assert s["estado"] == "pausada" and "horário" in s["motivo_pausa"]
+
+
+def test_janela_de_execucao_so_deixa_comecar_dentro_e_sem_efeito_fora(client: Any) -> None:
+    """MIS-17: fora da janela (hora local) nada começa — nem planejar, nem aprovar o plano — e nada
+    muda (a sessão do plano continua, o plano não é salvo). Quem já roda não é parado."""
+    login(client)
+    c = client.container
+    relogio = FakeClock(datetime(2026, 11, 28, 11, 30, tzinfo=UTC))  # 08:30 em São Paulo
+    c.oficina._clock = relogio
+    c.oficina._janela = validar_horario("08:00-18:00")
+    m = _criar(client)
+    mid, nome = m["id"], f"missao-{m['id']}"
+    assert client.post(f"/api/v1/missoes/{mid}/planejar", headers=H).status_code == 200
+    _plano(client, nome)
+    _ev(nome, TipoEvento.PARADO, client)
+
+    relogio.t = datetime(2026, 11, 28, 21, 0, tzinfo=UTC)  # 18:00 local: fora (em UTC estaria "dentro")
+    rt = c.oficina._runtime
+    encerrados_antes = list(rt.encerrados)
+    r = client.post(f"/api/v1/missoes/{mid}/aprovar-plano", json={"segredo": SENHA}, headers=H)
+    assert r.status_code == 409 and "janela de execução (08:00-18:00" in r.json()["message"]
+    d = client.get(f"/api/v1/missoes/{mid}").json()
+    assert d["missao"]["estado"] == "aguardando_plano" and not d["plano_aprovado"]
+    assert rt.encerrados == encerrados_antes  # a sessão do plano não foi derrubada
+    corpo = {"nome": "fora-hora", "repositorio": bootstrap.DEMO_REPOSITORIO, "tarefa": "x", "ensaio": True}
+    assert client.post("/api/v1/oficina/agentes", json=corpo, headers=H).status_code == 409
+    assert "fora-hora" not in c.oficina.sessoes()
+    assert client.get("/api/v1/missoes").json()["janela_execucao"] == "08:00-18:00"
+
+    relogio.t = datetime(2026, 11, 28, 20, 59, tzinfo=UTC)  # 17:59 local: dentro
+    r = client.post(f"/api/v1/missoes/{mid}/aprovar-plano", json={"segredo": SENHA}, headers=H)
+    assert r.status_code == 200 and r.json()["estado"] == "executando"
+
+
+def test_janela_de_execucao_na_config(tmp_path: Path) -> None:
+    assert make_settings(tmp_path, agentes={"janela_execucao": "22:00-06:00"}).agentes.janela_execucao == "22:00-06:00"
+    assert make_settings(tmp_path / "b", agentes={"janela_execucao": ""}).agentes.janela_execucao is None
+    with pytest.raises(ValueError, match="HH:MM-HH:MM"):
+        make_settings(tmp_path / "c", agentes={"janela_execucao": "8h-18h"})
 
 
 def test_reverter_pede_pin_e_confirmacao_e_so_toca_a_branch_da_missao(client: Any) -> None:
