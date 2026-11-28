@@ -175,5 +175,23 @@ body.v3.is-locked .v3-main { filter: saturate(0.4); }
 .tabela th, .tabela td { text-align: left; padding: 3px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; max-width: 40ch; overflow: hidden; text-overflow: ellipsis; }
 .tabela th { color: var(--muted); font-weight: 600; position: sticky; top: 0; background: var(--sunk); }
 
+/* Conhecimento (etapa 8d+): plano em duas camadas, busca, notas, regras e precedentes. Só tokens. */
+.plano { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.plano__camada { min-width: 0; display: grid; gap: 6px; align-content: start; }
+.plano__camada h3, .notas h3, .regras h3 { margin: 0; font-size: 1em; color: var(--text2); }
+.plano__campo { width: 100%; font: 12px/1.45 var(--mono); resize: vertical; }
+.busca__form, .notas__form, .regras__form { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.busca__form .input, .notas__form .input, .regras__form .input { flex: 1 1 140px; min-width: 0; }
+.notas__form textarea { flex-basis: 100%; }
+.achados, .notas__lista, .regras__lista { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.achado, .nota, .regra { padding: 6px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); min-width: 0; overflow-wrap: anywhere; }
+.achado__cabeca, .nota__cabeca, .regra__cabeca { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.achado__trecho { margin: 3px 0 0; color: var(--text2); }
+.achado__trecho mark { background: var(--green-bg); color: var(--text); border-radius: 3px; padding: 0 2px; }
+.nota--sugerida { border-color: var(--amber-line); }
+.nota__texto { margin: 4px 0; white-space: pre-wrap; }
+.regra--inativa { color: var(--muted); }
+.notas, .regras { display: grid; gap: 10px; }
+
 @media (prefers-reduced-motion: reduce) { .pill--live i { animation: none; } }
 :root[data-movimento="reduzido"] .pill--live i { animation: none; }

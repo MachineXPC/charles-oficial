@@ -33,6 +33,7 @@ export const CARREGADORES = {
   "relatorio-entrega": () => import("./relatorio-entrega.js"),
   "feito-sozinho": () => import("./feito-sozinho.js"),
   "resumo-manha": () => import("./resumo-manha.js"),
+  plano: () => import("./plano.js"),
 };
 
 const PRONTOS = {};

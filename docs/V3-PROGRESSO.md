@@ -100,6 +100,9 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - 8c feito (docs: `V3.md` com o tour do que existe, `SECURITY.md` com escopos `missoes:*`, console
   da API, caixa de ferramentas e preload; ADR-32 missões e ADR-33 componentes sob demanda;
   `ROADMAP.md` §3.1 B6–B13; `CHANGELOG.md`; `README.md`; `AGENTES.md` seção Missões).
+- 8d feito (OFI-06 na tela: componente `plano` com as duas camadas — a do agente só leitura, a sua
+  editável, uma linha por passo; salvar vira mensagem; aviso do SSE não apaga o que você digita;
+  regras puras em `componentes/conhecimento/regras.js` testadas em Node).
 - **Próximo passo exato (precisa do Daniel / de navegador):** seguir o roteiro de Bloqueios →
   "Virada para a V3": instalar o Chromium do Playwright, `make demo` + `make smoke`, corrigir o que
   falhar, medir o RSS do Core (repouso e com 16 SSE + 3 agentes), e só então trocar o padrão `ui`
@@ -131,7 +134,6 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   Pendência transversal: rodar `make demo` + `make smoke` num lugar com Chromium.
 - A busca de **arquivos** (ripgrep em raízes permitidas, parte
   do NUC-11) ficou para depois, atrás de uma porta.
-- Componente `plano` do front (editar a camada do Daniel) ainda é "em construção": a API está pronta.
 
 ## 2. Funções
 
@@ -190,6 +192,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 | NUC-17 | ★ | resumo diário/semanal dos agentes no Telegram (só contagens; desligado por padrão) + agendador mínimo | Etapa 2g |
 | NUC-32 | ● | resumo dos agentes exportável (JSON/Markdown); MCP de missões fica para a etapa 5 | Etapa 2g |
 | NUC-33 | ★ | edições 1 tela / 3 telas, `tela.html`, 12 manifestos-esqueleto validados em Node | Etapa 1d |
+| OFI-06 tela | ★ | componente `plano` (camada do agente + a sua, editável) — **não validado no navegador** | Etapa 8d |
 | demais | — | pendente | — |
 
 ## 3. Decisões tomadas
@@ -348,6 +351,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   apoio) e ~2,5 KB de CSS; ainda carregados junto com o shell V3 (import dinâmico por sistema fica
   para a etapa 8).
 - Após 8a: 632 Python, `node --test` 76 passando.
+- Após 8d: 632 Python, `node --test` 84 passando. Front novo: ~4 KB de JS (plano) + ~5 KB de regras.
 - **Peso do front (bytes no disco, sem compressão), medido em 8a:** CSS 55 KB no total
   (`charles.css` + `tokens.css` + `shell.css`); JS da V2 (hub, painéis, views) 156 KB; shell V3
   61 KB; componentes V3 80 KB (agora sob demanda, só os do sistema ativo); manifestos 11 KB (um por

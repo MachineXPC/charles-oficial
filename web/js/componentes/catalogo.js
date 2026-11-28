@@ -31,8 +31,9 @@ export const CATALOGO = {
   "relatorio-entrega": { titulo: "Relatório de entrega", unico: true },
   "feito-sozinho": { titulo: "Feito sozinho (só leitura)", unico: true },
   "resumo-manha": { titulo: "Resumo da manhã", unico: true },
+  // V3 prontos (conhecimento, etapa 8d+)
+  plano: { titulo: "Plano de passos", unico: true },
   // novos, ainda por fazer
-  plano: { titulo: "Plano de passos", etapa: 2 },
   "arvore-marcada": { titulo: "Arquivos que o agente tocou", etapa: 3 },
   preview: { titulo: "Preview", etapa: 3 },
   precedentes: { titulo: "Decisões passadas", etapa: 3 },
