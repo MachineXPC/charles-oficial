@@ -8,8 +8,9 @@ import sqlite3
 from datetime import datetime
 
 from ..domain.caixa_preta import GENESE, Registro, calcular_hash
+from ..domain.log import FiltroLog
 from ..domain.uso import EventoUso
-from .db import Database, from_db_required, to_db
+from .db import Database, from_db_required, like_literal, to_db
 
 
 def _registro(r: sqlite3.Row) -> Registro:
@@ -47,6 +48,27 @@ class SqliteCaixaPretaRepository:
         args.append(limite)
         with self._db.connect() as conn:
             return [_registro(r) for r in conn.execute(sql, args).fetchall()]
+
+    def filtrar(self, f: FiltroLog) -> list[Registro]:
+        onde, args = ["1 = 1"], list[object]()
+        if f.agente:
+            onde.append("agente = ?")
+            args.append(f.agente)
+        if f.tipos:
+            onde.append(f"tipo IN ({', '.join('?' * len(f.tipos))})")
+            args += list(f.tipos)
+        if f.texto:
+            onde.append("texto LIKE ? ESCAPE '\\'")
+            args.append("%" + like_literal(f.texto) + "%")
+        if f.antes_de:
+            onde.append("id < ?")
+            args.append(f.antes_de)
+        if f.depois_de:
+            onde.append("id > ?")
+            args.append(f.depois_de)
+        sql = f"SELECT * FROM caixa_preta WHERE {' AND '.join(onde)} ORDER BY id DESC LIMIT ?"  # noqa: S608 - trechos fixos
+        with self._db.connect() as conn:
+            return [_registro(r) for r in conn.execute(sql, [*args, f.limite]).fetchall()]
 
     def todos(self) -> list[Registro]:
         with self._db.connect() as conn:

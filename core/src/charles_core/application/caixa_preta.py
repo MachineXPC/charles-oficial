@@ -8,15 +8,18 @@ from __future__ import annotations
 
 import json
 import logging
+from dataclasses import replace
 from datetime import timedelta
 
-from ..domain.agentes import limpar_texto
+from ..domain.agentes import limpar_linha, limpar_texto
 from ..domain.caixa_preta import TEXTO_MAX, Registro, Verificacao, verificar
+from ..domain.log import FiltroLog
 from ..domain.uso import ACAO, PEDIDO_PERMISSAO, UsoDia, uso_por_dia
 from .ports import CaixaPretaRepository, Clock
 
 log = logging.getLogger(__name__)
 
+LOG_LINHA_MAX = 2000
 PODAR_CADA = 500  # a retenção roda a cada N registros (e na partida), não num laço de fundo (R12)
 
 
@@ -47,6 +50,11 @@ class CaixaPretaService:
 
     def listar(self, limite: int = 100, agente: str | None = None, antes_de: int | None = None) -> list[Registro]:
         return self._repo.listar(limite, agente, antes_de)
+
+    def log(self, f: FiltroLog) -> list[Registro]:
+        """OFI-07: a caixa-preta filtrada. O texto passa de novo por limpar_linha (R4: pega o que foi
+        gravado antes de uma regra nova de segredo)."""
+        return [replace(r, texto=limpar_linha(r.texto, LOG_LINHA_MAX)) for r in self._repo.filtrar(f)]
 
     def uso(self, dias: int = 7) -> list[UsoDia]:
         """Ações e tempo ativo por agente e dia, contados dos eventos reais (NUC-14). Limitado pela

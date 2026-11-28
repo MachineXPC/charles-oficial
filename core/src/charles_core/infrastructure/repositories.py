@@ -24,7 +24,7 @@ from ..domain.projects import (
     ProjectStatus,
 )
 from ..domain.tasks import Column, Priority, Task, TaskDraft, ensure_wip_capacity
-from .db import Database, from_db, from_db_required, to_db
+from .db import Database, from_db, from_db_required, like_literal, to_db
 
 
 def _task(row: sqlite3.Row) -> Task:
@@ -847,10 +847,10 @@ class SqliteAuditLog:
         args: list[object] = []
         if filtro.evento:
             onde.append("event LIKE ? ESCAPE '\\'")
-            args.append(_like(filtro.evento) + "%")
+            args.append(like_literal(filtro.evento) + "%")
         if filtro.texto:
             onde.append("(detail LIKE ? ESCAPE '\\' OR COALESCE(ip, '') LIKE ? ESCAPE '\\')")
-            padrao = "%" + _like(filtro.texto) + "%"
+            padrao = "%" + like_literal(filtro.texto) + "%"
             args += [padrao, padrao]
         if filtro.desde is not None:
             onde.append("at >= ?")
@@ -873,11 +873,6 @@ class SqliteAuditLog:
         with self._db.connect() as conn:
             rows = conn.execute("SELECT DISTINCT event FROM audit_log ORDER BY event").fetchall()
         return [r["event"] for r in rows]
-
-
-def _like(texto: str) -> str:
-    """Escapa os curingas do LIKE: o texto do Daniel é procurado literalmente."""
-    return texto.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 def _audit(r: sqlite3.Row) -> AuditEntry:

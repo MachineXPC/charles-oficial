@@ -22,6 +22,11 @@ def from_db(raw: str | None) -> datetime | None:
     return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
 
 
+def like_literal(texto: str) -> str:
+    """Escapa os curingas do LIKE (use com ESCAPE '\\'): o texto digitado é procurado literalmente."""
+    return texto.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 def from_db_required(raw: str) -> datetime:
     dt = from_db(raw)
     if dt is None:  # pragma: no cover - coluna NOT NULL

@@ -375,6 +375,12 @@ modelos = []                                    # NUC-27: modelos que o painel p
 - Escopo `agentes:controle` (só o painel). **Nunca** `--dangerously-skip-permissions` (há teste).
 - Sudoers necessário (exemplo, **NÃO VALIDADO**): `charles-core ALL=(agentes) NOPASSWD: /usr/bin/git, /usr/bin/tmux, /usr/bin/make`.
 
+### Log ao vivo (Oficina)
+
+`GET /api/v1/log?agente=&tipo=acao&tipo=aviso&texto=&depois_de=<id>&limite=200` lê a **caixa-preta**
+com filtros (o texto é procurado literalmente). Não guarda nada a mais: o log é a caixa-preta
+(sanitizada, com a retenção dela). A tela pede `depois_de=<último id>` a cada aviso de atividade.
+
 ### Travar arquivos (Oficina/Cabine)
 
 `POST /api/v1/agentes/{nome}/travas {caminho}` (e `.../travas/remover`, `GET .../travas`) diz "este
