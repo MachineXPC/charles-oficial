@@ -501,6 +501,10 @@ const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".
     await p3.goto(`${base}/?ui=v3#tarefas`);
     await p3.waitForSelector("[data-componente='tarefas'] #task-form", { timeout: 8000 });
     await p3.waitForSelector("[data-componente='tarefas'] #kanban .task", { timeout: 8000 });
+    // Infra da V2 adotada (nós com histórico, internet, armazenamento, conexões, alertas).
+    await p3.goto(`${base}/?ui=v3#infra`);
+    await p3.waitForSelector("[data-componente='sondas'] #nodes > *", { timeout: 8000 });
+    await p3.waitForSelector("[data-componente='alertas'] #alerts", { state: "attached", timeout: 8000 });
     await p3.goto(`${base}/?ui=v3#git`);
     await sistemaAtual("oficina");
     await p3.evaluate(() =>

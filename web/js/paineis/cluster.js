@@ -4,7 +4,7 @@
 // dados); o SoC das placas e o topo da torre brilham mais quanto mais quentes estiverem.
 import { h, svg } from "../dom.js";
 import { celsius } from "../format.js";
-import { openNode } from "../panels/nodedetail.js";
+import { bindNodeDetail, openNode } from "../panels/nodedetail.js";
 import { chip, moldura, plural } from "../ui.js";
 
 const COR = { ok: "#7be05a", warning: "#f2a93b", critical: "#e8604c", unknown: "#5d6556" };
@@ -191,6 +191,8 @@ export default {
     const legenda = h("ul", { class: "rack__legend", "aria-label": "Nós" });
     // No hub, clicar num nó abre o histórico dele (o diálogo só existe lá, não nos satélites).
     const comHistorico = Boolean(document.getElementById("node-dialog"));
+    // Na V3 o hub da V2 não roda: liga o diálogo aqui (idempotente; na V2 o main.js já ligou).
+    if (comHistorico) bindNodeDetail();
     const fatos = h("p", { class: "facts" });
     const caixaRack = h("div", { class: "rack" }, legenda);
     m.corpo.replaceWith(caixaRack, fatos);

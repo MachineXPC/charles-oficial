@@ -149,7 +149,13 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   ganhou uma cópia estática da marcação (teste Node prova que é igual à do `index.html`); véu e
   limpeza ao bloquear; passo no smoke — **não rodado**). Com isso, nenhum componente usado pelos
   manifestos da Oficina está mais "em construção"; seguem pendentes: `arvore-marcada`, `preview`,
-  `grafo`, `gantt`, `radar-faixa`, `agenda`, `placar`, `sondas`, `alertas`.
+  `grafo`, `gantt`, `radar-faixa`, `agenda`, `placar` (`sondas` e `alertas` feitos na 8q).
+- 8q feito (NUC-20 Infra da V2 na V3: componentes `sondas` — nós com histórico e reinício de
+  serviços, internet, armazenamento/backup, conexões — e `alertas`, adotando as seções da V2 como o
+  kanban; `tela.html` ganhou a cópia da Infra e dos diálogos de histórico (o mesmo teste Node
+  vigia); Oficina 1 tela → visão Infra com os dois. **Bug corrigido de quebra:** na V3 o cluster 3D
+  abria o histórico do nó, mas ninguém ligava o diálogo (Fechar e período mortos);
+  `bindNodeDetail` agora é idempotente e o cluster liga. Passo no smoke — **não rodado**).
 - **Próximo passo exato (precisa do Daniel / de navegador):** seguir o roteiro de Bloqueios →
   "Virada para a V3": instalar o Chromium do Playwright, `make demo` + `make smoke`, corrigir o que
   falhar, medir o RSS do Core (repouso e com 16 SSE + 3 agentes), e só então trocar o padrão `ui`
@@ -255,6 +261,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 | MIS-18 | ● | modo foco (Telegram só com bloqueios e risco; não mexe na política) — chip/menu **não validados no navegador**; Telegram real não testado | Etapa 8m |
 | MIS-08 tela | ● | lista de dependências no detalhe (sem grafo desenhado) — **não validada no navegador** | Etapa 8n |
 | OFI-01 / OFI-02 (V2) | ★ | editor e terminal do Claude embutidos na V3 — iframes reais **não validados** (precisam do Caddy + code-server/ttyd) | Etapa 8o |
+| NUC-20 | ★ | Infra da V2 (nós, histórico, serviços, internet, armazenamento, conexões, alertas) dentro da V3 — **não validada no navegador** | Etapa 8q |
 | demais | — | pendente | — |
 
 ## 3. Decisões tomadas

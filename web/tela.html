@@ -93,7 +93,124 @@
         </div>
       </section>
     </div>
+    <div data-view="infra" id="v-infra">
+      <section class="panel panel--nodes" aria-labelledby="nodes-title">
+        <header class="ph"><h2 id="nodes-title">Nós</h2><span class="meta">clique no nome para ver o histórico e os serviços</span></header>
+        <div class="pbody"><div id="nodes" class="nodes"></div></div>
+      </section>
+      <section class="panel panel--internet" aria-labelledby="internet-title">
+        <header class="ph">
+          <h2 id="internet-title">Internet</h2>
+          <span id="internet-meta" class="meta"></span>
+          <span class="sp"></span>
+          <button id="internet-open" class="btn" type="button">Detalhes</button>
+        </header>
+        <div class="pbody">
+          <div id="internet-status" class="inet__status" role="status" aria-live="polite"></div>
+          <ul id="internet-probes" class="inet__groups" aria-label="Testes de conectividade"></ul>
+          <svg id="internet-spark" class="spark spark--wide" role="img" aria-label="Latência nas últimas 24 horas"></svg>
+        </div>
+      </section>
+      <section class="panel panel--storage" aria-labelledby="storage-title">
+        <header class="ph"><h2 id="storage-title">Armazenamento e backup</h2></header>
+        <div class="pbody">
+          <div id="volumes" class="meters"></div>
+          <p id="backup" class="backup"></p>
+          <p id="drive" class="muted"></p>
+        </div>
+      </section>
+      <section class="panel panel--alerts" aria-labelledby="alerts-title">
+        <header class="ph"><h2 id="alerts-title">Alertas</h2></header>
+        <div class="pbody"><ul id="alerts" class="list" aria-live="polite"></ul></div>
+      </section>
+      <section id="network-panel" class="panel panel--net" aria-labelledby="network-title">
+        <header class="ph"><h2 id="network-title">Conexões</h2><span id="network-meta" class="meta"></span></header>
+        <div class="pbody net">
+          <div>
+            <h3 class="subtitle">Destinos mais usados</h3>
+            <table class="table">
+              <thead><tr><th scope="col">Onde</th><th scope="col">IP</th><th scope="col">Nós</th><th scope="col" class="num">Con.</th></tr></thead>
+              <tbody id="dest-rows"></tbody>
+            </table>
+          </div>
+          <div>
+            <h3 class="subtitle">Bloqueios (fail2ban)</h3>
+            <ul id="threats" class="list list--compact"></ul>
+            <p class="credit"><a href="https://db-ip.com" target="_blank" rel="noopener noreferrer">IP Geolocation by DB-IP</a></p>
+          </div>
+        </div>
+      </section>
+    </div>
   </div>
+
+  <dialog id="node-dialog" class="dialog dialog--wide" aria-labelledby="node-dialog-title">
+    <header class="dialog__head">
+      <h2 id="node-dialog-title" class="dialog__title">Histórico</h2>
+      <div id="node-range" class="chips" role="group" aria-label="Período">
+        <button class="chip" type="button" data-hours="6">6 h</button>
+        <button class="chip" type="button" data-hours="24">24 h</button>
+        <button class="chip" type="button" data-hours="168">7 dias</button>
+      </div>
+      <button id="node-close" class="btn btn--small btn--ghost" type="button">Fechar</button>
+    </header>
+    <p id="node-msg" class="muted" role="status"></p>
+    <div id="node-charts" class="charts">
+      <figure class="chart-card"><figcaption>CPU</figcaption><div id="chart-cpu" class="chart-host"></div></figure>
+      <figure class="chart-card"><figcaption>Memória (RAM)</figcaption><div id="chart-memory" class="chart-host"></div></figure>
+      <figure class="chart-card"><figcaption>Temperatura</figcaption><div id="chart-temperature" class="chart-host"></div></figure>
+      <figure class="chart-card">
+        <figcaption>Rede (bytes/s)
+          <span class="legend legend--inline"><span class="key key--rx" aria-hidden="true"></span>Recebido <span class="key key--tx" aria-hidden="true"></span>Enviado</span>
+        </figcaption>
+        <div id="chart-network" class="chart-host"></div>
+      </figure>
+    </div>
+    <details class="history-table">
+      <summary>Ver tabela (<span id="history-caption">médias por hora</span>)</summary>
+      <table class="table">
+        <thead><tr><th scope="col">Período</th><th scope="col" class="num">CPU</th><th scope="col" class="num">RAM</th><th scope="col" class="num">Temp. máx.</th><th scope="col" class="num">Recebido</th><th scope="col" class="num">Enviado</th></tr></thead>
+        <tbody id="history-rows"></tbody>
+      </table>
+    </details>
+    <div id="node-services"></div>
+  </dialog>
+
+  <dialog id="net-dialog" class="dialog dialog--wide" aria-labelledby="net-dialog-title">
+    <header class="dialog__head">
+      <h2 id="net-dialog-title" class="dialog__title">Internet · histórico</h2>
+      <div id="net-range" class="chips" role="group" aria-label="Período">
+        <button class="chip" type="button" data-hours="24">24 h</button>
+        <button class="chip" type="button" data-hours="168">7 dias</button>
+      </div>
+      <button id="net-close" class="btn btn--small btn--ghost dialog__close" type="button">Fechar</button>
+    </header>
+    <p id="net-msg" class="muted" role="status"></p>
+    <div id="net-summary" class="inet__summary"></div>
+    <figure class="chart-card">
+      <figcaption>Quedas no período <span class="muted">(vermelho = sem internet)</span></figcaption>
+      <div id="net-timeline" class="timeline"></div>
+    </figure>
+    <figure class="chart-card">
+      <figcaption>Latência média até a internet</figcaption>
+      <div id="chart-latency" class="chart-host"></div>
+    </figure>
+    <div class="inet__cols">
+      <section>
+        <h3 class="subtitle">Quedas recentes</h3>
+        <ul id="net-outages" class="list list--compact"></ul>
+      </section>
+      <section>
+        <h3 class="subtitle">Testes agora</h3>
+        <table class="table">
+          <thead><tr><th scope="col">Teste</th><th scope="col">Tipo</th><th scope="col">Estado</th><th scope="col" class="num">Tempo</th><th scope="col" class="num">Perda 10 min</th></tr></thead>
+          <tbody id="net-probes"></tbody>
+        </table>
+      </section>
+    </div>
+    <p class="muted">Como ler: se o <b>roteador</b> falha, o problema é dentro de casa. Se só os testes
+      <b>lá fora</b> falham, é a operadora. Se o ping funciona e o <b>DNS</b> não, os sites não abrem
+      pelo nome — trocar o DNS do roteador para 1.1.1.1 resolve.</p>
+  </dialog>
 
   <dialog id="task-dialog" class="dialog" aria-labelledby="task-dialog-title">
     <form id="task-edit" class="form" novalidate>

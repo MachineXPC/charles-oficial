@@ -42,6 +42,8 @@ export const CATALOGO = {
   editor: { titulo: "Editor", unico: true },
   terminal: { titulo: "Terminal do Claude", unico: true },
   tarefas: { titulo: "Tarefas e projetos", unico: true },
+  sondas: { titulo: "Infra: nós, internet, armazenamento e conexões", unico: true },
+  alertas: { titulo: "Alertas", unico: true },
   // novos, ainda por fazer
   "arvore-marcada": { titulo: "Arquivos que o agente tocou", etapa: 3 },
   preview: { titulo: "Preview", etapa: 3 },
@@ -50,6 +52,4 @@ export const CATALOGO = {
   "radar-faixa": { titulo: "Radar", etapa: 5 },
   agenda: { titulo: "Agenda", etapa: 5 },
   placar: { titulo: "Placar de agentes", etapa: 5 },
-  sondas: { titulo: "Sondas", etapa: 6 },
-  alertas: { titulo: "Alertas", etapa: 6 },
 };

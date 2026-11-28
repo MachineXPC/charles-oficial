@@ -24,8 +24,13 @@ export function setDetailThresholds(t) {
   thresholds = t;
 }
 
-export function bindNodeDetail(onLoaded = () => {}) {
-  afterLoad = onLoaded;
+let ligado = false;
+
+/** Idempotente: o cluster 3D (V2 e V3) e a Infra da V3 chamam; os ouvintes entram uma vez só. */
+export function bindNodeDetail(onLoaded = null) {
+  if (onLoaded) afterLoad = onLoaded;
+  if (ligado) return;
+  ligado = true;
   $("node-close").addEventListener("click", () => $("node-dialog").close());
   for (const button of document.querySelectorAll("#node-range .chip")) {
     button.addEventListener("click", () => {

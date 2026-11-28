@@ -21,7 +21,11 @@ export default {
         { id: "banco", titulo: "Banco", componentes: [{ c: "db-leitura" }] },
         { id: "inspetor", titulo: "Inspetor", componentes: [{ c: "inspetor" }] },
         { id: "api", titulo: "API e ferramentas", componentes: [{ c: "console-api" }, { c: "caixa-ferramentas" }, { c: "snippets" }] },
-        { id: "infra", titulo: "Infra", componentes: [{ c: "cluster3d", variante: "M" }, { c: "globo", variante: "M" }] },
+        {
+          id: "infra",
+          titulo: "Infra",
+          componentes: [{ c: "cluster3d", variante: "M" }, { c: "globo", variante: "M" }, { c: "sondas" }, { c: "alertas" }],
+        },
         // A atividade saiu do palco (máximo de 9 visões, Ctrl+1…9): o log ao vivo das ferramentas
         // mostra o mesmo fluxo, com filtros.
         { id: "tarefas", titulo: "Tarefas", componentes: [{ c: "tarefas" }] },

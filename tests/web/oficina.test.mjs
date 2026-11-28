@@ -88,7 +88,7 @@ test("megabytes legíveis", () => {
   assert.equal(mb(2048), "2.0 GB");
 });
 
-test("tarefas/projetos: a cópia da marcação na tela.html é igual à do index.html", () => {
+test("tarefas/projetos/infra: a cópia da marcação na tela.html é igual à do index.html", () => {
   const ler = (f) => readFileSync(new URL(`../../web/${f}`, import.meta.url), "utf8");
   const blocos = (html) => {
     const pega = (ini, fim) => {
@@ -100,6 +100,10 @@ test("tarefas/projetos: a cópia da marcação na tela.html é igual à do index
       pega('<section class="panel panel--tasks"', "</section>"),
       pega('<section class="panel panel--ws"', '<section id="ws-detail" class="ws__detail" aria-live="polite"></section>'),
       pega('<dialog id="task-dialog"', "</dialog>"),
+      // Infra (sondas e alertas da V3) e os diálogos de histórico.
+      pega('<section class="panel panel--nodes"', '<p class="credit">'),
+      pega('<dialog id="node-dialog"', "</dialog>"),
+      pega('<dialog id="net-dialog"', "</dialog>"),
     ];
   };
   assert.deepEqual(blocos(ler("tela.html")), blocos(ler("index.html")));
