@@ -34,7 +34,7 @@ export const centro = {
         { id: "checkpoints", titulo: "Checkpoints", componentes: [{ c: "checkpoints" }] },
       ],
     },
-    lateral: { componentes: [{ c: "testes" }, { c: "agentes" }] },
+    lateral: { componentes: [{ c: "testes" }, { c: "checklist" }, { c: "agentes" }] },
   },
 };
 

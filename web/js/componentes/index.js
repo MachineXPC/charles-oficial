@@ -37,6 +37,7 @@ export const CARREGADORES = {
   busca: () => import("./busca.js"),
   notas: () => import("./notas.js"),
   precedentes: () => import("./precedentes.js"),
+  checklist: () => import("./checklist.js"),
 };
 
 const PRONTOS = {};

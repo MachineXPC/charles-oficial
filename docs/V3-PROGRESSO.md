@@ -114,6 +114,9 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   senão leitor em Python com os mesmos limites; demo fixa; `GET /busca/arquivos` só no painel
   desbloqueado; raízes = `repositorios` + `raizes_git`; ocultos/chaves/`secret` filtrados no
   domínio; linha sanitizada; opção "arquivos" no componente `busca`). **NUC-11 completo no código.**
+- 8h feito (CAB-17 checklists de revisão: preferência `checklists` com 3 modelos de partida,
+  validação no servidor, componente `checklist` na Cabine 1 tela (contexto) e 3 telas (centro);
+  marcas só na janela).
 - **Próximo passo exato (precisa do Daniel / de navegador):** seguir o roteiro de Bloqueios →
   "Virada para a V3": instalar o Chromium do Playwright, `make demo` + `make smoke`, corrigir o que
   falhar, medir o RSS do Core (repouso e com 16 SSE + 3 agentes), e só então trocar o padrão `ui`
@@ -207,6 +210,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 | NUC-12 tela | ● | componente `notas` (promover/rejeitar sugestões, contexto, apagar) — **não validado no navegador** | Etapa 8f |
 | CAB-08/09 tela | ● | componente `precedentes` (precedentes + regras perguntar/negar) — **não validado no navegador** | Etapa 8f |
 | NUC-11 arquivos | ★ | busca literal nas raízes (rg ou Python), só painel, segredos filtrados; rg real **não validado** (não instalado aqui) | Etapa 8g |
+| CAB-17 | ● | checklists editáveis (preferência validada + componente) — **não validado no navegador** | Etapa 8h |
 | demais | — | pendente | — |
 
 ## 3. Decisões tomadas
@@ -414,7 +418,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   - CAB-12 grafo de código (`ast` + imports, ≤500 nós): útil, mas é um analisador novo inteiro.
   - CAB-14 cursor compartilhado/travar trecho: depende de OFI-05 (travar arquivos) da etapa 4.
   - CAB-16 preview em `iframe` sandbox: exige mexer na CSP (`frame-src`) com ADR; melhor com o Daniel.
-  - CAB-17 checklists de revisão editáveis: dá para fazer como notas com tag `checklist` (2d).
+  - ~~CAB-17~~ feito na 8h (como preferência, não como nota: é do Daniel e não deve ir a agente).
 - **Etapa 6 adiada** (todas ●): NUC-21 SMART/nobreak/temperatura (só com métricas que já existam
   no Prometheus — conferir no hardware quais existem), NUC-22 teste de restauração do backup
   (precisa do restic/repositório real), NUC-23 Wake-on-LAN (MACs reais, rede), NUC-24 containers e

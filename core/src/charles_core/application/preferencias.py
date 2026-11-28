@@ -74,7 +74,59 @@ def _momento(v: Any) -> Any:
     return v
 
 
+_NOME_LISTA_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,29}$")
+CHECKLIST_ITENS_MAX = 25
+CHECKLIST_ITEM_MAX = 160
+
+# CAB-17: modelos de partida. São só lembretes para o Daniel na revisão — nada aqui vai a agente.
+CHECKLISTS_PADRAO: dict[str, list[str]] = {
+    "seguranca": [
+        "Nenhum segredo, token ou senha no diff",
+        "Entrada de fora é validada (tamanho, formato) antes de usar",
+        "Sem shell montado com texto de fora (subprocess com lista de argumentos)",
+        "Rota nova exige o escopo certo; nada de painel vira escopo de token",
+        "Texto de agente passa por limpar_texto antes de gravar ou mostrar",
+    ],
+    "desempenho": [
+        "Sem laço de fundo novo (ou com intervalo e motivo escritos)",
+        "Dados retidos com limite de linhas e dias",
+        "Consulta ao banco usa índice; sem N+1",
+        "Front: componente novo carregado por import() só no sistema que usa",
+    ],
+    "acessibilidade": [
+        "Tudo funciona só com o teclado; foco visível",
+        "Rótulos (aria-label) em campos e botões só com ícone",
+        "Mudança importante anunciada com aria-live",
+        "Contraste de texto 4,5:1 (use os tokens)",
+        "Respeita prefers-reduced-motion",
+    ],
+}
+
+
+def _item_ok(i: Any) -> bool:
+    return isinstance(i, str) and bool(i.strip()) and len(i) <= CHECKLIST_ITEM_MAX and all(ord(c) >= 32 for c in i)
+
+
+def _checklists(v: Any) -> Any:
+    """{nome: [item, ...]}: até 6 listas e 25 itens de até 160 caracteres, uma linha cada."""
+    if not isinstance(v, dict) or len(v) > 6:
+        raise ValidationFailedError("Checklists: um objeto {nome: [itens]}, até 6 listas.")
+    limpo: dict[str, list[str]] = {}
+    for nome, itens in v.items():
+        if not _NOME_LISTA_RE.fullmatch(str(nome)):
+            raise ValidationFailedError(f"Nome de checklist inválido: {nome} (minúsculas, números e '-').")
+        if not isinstance(itens, list) or len(itens) > CHECKLIST_ITENS_MAX:
+            raise ValidationFailedError(f"Checklist {nome}: lista de até {CHECKLIST_ITENS_MAX} itens.")
+        if not all(_item_ok(i) for i in itens):
+            raise ValidationFailedError(
+                f"Checklist {nome}: cada item é uma linha de até {CHECKLIST_ITEM_MAX} caracteres."
+            )
+        limpo[str(nome)] = [i.strip() for i in itens]
+    return limpo
+
+
 VALIDADORES: dict[str, Callable[[Any], Any]] = {
+    "checklists": _checklists,
     "missoes_visto_em": _momento,
     "ui": _escolha("v2", "v3"),
     "edicao": _escolha("auto", "1tela", "3telas"),
@@ -97,6 +149,7 @@ PADROES: dict[str, Any] = {
     "layout": {},
     "recentes": [],
     "missoes_visto_em": None,
+    "checklists": CHECKLISTS_PADRAO,
 }
 
 

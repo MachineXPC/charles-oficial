@@ -12,7 +12,7 @@ export default {
   },
   compacta: { colunas: "minmax(0, 1.8fr) minmax(320px, 1fr)", linhas: "minmax(0, 1fr)", areas: ["palco conversa"] },
   areas: {
-    contexto: { componentes: [{ c: "arvore-marcada" }, { c: "busca", variante: "P" }] },
+    contexto: { componentes: [{ c: "arvore-marcada" }, { c: "checklist" }, { c: "busca", variante: "P" }] },
     palco: {
       visoes: [
         { id: "revisao", titulo: "Revisão", componentes: [{ c: "passos" }, { c: "diff" }, { c: "testes" }] },

@@ -31,6 +31,32 @@ def test_lista_fechada_e_validacao(client: Any) -> None:
     assert client.put("/api/v1/preferencias/atalhos", json=ruim, headers=H).status_code == 422
 
 
+def test_checklists_de_revisao_padrao_e_editaveis(client: Any) -> None:
+    """CAB-17: três modelos de partida; o Daniel troca, cria e apaga; limites validados."""
+    login(client)
+    padrao = client.get("/api/v1/preferencias").json()["checklists"]
+    assert set(padrao) == {"seguranca", "desempenho", "acessibilidade"}
+    assert all(padrao[n] for n in padrao)
+
+    novas = {**padrao, "api": ["  Rota nova tem teste de escopo  "]}
+    r = client.put("/api/v1/preferencias/checklists", json={"valor": novas}, headers=H)
+    assert r.status_code == 200 and r.json()["checklists"]["api"] == ["Rota nova tem teste de escopo"]
+
+    ruins: list[Any] = [
+        {"Revisão": ["x"]},  # nome fora do padrão
+        {"a": "não é lista"},
+        {"a": ["x" * 161]},
+        {"a": ["linha\nquebrada"]},
+        {"a": ["   "]},
+        {"a": [f"i{i}" for i in range(26)]},
+        {f"l{i}": ["x"] for i in range(7)},
+        ["não é objeto"],
+    ]
+    for valor in ruins:
+        assert client.put("/api/v1/preferencias/checklists", json={"valor": valor}, headers=H).status_code == 422
+    assert client.delete("/api/v1/preferencias/checklists", headers=H).json()["checklists"] == padrao
+
+
 def test_bloqueada_le_mas_nao_grava_e_token_so_ve_padroes(client: Any) -> None:
     login(client)
     client.put("/api/v1/preferencias/tema", json={"valor": "claro"}, headers=H)

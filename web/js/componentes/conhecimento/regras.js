@@ -67,6 +67,35 @@ export function rotaDaBusca({ q, fonte, limite = 30 } = {}) {
   return `/api/v1/busca/arquivos?${new URLSearchParams({ q: termo.slice(0, 200), limite: String(limite) })}`;
 }
 
+/** CAB-17: textarea (um item por linha, "- " opcional) → itens; mesmos limites do servidor. */
+export const CHECKLIST_ITENS_MAX = 25;
+export const CHECKLIST_ITEM_MAX = 160;
+export const NOME_CHECKLIST = /^[a-z0-9][a-z0-9-]{0,29}$/;
+export function itensDoTexto(texto) {
+  const itens = String(texto ?? "")
+    .split("\n")
+    .map((l) => l.replace(/^\s*[-*•]\s*/, "").trim())
+    .filter(Boolean);
+  const erros = [];
+  if (itens.length > CHECKLIST_ITENS_MAX) erros.push(`No máximo ${CHECKLIST_ITENS_MAX} itens.`);
+  if (itens.some((i) => i.length > CHECKLIST_ITEM_MAX)) erros.push(`Cada item com até ${CHECKLIST_ITEM_MAX} caracteres.`);
+  return { itens, erros };
+}
+
+/** Lista nova ou editada dentro das checklists, sem mexer nas outras. Lista vazia = apagar. */
+export function comChecklist(checklists, nome, itens) {
+  const novas = { ...(checklists ?? {}) };
+  if (itens.length) novas[nome] = itens;
+  else delete novas[nome];
+  return novas;
+}
+
+/** "3/5" e se acabou. `marcados` é um Set de índices. */
+export function progressoChecklist(itens, marcados) {
+  const feitos = itens.filter((_, i) => marcados.has(i)).length;
+  return { texto: `${feitos}/${itens.length}`, completo: itens.length > 0 && feitos === itens.length };
+}
+
 /** "a, B  c,a" → ["a", "b", "c"]; avisa o que não é uma tag válida. */
 export function tagsDoTexto(texto) {
   const tags = [];

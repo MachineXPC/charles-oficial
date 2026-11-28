@@ -5,7 +5,11 @@ import assert from "node:assert/strict";
 import {
   PASSOS_MAX,
   agenteDoPlano,
+  NOME_CHECKLIST,
+  comChecklist,
   consultaDaBusca,
+  itensDoTexto,
+  progressoChecklist,
   frasePrecedente,
   gruposDeNotas,
   passosDoTexto,
@@ -67,6 +71,20 @@ test("rota da busca: índice ou arquivos (literal, mínimo 2 caracteres)", () =>
   assert.equal(url.searchParams.get("q"), "def politica");
   assert.equal(url.searchParams.get("limite"), "10");
   assert.equal(url.searchParams.has("fonte"), false);
+});
+
+test("checklist: itens do texto, trocar uma lista sem mexer nas outras, progresso", () => {
+  assert.deepEqual(itensDoTexto(" - a \n\n* b\n• c\nd ").itens, ["a", "b", "c", "d"]);
+  assert.equal(itensDoTexto("x".repeat(161)).erros.length, 1);
+  assert.equal(itensDoTexto(Array.from({ length: 26 }, (_, i) => `i${i}`).join("\n")).erros.length, 1);
+  const base = { seguranca: ["s"], desempenho: ["d"] };
+  assert.deepEqual(comChecklist(base, "seguranca", ["s1", "s2"]), { seguranca: ["s1", "s2"], desempenho: ["d"] });
+  assert.deepEqual(comChecklist(base, "desempenho", []), { seguranca: ["s"] });
+  assert.deepEqual(base, { seguranca: ["s"], desempenho: ["d"] }); // não muda o original
+  assert.ok(NOME_CHECKLIST.test("revisao-api") && !NOME_CHECKLIST.test("Revisão"));
+  assert.deepEqual(progressoChecklist(["a", "b"], new Set([1])), { texto: "1/2", completo: false });
+  assert.deepEqual(progressoChecklist(["a", "b"], new Set([0, 1])), { texto: "2/2", completo: true });
+  assert.equal(progressoChecklist([], new Set()).completo, false);
 });
 
 test("tags: minúsculas, sem repetir, avisa as inválidas", () => {
