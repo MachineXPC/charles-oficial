@@ -416,6 +416,14 @@ const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".
     await p3.keyboard.press("Enter");
     await p3.waitForSelector("#visao-agentes:not([hidden])", { timeout: 3000 });
   });
+  await step("V3: Modo Foco liga pelo selo, aparece na barra e desliga", async () => {
+    await p3.click("#barra-selo");
+    await p3.click("[data-item='foco']");
+    await p3.waitForSelector(".barra__foco:not([hidden])", { timeout: 5000 });
+    await p3.click("#barra-selo");
+    await p3.click("[data-item='foco']");
+    await p3.waitForSelector(".barra__foco[hidden]", { state: "attached", timeout: 5000 });
+  });
   await step("V3: PARAR pausa todos no demo e retomar volta", async () => {
     await p3.click("#barra-parar");
     await p3.waitForSelector(".parar.is-ativo", { timeout: 8000 });

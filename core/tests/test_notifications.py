@@ -122,6 +122,7 @@ class FakeMetrics:
 def make_service(db: Database, clock: FakeClock, **kw: Any) -> tuple[NotificationService, FakeNotifier, FakeMetrics]:
     notifier, metrics = FakeNotifier(), FakeMetrics()
     summary = kw.pop("summary", None)
+    foco = kw.pop("foco", None)
     defaults: dict[str, Any] = {"tz": UTC, "quiet_hours": None, "daily_summary_at": None}
     svc = NotificationService(
         notifier,
@@ -131,6 +132,7 @@ def make_service(db: Database, clock: FakeClock, **kw: Any) -> tuple[Notificatio
         clock,
         NotifySettings(**{**defaults, **kw}),
         summary=summary,
+        foco=foco,
     )
     return svc, notifier, metrics
 

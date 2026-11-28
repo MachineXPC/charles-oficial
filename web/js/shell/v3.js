@@ -63,6 +63,7 @@ function montarComandos({ store, sistema, edicao, tela, layout, prefs, aviso, ao
     { id: "chat.focar", grupo: "Charles", titulo: "Falar com o Charles (chat)", executar: () => barra.focarChat() },
     { id: "bloquear", grupo: "Sessão", titulo: "Bloquear o painel (modo vitrine)", executar: aoBloquear },
     { id: "tema", grupo: "Exibição", titulo: "Alternar tema claro/escuro", executar: aoTrocarTema },
+    { id: "foco", grupo: "Charles", titulo: "Modo Foco: ligar/desligar (Telegram só com bloqueios e risco)", palavras: "silencio silenciar", executar: () => barra.alternarFoco() },
     { id: "edicao.1tela", grupo: "Exibição", titulo: "Usar a edição 1 tela", executar: () => aoTrocarEdicao("1tela") },
     { id: "edicao.3telas", grupo: "Exibição", titulo: "Usar a edição 3 telas", executar: () => aoTrocarEdicao("3telas") },
     { id: "telas.abrir", grupo: "Exibição", titulo: "Abrir as telas esquerda e direita (3 telas)", executar: abrirTelas },

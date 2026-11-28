@@ -62,6 +62,7 @@ from .application.workspace import WorkspaceService
 from .config import ConfigError, SecretStore, Settings
 from .domain.agenda import ler_horario
 from .domain.agentes import Decisao, Modo, Risco, TipoDecisao
+from .domain.foco import TipoAviso, silenciado
 from .domain.missoes import Coleira, linha_telegram
 from .domain.monitoring import AlertSeverity, NodeInfo, Thresholds
 from .domain.network import HomeLocation
@@ -454,6 +455,7 @@ def build_notifications(
             interval_seconds=float(tg.interval_seconds),
         ),
         summary=summary.facts,
+        foco=container.preferencias.foco_ligado,
     )
 
 
@@ -617,9 +619,11 @@ def build_verificacoes(
 
 
 def _tarefa_resumo(
-    avisar: Callable[[str], None], relatorios: RelatoriosService, dias: int
+    avisar: Callable[[str], None], relatorios: RelatoriosService, dias: int, foco: Callable[[], bool]
 ) -> Callable[[datetime], None]:
     def tarefa(_agora: datetime) -> None:
+        if silenciado(TipoAviso.RESUMO, foco()):  # MIS-18: no foco, o resumo daquele horário não vai
+            return
         avisar(texto_resumo(relatorios.fatos(dias)))
 
     return tarefa
@@ -639,7 +643,11 @@ def build_agenda(settings: Settings, db: Database, container: Container) -> Agen
             ("resumo-agentes-semanal", tg.resumo_agentes_semanal, 7),
         ):
             if horario:
-                agenda.adicionar(nome, ler_horario(horario), _tarefa_resumo(avisar, relatorios, dias))
+                agenda.adicionar(
+                    nome,
+                    ler_horario(horario),
+                    _tarefa_resumo(avisar, relatorios, dias, container.preferencias.foco_ligado),
+                )
     if not agenda.vazia:
         container.background_jobs.append(("charles-agenda", agenda.rodar_sempre))
     return agenda

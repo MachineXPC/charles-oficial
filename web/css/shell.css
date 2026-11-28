@@ -56,7 +56,8 @@ body.painel-v3 .barra, body[data-pagina="painel"] .barra { margin: var(--gap) va
 .selo b { font-weight: 700; }
 .selo span { color: var(--muted); font-size: 11.5px; }
 .barra__modo { flex: none; }
-.barra__vivo { flex: none; }
+.barra__vivo, .barra__foco { flex: none; }
+.barra__foco[hidden] { display: none; }
 .barra .clock { flex: none; font-size: 14px; }
 
 /* Barra estreita: some primeiro o relógio, depois os textos longos; PARAR e o chat ficam SEMPRE. */

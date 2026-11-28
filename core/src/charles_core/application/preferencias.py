@@ -193,7 +193,14 @@ def _modelos_missao(v: Any) -> Any:
     return limpo
 
 
+def _booleano(v: Any) -> Any:
+    if not isinstance(v, bool):
+        raise ValidationFailedError("Valor: true ou false.")
+    return v
+
+
 VALIDADORES: dict[str, Callable[[Any], Any]] = {
+    "foco": _booleano,
     "modelos_missao": _modelos_missao,
     "snippets": _snippets,
     "checklists": _checklists,
@@ -222,7 +229,11 @@ PADROES: dict[str, Any] = {
     "checklists": CHECKLISTS_PADRAO,
     "snippets": [],
     "modelos_missao": [],
+    "foco": False,
 }
+
+
+_CHAVE_FOCO = "foco"
 
 
 class PreferenciasService:
@@ -256,6 +267,10 @@ class PreferenciasService:
         self._repo.gravar(usuario, chave, bruto, self._clock.now())
         self._barramento.publicar("preferencias")
         return self.todas(usuario)
+
+    def foco_ligado(self) -> bool:
+        """MIS-18: o Telegram é um chat só (o do Daniel), então basta um usuário em foco."""
+        return self._repo.alguem_com(_CHAVE_FOCO, "true")
 
     def restaurar(self, usuario: str, chave: str) -> dict[str, Any]:
         if chave not in VALIDADORES:

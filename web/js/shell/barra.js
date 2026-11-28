@@ -7,6 +7,7 @@ import { h, svg } from "../dom.js";
 import { clock } from "../format.js";
 import { chip } from "../ui.js";
 import { interpretar } from "./comandos.js";
+import { gravar } from "./preferencias.js";
 import { encerrar, panico, pausar, podeControlar, retomar, situacao } from "./controle.js";
 import { EXPLICA, MODO_DO_SISTEMA, NOMES, SISTEMA_DO_MODO, rotuloEdicao } from "./edicao.js";
 import { aoMudar, selecionado } from "./selecao.js";
@@ -226,12 +227,23 @@ export function montarBarra(o) {
   });
 
   // ---------------------------------------------------------------- selo (sistema · edição) e menu de exibição
+  // MIS-18 Modo Foco: o Telegram só traz bloqueios e risco. Não muda a fila, o PARAR nem a política.
+  let focoLigado = false;
+  const focoChip = h("span", { class: "barra__foco", hidden: true });
+  const alternarFoco = () => executar(() => gravar("foco", !focoLigado));
+  store.on("preferencias", (p) => {
+    focoLigado = p?.foco === true;
+    focoChip.hidden = !focoLigado;
+    focoChip.replaceChildren(focoLigado ? chip("n", "foco", { titulo: "Modo Foco: o Telegram só avisa bloqueios e risco" }) : "");
+  });
+
   const selo = menu(`Sistema ${NOMES[sistema]}, edição ${rotuloEdicao(edicao)}`, "selo", () => [
     { id: "edicao-1tela", texto: edicao === "1tela" ? "✓ Edição 1 tela" : "Edição 1 tela", desligado: store.bloqueada, fazer: () => o.aoTrocarEdicao("1tela") },
     { id: "edicao-3telas", texto: edicao === "3telas" ? "✓ Edição 3 telas" : "Edição 3 telas", desligado: store.bloqueada, fazer: () => o.aoTrocarEdicao("3telas") },
     edicao === "3telas" ? { id: "abrir-telas", texto: "Abrir as 3 telas (janelas)", fazer: o.abrirTelas } : null,
     "-",
     { id: "tema", texto: "Alternar tema claro/escuro", desligado: store.bloqueada, fazer: o.aoTrocarTema },
+    { id: "foco", texto: focoLigado ? "✓ Modo Foco (só bloqueios e risco)" : "Modo Foco (só bloqueios e risco)", desligado: store.bloqueada, fazer: alternarFoco },
   ].filter(Boolean));
   selo.botao.id = "barra-selo";
   selo.botao.dataset.sistema = sistema;
@@ -305,10 +317,11 @@ export function montarBarra(o) {
     h("span", { class: "barra__chatwrap" }, campo, proposta),
     esperando,
     selo.envolto,
+    focoChip,
     modo.envolto,
     vivo,
     relogio,
     btnBloquear,
   );
-  return { el: barra, parar, panico: disparaPanico, focarChat: () => campo.focus(), trocarModo };
+  return { el: barra, parar, panico: disparaPanico, focarChat: () => campo.focus(), trocarModo, alternarFoco };
 }

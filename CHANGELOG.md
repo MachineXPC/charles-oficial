@@ -29,7 +29,7 @@
   dependências sem ciclo, resumo da manhã, MCP só leitura (`charles_missoes`, `charles_relatorio`,
   escopo `missoes:read` — rode o bootstrap de novo para reemitir o token). Migração 017.
   Missões recorrentes (`diario`/`semanal`): cada vez só cria uma cópia no backlog, e pula se a
-  anterior não terminou. Migração 018.
+  anterior não terminou. Migração 018. Modo Foco: o Telegram só traz bloqueios e risco.
 - **Etapa 7 — app.** Edições 1/3 telas no Electron: atribuição de monitores pela geometria
   (testada), preload mínimo só leitura, pergunta antes de trocar de edição.
 - **Etapa 8 (parcial).** Componentes da tela carregados sob demanda; fila com `aria-live`.

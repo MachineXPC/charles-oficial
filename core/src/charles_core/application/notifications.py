@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from datetime import datetime, time, timedelta, tzinfo
 
 from ..domain.errors import UpstreamUnavailableError
+from ..domain.foco import TipoAviso, silenciado
 from ..domain.monitoring import AlertSeverity
 from ..domain.notify import (
     FAILURE_EVENTS,
@@ -119,7 +120,9 @@ class NotificationService:
         clock: Clock,
         settings: NotifySettings,
         summary: Callable[[datetime], Awaitable[DailyFacts]] | None = None,
+        foco: Callable[[], bool] | None = None,
     ) -> None:
+        self._foco = foco or (lambda: False)
         self._notifier = notifier
         self._store = store
         self._metrics = metrics
@@ -175,6 +178,8 @@ class NotificationService:
             self._store.put("prom_down", None)
             lines.append("✅ Resolvido: o Prometheus voltou a responder.")
         quiet = self.settings.quiet_hours is not None and self.settings.quiet_hours.contains(local)
+        # MIS-18: no foco, alerta vale como no horário de silêncio — só o crítico passa.
+        quiet = quiet or silenciado(TipoAviso.ALERTA, self._foco())
         previous = self._store.load_alerts()
         changes = track_alerts(
             previous,
@@ -235,7 +240,7 @@ class NotificationService:
         if local < scheduled:
             return
         self._store.put("summary_date", today)  # marca antes: um erro não vira spam a cada 30 s
-        if local - scheduled > SUMMARY_WINDOW:
+        if local - scheduled > SUMMARY_WINDOW or silenciado(TipoAviso.RESUMO, self._foco()):
             return
         try:
             facts = await self._summary(local)

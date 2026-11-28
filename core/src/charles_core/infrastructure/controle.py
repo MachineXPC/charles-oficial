@@ -90,3 +90,10 @@ class SqlitePreferenciasRepository:
     def apagar(self, usuario: str, chave: str) -> None:
         with self._db.transaction() as conn:
             conn.execute("DELETE FROM preferencias WHERE usuario = ? AND chave = ?", (usuario, chave))
+
+    def alguem_com(self, chave: str, valor_json: str) -> bool:
+        with self._db.connect() as conn:
+            r = conn.execute(
+                "SELECT 1 FROM preferencias WHERE chave = ? AND valor_json = ? LIMIT 1", (chave, valor_json)
+            ).fetchone()
+        return r is not None
