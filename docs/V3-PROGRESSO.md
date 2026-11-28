@@ -43,8 +43,8 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - **Etapa 4 (OFICINA) em andamento:** 4a feito (`RuntimeAgentes` com iniciar/enviar/sessões;
   `domain/runtime.py` com prompt fixo e comando sem `--dangerously-skip-permissions`;
   `runtime_tmux.py` real NÃO VALIDADO; `OficinaService` + `/oficina`; limite recusa de verdade;
-  ensaio = modo plan; ADR-31). Próximo: **4b** travar arquivos (OFI-05: lista por agente + aviso no prompt + verificação
-  no diff), 4c log ao vivo com filtros (OFI-07), 4d Git da Oficina (stage por trecho, branches,
+  ensaio = modo plan; ADR-31), 4b feito (travas OFI-05: migração 016, regra "negar" ligada a cada
+  trava, aviso ao agente, `travados_tocados` no diff, Oficina trava ao iniciar). Próximo: **4c** log ao vivo com filtros (OFI-07), 4d Git da Oficina (stage por trecho, branches,
   log, blame — OFI-08; commit só pelo Daniel), 4e inspetor e banco somente leitura (OFI-10/12),
   4f componentes e manifestos da Oficina.
 - A busca de **arquivos** (ripgrep em raízes permitidas, parte
@@ -82,6 +82,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 | CAB-07/10/13/15/18 | ● | pedidos prontos por modelo fixo (alternativas, por quê, lateral, commit sem commitar, aula); botões no diff | Etapa 3h |
 | OFI-03 | ★ | backend: iniciar de repositório da lista em worktree nova, prompt fixo com escopo/travados; falta a tela | Etapa 4a |
 | OFI-04 | ★ | backend: assumir (pausa + interrompe + comando de attach) e devolver; falta a tela/terminal | Etapa 4a |
+| OFI-05 | ★ | backend: trava = regra negar + aviso + marca no diff (limite do Bash documentado); falta a tela | Etapa 4b |
 | NUC-08 | ● | ensaio = `--permission-mode plan` (documentado: é plano, não simulação) | Etapa 4a |
 | NUC-15 | ★ | agora recusa de verdade ao iniciar pela Oficina (e continua pausando sessão aberta por fora) | Etapa 4a |
 | NUC-27 | ● | modelo por agente, só da lista `[agentes] modelos` | Etapa 4a |
@@ -144,6 +145,9 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - 2g — Agendador próprio (dois formatos, regex fechada), estado em `agentes_config` (sem migração
   nova), marcado antes de rodar; atraso roda uma vez; primeira partida espera o próximo horário.
   O resumo de agentes é separado do `daily_summary` da V2 (que avisa saúde/infra). ADR-28.
+- 4b — Trava reaproveita as regras ensinadas (NEGAR por regex sobre o texto que a regra recebe: o
+  detalhe do pedido de edição, o resumo ou o JSON do MultiEdit). Na dúvida casa a mais. Migração
+  **016**. Escopo `agentes:decide` (como as regras). Não impede escrita por Bash: mostra no diff.
 - 4a — Runtime real roda git e tmux com o `executor_prefixo` (worktree com o dono certo; o Claude
   Code nunca como o Core). Repositórios de lista fechada; worktrees dentro de `raizes_git`. Sem
   prefixo → `SemRuntime` (Oficina não inicia, explica por quê). ADR-31. **Confirmar com o Daniel**
@@ -204,6 +208,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - Após 3g: 589 Python, `node --test` 42 passando.
 - Após 3h: 591 Python, `node --test` 42 passando.
 - Após 4a: 595 Python, `node --test` 42 passando.
+- Após 4b: 598 Python, `node --test` 42 passando.
 - Após 3f: 589 Python, `node --test` 38 passando. Front novo: ~19 KB de JS (5 componentes + 2 de
   apoio) e ~2,5 KB de CSS; ainda carregados junto com o shell V3 (import dinâmico por sistema fica
   para a etapa 8).

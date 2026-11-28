@@ -375,6 +375,20 @@ modelos = []                                    # NUC-27: modelos que o painel p
 - Escopo `agentes:controle` (só o painel). **Nunca** `--dangerously-skip-permissions` (há teste).
 - Sudoers necessário (exemplo, **NÃO VALIDADO**): `charles-core ALL=(agentes) NOPASSWD: /usr/bin/git, /usr/bin/tmux, /usr/bin/make`.
 
+### Travar arquivos (Oficina/Cabine)
+
+`POST /api/v1/agentes/{nome}/travas {caminho}` (e `.../travas/remover`, `GET .../travas`) diz "este
+agente não mexe aqui" (arquivo ou pasta, relativo à worktree). São **três camadas**, porque nenhuma
+sozinha é garantia:
+1. uma **regra "negar"** (das regras ensinadas) para `Edit/Write/MultiEdit/NotebookEdit` naquele
+   caminho — vale quando o Claude Code pede permissão para editar (o padrão do modo `default`);
+2. um **aviso** ao agente (mensagem) e, se ele foi iniciado pela Oficina, o caminho no prompt;
+3. o **diff** marca `travados_tocados`: arquivo travado que mudou mesmo assim.
+
+**Limite honesto:** um comando de shell (`sed -i`, `cp`…) pode escrever no arquivo sem passar pela
+regra, e com `acceptEdits` ligado o Claude Code nem pede permissão para editar. A camada 3 mostra
+o que aconteceu, mas não impede. Apagar a trava apaga a regra junto.
+
 ### Verificações da Cabine (testes, lint, tipos)
 
 - `GET /api/v1/agentes/{nome}/verificacoes` lista as configuradas e os últimos resultados;

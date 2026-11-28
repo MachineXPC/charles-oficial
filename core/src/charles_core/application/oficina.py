@@ -10,6 +10,7 @@ Nada aqui decide risco (R2): o agente iniciado continua sob o hook e a política
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -44,7 +45,9 @@ class OficinaService:
         repositorios: tuple[Path, ...],
         worktrees: Path | None,
         modelos: tuple[str, ...],
+        travar: Callable[[str, str, str], object] | None = None,
     ) -> None:
+        self._travar = travar
         self._runtime = runtime
         self._agentes = agentes
         self._controle = controle
@@ -97,6 +100,9 @@ class OficinaService:
         if worktree.exists():
             raise ConflictError(f"A pasta {worktree} já existe: escolha outro nome (nada é sobrescrito).")
         self._runtime.iniciar(pedido, str(worktree))
+        if self._travar is not None:
+            for caminho in pedido.travados:  # além do aviso no prompt, a regra que nega e o alerta no diff
+                self._travar(pedido.nome, caminho, quem)
         tipo = "ensaio (só planeja)" if pedido.ensaio else "agente"
         self._auditoria.record(
             "oficina_iniciar", self._clock.now(), None, f"{quem} iniciou {tipo} {pedido.nome} em {repo.name}"[:300]

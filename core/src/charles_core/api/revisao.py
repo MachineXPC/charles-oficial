@@ -43,7 +43,35 @@ class CheckpointRequest(_Corpo):
 @revisao_router.get("/agentes/{nome}/diff")
 def diff(nome: Nome, _: AgentesRead, container: ContainerDep) -> dict[str, Any]:
     d, aceitos = container.revisao.diff(nome)
-    return _diff(d, aceitos)
+    corpo = _diff(d, aceitos)
+    # OFI-05, camada 3: arquivo travado que mudou mesmo assim (por Bash, ou com acceptEdits).
+    corpo["travados_tocados"] = container.travas.tocados(nome, [a.caminho for a in d.arquivos])
+    return corpo
+
+
+class TravaRequest(_Corpo):
+    caminho: str = Field(min_length=1, max_length=300)
+
+
+@revisao_router.get("/agentes/{nome}/travas")
+def travas(nome: Nome, _: AgentesRead, container: ContainerDep) -> dict[str, Any]:
+    return {
+        "travas": [
+            {"caminho": t.caminho, "regra": t.regra_id, "por": t.por, "em": iso(t.em)}
+            for t in container.travas.listar(nome)
+        ]
+    }
+
+
+@revisao_router.post("/agentes/{nome}/travas", status_code=201)
+def travar(nome: Nome, body: TravaRequest, principal: AgentesDecide, container: ContainerDep) -> dict[str, Any]:
+    t = container.travas.travar(nome, body.caminho, _quem(principal, container))
+    return {"caminho": t.caminho, "regra": t.regra_id}
+
+
+@revisao_router.post("/agentes/{nome}/travas/remover", status_code=204)
+def destravar(nome: Nome, body: TravaRequest, principal: AgentesDecide, container: ContainerDep) -> None:
+    container.travas.destravar(nome, body.caminho, _quem(principal, container))
 
 
 @revisao_router.post("/agentes/{nome}/trechos/{trecho}/rejeitar")

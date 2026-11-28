@@ -25,6 +25,7 @@ from ..domain.runtime import PedidoInicio
 from ..domain.services import ServiceStatus
 from ..domain.storage import BackupStatus, Volume
 from ..domain.tasks import Column, Task, TaskDraft
+from ..domain.travas import Trava
 from ..domain.uso import EventoUso
 
 
@@ -240,6 +241,12 @@ class PassoAPassoRepository(Protocol):
     def ativos(self) -> set[str]: ...
     def ligar(self, agente: str, por: str, em: datetime) -> None: ...
     def desligar(self, agente: str) -> bool: ...
+
+
+class TravasRepository(Protocol):
+    def listar(self, agente: str | None = None) -> list[Trava]: ...
+    def gravar(self, t: Trava) -> None: ...
+    def apagar(self, agente: str, caminho: str) -> Trava | None: ...
 
 
 class AuditoriaConsulta(Protocol):

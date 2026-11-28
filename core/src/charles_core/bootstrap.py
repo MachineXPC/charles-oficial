@@ -49,6 +49,7 @@ from .application.revisao import RevisaoService
 from .application.services import ServiceControl
 from .application.storage import StorageService
 from .application.tasks import TaskService
+from .application.travas import TravasService
 from .application.verificacoes import VerificacoesService
 from .application.workspace import WorkspaceService
 from .config import ConfigError, SecretStore, Settings
@@ -111,6 +112,7 @@ from .infrastructure.sistema import ram_total_mb
 from .infrastructure.sondas import HttpSondaGateway, SondaEndpoint
 from .infrastructure.systemd import SystemdServiceManager
 from .infrastructure.telegram import TelegramNotifier
+from .infrastructure.travas import SqliteTravas
 from .infrastructure.unavailable import UnavailablePrometheus
 
 log = logging.getLogger(__name__)
@@ -143,6 +145,7 @@ class Container:
     verificacoes: VerificacoesService
     passos: PassoAPassoService
     oficina: OficinaService
+    travas: TravasService
     barramento: Barramento
     workspace: WorkspaceService
     notifications: NotificationService | None = None
@@ -283,7 +286,11 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
     regras = RegrasService(SqliteRegrasRepository(db), clock, barramento, SqliteAuditLog(db))
     notas = NotasService(SqliteNotasRepository(db), clock, barramento, SqliteAuditLog(db))
     agentes.ligar_regras(regras.avaliar)
-    revisao = build_revisao(settings, db, agentes, controle, barramento)
+    # Cabine e Oficina (V3): a revisão e as travas são usadas por mais de um caso de uso.
+    revisao, travas = (
+        build_revisao(settings, db, agentes, controle, barramento),
+        TravasService(SqliteTravas(db), regras, agentes, clock, barramento),
+    )
     container = Container(
         settings=settings,
         db=db,
@@ -327,7 +334,8 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
         auditoria=AuditoriaService(SqliteAuditLog(db)),
         revisao=revisao,
         verificacoes=build_verificacoes(settings, db, revisao, barramento),
-        oficina=build_oficina(settings, db, runtime, agentes, controle, barramento),
+        oficina=build_oficina(settings, db, runtime, agentes, controle, barramento, travas),
+        travas=travas,
         passos=PassoAPassoService(SqlitePassoAPasso(db), agentes, controle, clock, barramento, SqliteAuditLog(db)),
         barramento=barramento,
         workspace=WorkspaceService(projects, SqliteEntryRepository(db), activity, tasks, clock),
@@ -467,6 +475,7 @@ def build_oficina(
     agentes: AgentesService,
     controle: ControleService,
     barramento: Barramento,
+    travas: TravasService,
 ) -> OficinaService:
     cfg = settings.agentes
     repos: tuple[Path, ...]
@@ -476,7 +485,16 @@ def build_oficina(
     else:
         repos, worktrees = tuple(cfg.repositorios), cfg.worktrees
     return OficinaService(
-        runtime, agentes, controle, SystemClock(), barramento, SqliteAuditLog(db), repos, worktrees, tuple(cfg.modelos)
+        runtime,
+        agentes,
+        controle,
+        SystemClock(),
+        barramento,
+        SqliteAuditLog(db),
+        repos,
+        worktrees,
+        tuple(cfg.modelos),
+        travar=travas.travar,
     )
 
 
