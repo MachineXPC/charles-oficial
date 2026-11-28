@@ -105,6 +105,11 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   regras puras em `componentes/conhecimento/regras.js` testadas em Node).
 - 8e feito (NUC-11 na tela: componente `busca` com filtro de fonte, destaque por `<mark>` montado
   nó a nó — nunca HTML do servidor; variante P traz 10 achados; passo no smoke — **não rodado**).
+- 8f feito (NUC-12 e CAB-08/09 na tela: `notas` — sugestões de agente separadas, só você
+  promove, "usar como contexto" é um botão à parte (R11), apagar com confirmação; `precedentes` —
+  "da última vez você…" da decisão que espera + regras ensinadas com criar/ativar/apagar, o
+  formulário só oferece perguntar/negar (R2). Cabine 1 tela ganhou a visão "Notas". Passo no
+  smoke — **não rodado**).
 - **Próximo passo exato (precisa do Daniel / de navegador):** seguir o roteiro de Bloqueios →
   "Virada para a V3": instalar o Chromium do Playwright, `make demo` + `make smoke`, corrigir o que
   falhar, medir o RSS do Core (repouso e com 16 SSE + 3 agentes), e só então trocar o padrão `ui`
@@ -196,6 +201,8 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 | NUC-33 | ★ | edições 1 tela / 3 telas, `tela.html`, 12 manifestos-esqueleto validados em Node | Etapa 1d |
 | OFI-06 tela | ★ | componente `plano` (camada do agente + a sua, editável) — **não validado no navegador** | Etapa 8d |
 | NUC-11 tela | ★ | componente `busca` (fontes do índice; arquivos ainda não) — **não validado no navegador** | Etapa 8e |
+| NUC-12 tela | ● | componente `notas` (promover/rejeitar sugestões, contexto, apagar) — **não validado no navegador** | Etapa 8f |
+| CAB-08/09 tela | ● | componente `precedentes` (precedentes + regras perguntar/negar) — **não validado no navegador** | Etapa 8f |
 | demais | — | pendente | — |
 
 ## 3. Decisões tomadas

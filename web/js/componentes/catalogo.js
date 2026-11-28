@@ -34,12 +34,12 @@ export const CATALOGO = {
   // V3 prontos (conhecimento, etapa 8d+)
   plano: { titulo: "Plano de passos", unico: true },
   busca: { titulo: "Busca universal", unico: true },
+  notas: { titulo: "Notas e memória", unico: true },
+  precedentes: { titulo: "Decisões passadas e regras", unico: true },
   // novos, ainda por fazer
   "arvore-marcada": { titulo: "Arquivos que o agente tocou", etapa: 3 },
   preview: { titulo: "Preview", etapa: 3 },
-  precedentes: { titulo: "Decisões passadas", etapa: 3 },
   grafo: { titulo: "Grafo", etapa: 3 },
-  notas: { titulo: "Notas e memória", etapa: 2 },
   editor: { titulo: "Editor", etapa: 4 },
   terminal: { titulo: "Terminais", etapa: 4 },
   gantt: { titulo: "Linha do tempo das missões", etapa: 5 },

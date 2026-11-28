@@ -458,6 +458,17 @@ const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".
     await p3.press("[data-componente='busca'] input[type=search]", "Enter");
     await p3.waitForSelector("[data-componente='busca'] .achado mark", { timeout: 8000 });
   });
+  await step("V3 Cabine: notas (sugestão de agente espera você) e regras só perguntar/negar", async () => {
+    await p3.goto(`${base}/?ui=v3#notas`);
+    await sistemaAtual("cabine");
+    await p3.waitForSelector("[data-componente='notas'] .nota--sugerida button:has-text('Promover')", { timeout: 8000 });
+    await p3.goto(`${base}/?ui=v3#passadas`);
+    await p3.waitForSelector("[data-componente='precedentes'] .regra", { timeout: 8000 });
+    const efeitos = await p3.$$eval("[data-componente='precedentes'] select:first-of-type option", (os) => os.map((o) => o.value));
+    if (efeitos.includes("aprovar")) throw new Error("regra de aprovar oferecida (R2)");
+    await p3.goto(`${base}/?ui=v3`);
+    await sistemaAtual("cabine");
+  });
   await step("V3: a fila anuncia a contagem para leitor de tela (aria-live)", async () => {
     await p3.waitForSelector("[data-componente='decisoes'] .meta[aria-live='polite']", { state: "attached", timeout: 5000 });
   });

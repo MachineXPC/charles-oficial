@@ -19,6 +19,7 @@ export default {
         { id: "agentes", titulo: "Agentes", componentes: [{ c: "agentes" }] },
         { id: "preview", titulo: "Preview", componentes: [{ c: "preview" }] },
         { id: "passadas", titulo: "Decisões passadas", componentes: [{ c: "precedentes" }] },
+        { id: "notas", titulo: "Notas", componentes: [{ c: "notas" }] },
         { id: "git", titulo: "Git", componentes: [{ c: "git" }, { c: "checkpoints" }] },
         { id: "atividade", titulo: "Atividade", componentes: [{ c: "atividade" }] },
       ],

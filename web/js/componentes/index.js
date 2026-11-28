@@ -35,6 +35,8 @@ export const CARREGADORES = {
   "resumo-manha": () => import("./resumo-manha.js"),
   plano: () => import("./plano.js"),
   busca: () => import("./busca.js"),
+  notas: () => import("./notas.js"),
+  precedentes: () => import("./precedentes.js"),
 };
 
 const PRONTOS = {};
