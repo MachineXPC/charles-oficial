@@ -165,6 +165,12 @@ class EncerrarRequest(_In):
     confirmar: bool
 
 
+class PlanoRequest(_In):
+    """O plano que o Daniel quer para um agente (até 30 passos; cada um é cortado em 200 caracteres)."""
+
+    passos: Annotated[list[Annotated[str, Field(max_length=1000)]], Field(min_length=1, max_length=30)]
+
+
 class PreferenciaRequest(_In):
     valor: object
 

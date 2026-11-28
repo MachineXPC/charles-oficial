@@ -393,7 +393,7 @@ def agente(v: AgenteVisto) -> dict[str, Any]:
         "branch": a.branch,
         "modo_permissao": a.modo_permissao,
         "ultima_acao": a.ultima_acao,
-        "plano": [{"texto": p.texto, "estado": p.estado.value} for p in a.plano],
+        "plano": [{"texto": p.texto, "estado": p.estado.value, "origem": p.origem.value} for p in a.plano],
         "iniciado_em": iso(a.iniciado_em),
         "atualizado_em": iso(a.atualizado_em),
     }

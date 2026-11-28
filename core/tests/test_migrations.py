@@ -37,12 +37,13 @@ def test_004_on_existing_database_keeps_data(tmp_path: Path) -> None:
         assert conn.execute("SELECT count(*) FROM totp_challenges").fetchone() == (0,)
         versions = [r[0] for r in conn.execute("SELECT version FROM schema_migrations ORDER BY version")]
     assert "004_totp_challenges.sql" in versions and versions == sorted(versions)
-    assert versions[-5:] == [
+    assert versions[-6:] == [
         "005_agentes.sql",
         "006_workspace.sql",
         "007_decisoes_pelo_painel.sql",
         "008_risco_leitura.sql",
         "009_v3_controle.sql",
+        "010_plano_daniel.sql",
     ]
     Database(path).initialize()  # rodar de novo não muda nada
 
@@ -53,9 +54,9 @@ def test_009_sobre_banco_v2_preserva_agentes_e_decisoes(tmp_path: Path) -> None:
     Database(path).initialize()
     now = to_db(datetime(2026, 11, 1, tzinfo=UTC))
     with sqlite3.connect(path) as conn:
-        for tabela in ("agente_controle", "controle_geral", "preferencias"):
+        for tabela in ("agente_controle", "controle_geral", "preferencias", "plano_daniel"):
             conn.execute(f"DROP TABLE {tabela}")
-        conn.execute("DELETE FROM schema_migrations WHERE version = '009_v3_controle.sql'")
+        conn.execute("DELETE FROM schema_migrations WHERE version IN ('009_v3_controle.sql', '010_plano_daniel.sql')")
         conn.execute(
             "INSERT INTO agentes (nome, estado, sessao, plano, iniciado_em, atualizado_em)"
             " VALUES ('api', 'trabalhando', 's1', '[]', ?, ?)",
@@ -73,3 +74,5 @@ def test_009_sobre_banco_v2_preserva_agentes_e_decisoes(tmp_path: Path) -> None:
         assert conn.execute("SELECT pausa_geral, panico FROM controle_geral").fetchall() == [(0, 0)]
         assert conn.execute("SELECT count(*) FROM agente_controle").fetchone() == (0,)
         assert conn.execute("SELECT count(*) FROM preferencias").fetchone() == (0,)
+        assert conn.execute("SELECT count(*) FROM plano_daniel").fetchone() == (0,)
+        assert conn.execute("SELECT plano FROM agentes").fetchall() == [("[]",)]

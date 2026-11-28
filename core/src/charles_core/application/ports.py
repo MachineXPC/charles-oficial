@@ -8,7 +8,7 @@ from datetime import date, datetime
 from enum import StrEnum
 from typing import Protocol
 
-from ..domain.agentes import Agente, Decisao, Mensagem, Risco, StatusDecisao, TipoDecisao
+from ..domain.agentes import Agente, Decisao, Mensagem, PlanoDaniel, Risco, StatusDecisao, TipoDecisao
 from ..domain.auth import ApiToken, Scope, Session, User
 from ..domain.controle import ControleAgente, EstadoGeral
 from ..domain.internet import InternetSeries, ProbeReading
@@ -270,6 +270,14 @@ class ControleRepository(Protocol):
     def liberar_pausados(self) -> int: ...
     def geral(self) -> EstadoGeral: ...
     def salvar_geral(self, g: EstadoGeral) -> None: ...
+
+
+class PlanoRepository(Protocol):
+    """Camada "plano do Daniel" (migração 010). O plano do agente fica em AgentesRepository."""
+
+    def plano(self, agente: str) -> PlanoDaniel | None: ...
+    def salvar(self, p: PlanoDaniel) -> None: ...
+    def apagar(self, agente: str) -> bool: ...
 
 
 class PreferenciasRepository(Protocol):

@@ -10,6 +10,7 @@ from collections.abc import Callable
 
 from ..application.agentes import AgentesService
 from ..application.controle import ControleService
+from ..application.plano import PlanoService
 from ..domain.agentes import EstadoPasso, Evento, Passo, TipoEvento, limpar_texto
 
 log = logging.getLogger(__name__)
@@ -120,6 +121,20 @@ def seed_demo_controle(controle: ControleService) -> None:
     """Um agente já pausado, para o PARAR aparecer na demo sem precisar clicar."""
     if not controle.estado().agentes:
         controle.parar("backup-check", "demo", "pausado na demonstração")
+
+
+def seed_demo_plano(plano: PlanoService) -> None:
+    """Um "plano do Daniel" já escrito, para a camada aparecer na demo ao lado do plano do agente."""
+    if plano.ler("refactor-api").daniel is None:
+        plano.editar(
+            "refactor-api",
+            [
+                "Ler as rotas atuais e listar o que muda",
+                "Escrever os testes antes de mexer",
+                "Refatorar uma rota por vez",
+            ],
+            "demo",
+        )
 
 
 def encerrar_demo(agentes: AgentesService, nome: str) -> None:

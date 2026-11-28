@@ -114,10 +114,44 @@ class EstadoPasso(StrEnum):
     FEITO = "feito"
 
 
+class OrigemPasso(StrEnum):
+    AGENTE = "agente"  # veio do TodoWrite do agente: é a fonte do progresso real
+    DANIEL = "daniel"  # camada "plano do Daniel" (V3): uma orientação, que vira mensagem ao agente
+
+
 @dataclass(frozen=True, slots=True)
 class Passo:
     texto: str
     estado: EstadoPasso
+    origem: OrigemPasso = OrigemPasso.AGENTE
+
+
+@dataclass(frozen=True, slots=True)
+class PlanoDaniel:
+    """O plano que o Daniel escreveu para um agente. Não substitui o do agente: o agente recebe como
+    mensagem e continua relatando o próprio progresso pelo TodoWrite (o Charles não edita a memória
+    do Claude Code; ver docs/AGENTES.md)."""
+
+    agente: str
+    passos: tuple[Passo, ...]
+    por: str
+    em: datetime
+
+
+def mensagem_do_plano(passos: tuple[Passo, ...], limite: int = 2000) -> str:
+    """Texto que o agente recebe quando o Daniel ajusta o plano. Sempre cabe numa mensagem do chat:
+    passos que não couberem viram "(+N passos)" em vez de cortar no meio."""
+    cabeca = "O Daniel ajustou o plano. Siga estes passos, nesta ordem (se algum não fizer sentido, pergunte antes):"
+    rodape = "Atualize a sua lista de tarefas (TodoWrite) para refletir este plano."
+    linhas: list[str] = []
+    for i, p in enumerate(passos, 1):
+        linha = f"{i}. {p.texto}"
+        resto = len(passos) - i
+        if len("\n".join([cabeca, *linhas, linha, f"(+{resto} passos)", rodape])) > limite:
+            linhas.append(f"(+{len(passos) - i + 1} passos que não couberam: veja o painel)")
+            break
+        linhas.append(linha)
+    return "\n".join([cabeca, *linhas, rodape])
 
 
 @dataclass(frozen=True, slots=True)

@@ -22,6 +22,7 @@ from .application.internet import InternetMonitor
 from .application.monitoring import MonitoringService, SondaSnapshots
 from .application.network import NetworkService
 from .application.notifications import DailySummary, NotificationService, NotifySettings
+from .application.plano import PlanoService
 from .application.ports import (
     ConnectivitySource,
     GeoLocator,
@@ -54,8 +55,15 @@ from .infrastructure.demo import (
     DemoServiceManager,
     DemoSondaGateway,
 )
-from .infrastructure.demo_agentes import encerrar_demo, seed_demo_agentes, seed_demo_controle, simular
+from .infrastructure.demo_agentes import (
+    encerrar_demo,
+    seed_demo_agentes,
+    seed_demo_controle,
+    seed_demo_plano,
+    simular,
+)
 from .infrastructure.geoip import build_geolocator
+from .infrastructure.plano import SqlitePlanoRepository
 from .infrastructure.prometheus import PrometheusClient, PrometheusConnectivitySource, PrometheusMetricsSource
 from .infrastructure.repositories import (
     SqliteActivityLog,
@@ -93,6 +101,7 @@ class Container:
     agentes: AgentesService
     controle: ControleService
     preferencias: PreferenciasService
+    plano: PlanoService
     barramento: Barramento
     workspace: WorkspaceService
     notifications: NotificationService | None = None
@@ -260,6 +269,7 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
         agentes=agentes,
         controle=controle,
         preferencias=PreferenciasService(SqlitePreferenciasRepository(db), clock, barramento),
+        plano=PlanoService(SqlitePlanoRepository(db), agentes, clock, barramento, SqliteAuditLog(db)),
         barramento=barramento,
         workspace=WorkspaceService(projects, SqliteEntryRepository(db), activity, tasks, clock),
         clients=clients,
@@ -269,6 +279,7 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
         seed_demo_tasks(container.tasks)
         seed_demo_agentes(container.agentes)
         seed_demo_controle(controle)
+        seed_demo_plano(container.plano)
         if settings.demo.simulate_agents:
             container.background_jobs.append(("charles-demo-agentes", lambda: simular(agentes, controle.pausado)))
         seed_demo_workspace(container.workspace)

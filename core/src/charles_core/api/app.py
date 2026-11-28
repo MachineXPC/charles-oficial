@@ -30,6 +30,7 @@ from ..domain.errors import (
 from .agentes import agentes_router
 from .controle import controle_router
 from .middleware import AccessLogMiddleware, BodyLimitMiddleware, SecurityHeadersMiddleware
+from .plano import plano_router
 from .preferencias import preferencias_router
 from .routes import auth_router, internal_router, status_router, tasks_router
 from .workspace_routes import router as workspace_router
@@ -109,6 +110,7 @@ def create_app(container: Container) -> FastAPI:
     app.include_router(agentes_router)
     app.include_router(controle_router)
     app.include_router(preferencias_router)
+    app.include_router(plano_router)
     app.include_router(workspace_router)
     app.include_router(internal_router)
 

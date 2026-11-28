@@ -200,6 +200,21 @@ as janelas. Como funciona, e por que assim:
 - O escopo `agentes:controle` é **só do painel**: nenhum token (hook, MCP) consegue parar, retomar
   ou acionar o pânico — nem desfazer um PARAR do Daniel.
 
+## Plano de passos (Charles 3.0)
+
+Cada agente tem **duas camadas** de plano:
+
+- **Plano do agente**: a lista de tarefas que o próprio Claude Code mantém (`TodoWrite`), relatada
+  pelo hook. É a fonte do **progresso real** (pendente → fazendo → feito).
+- **Plano do Daniel**: o plano que você escreve no painel (`PUT /api/v1/agentes/<nome>/plano`, até
+  30 passos). Ele fica guardado à parte e o agente o recebe como **mensagem** (a mesma fila do chat:
+  chega quando ele terminar a vez; pausado, espera a retomada), pedindo que ele atualize a própria
+  lista. Por quê assim: não existe um jeito documentado de editar a lista de tarefas do Claude Code
+  por fora, e uma mensagem deixa o agente explicar se discordar. **Limite honesto:** o Charles não
+  garante que o agente siga o plano; o que mostra o andamento é o plano do agente.
+- Editar o plano é como mandar mensagem: só pelo painel desbloqueado (escopo `agentes:decide`), sem
+  PIN, com auditoria (`agentes_plano`) e segredos escondidos.
+
 ## Um worktree por agente
 
 Cada agente trabalha no próprio worktree/branch para não pisar na sua edição manual nem na de

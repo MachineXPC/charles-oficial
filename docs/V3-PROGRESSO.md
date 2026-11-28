@@ -12,8 +12,11 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   V3 já estão escritos em `scripts/dev/smoke.cjs`.
 - **Próximo passo exato:** (1) com acesso a um Chromium, rodar `make demo` + `make smoke` e
   corrigir o que falhar na V3 (é a primeira vez que o shell roda num navegador); (2) seguir para a
-  **Etapa 2** — começar pelo plano de passos (`Passo` com origem agente|daniel + API) e a
-  caixa-preta (migração **010**, cadeia de hash).
+  **Etapa 2**. Feito: 2a (plano de passos: `Passo.origem`, camada "plano do Daniel", migração 010,
+  API `GET|PUT|DELETE /agentes/{nome}/plano`). Próximo: **2b caixa-preta** (migração **011**,
+  cadeia de hash, retenção 30 dias + limite de linhas, exportação) e auditoria ampliada com tela de
+  consulta; depois 2c busca FTS5, notas (R11), regras ensinadas + precedentes.
+- Componente `plano` do front (editar a camada do Daniel) ainda é "em construção": a API está pronta.
 
 ## 2. Funções
 
@@ -29,6 +32,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 | NUC-03 | ★ | chat do Charles na barra: parser puro testado; só propõe (botão Confirmar) | Etapa 1d |
 | NUC-04 | ★ | paleta Ctrl+K: busca difusa testada, recentes no servidor | Etapa 1d |
 | NUC-29 | ★ | seleção compartilhada entre janelas (BroadcastChannel) | Etapa 1d |
+| OFI-06 / 2.1 | ★ | plano editável no backend (camada do Daniel vira mensagem; TodoWrite segue fonte do progresso); falta o componente de tela | Etapa 2a |
 | NUC-33 | ★ | edições 1 tela / 3 telas, `tela.html`, 12 manifestos-esqueleto validados em Node | Etapa 1d |
 | demais | — | pendente | — |
 
@@ -59,11 +63,16 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - 1d — Teste `tests/web/modulos.test.mjs` carrega todos os módulos do front em Node com DOM falso:
   pega erro de sintaxe e import inexistente sem navegador.
 
+- 2a — Migrações renumeradas de novo: plano do Daniel = **010**; caixa-preta = 011; missões = 012+.
+- 2a — Plano do Daniel como camada separada + mensagem ao agente (não edita o TodoWrite). Escopo
+  `agentes:decide`, sem PIN (é o mesmo que mandar mensagem).
+
 ## 4. Linha de base
 
 - Antes da V3: 481 testes Python passando, 14 pulados (~28 s); `node --test` 7 passando.
 - Após 1c: 502 testes Python passando, 14 pulados (~29 s); `node --test` 12 passando.
 - Após 1d: 504 Python passando, 14 pulados (~29 s); `node --test` 33 passando.
+- Após 2a: 510 Python passando, 14 pulados (~30 s).
 - RSS do Core e bytes do hub: **não medidos ainda**.
 
 ## 5. NÃO VALIDADO
@@ -90,3 +99,5 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   pacote `playwright` foi instalado só em `/tmp/charles-pw` (fora do repositório). Para destravar:
   `npx playwright install chromium` e rodar `make demo` + `make smoke`.
 - `make demo` pede para criar o usuário de forma interativa na primeira vez.
+- **Push** da branch (autorizado pela spec) pede aprovação nesta sessão: os commits estão só locais.
+  Para publicar: `git push -u origin danieli/charles-v3`.
