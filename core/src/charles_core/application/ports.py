@@ -317,6 +317,13 @@ class RegrasRepository(Protocol):
     def historico(self, ferramenta: str | None, limite: int) -> list[Decisao]: ...
 
 
+class AgendaEstado(Protocol):
+    """Última execução de cada tarefa agendada (sobrevive a reinício)."""
+
+    def ultima(self, nome: str) -> datetime | None: ...
+    def marcar(self, nome: str, em: datetime) -> None: ...
+
+
 class PlanoRepository(Protocol):
     """Camada "plano do Daniel" (migração 010). O plano do agente fica em AgentesRepository."""
 

@@ -23,6 +23,7 @@ from pydantic import (
     model_validator,
 )
 
+from .domain.agenda import ler_horario
 from .domain.errors import DomainError
 from .domain.notify import QuietHours, parse_clock
 
@@ -175,6 +176,20 @@ class TelegramConfig(_Model):
     security_events: bool = True
     task_titles: bool = False  # títulos das tarefas no resumo (vão para os servidores do Telegram)
     interval_seconds: Annotated[int, Field(ge=10, le=300)] = 30
+    # V3: resumo dos agentes (só contagens e nomes, nunca comandos). Desligados por padrão.
+    # Formatos: "diario HH:MM" ou "semanal <seg..dom> HH:MM".
+    resumo_agentes: str | None = None
+    resumo_agentes_semanal: str | None = None
+
+    @field_validator("resumo_agentes", "resumo_agentes_semanal")
+    @classmethod
+    def _agenda(cls, value: str | None) -> str | None:
+        if not value:
+            return None
+        try:
+            return str(ler_horario(value))
+        except DomainError as exc:
+            raise ValueError(str(exc)) from exc
 
     @field_validator("quiet_hours", "daily_summary")
     @classmethod

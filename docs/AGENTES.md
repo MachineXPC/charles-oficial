@@ -330,3 +330,19 @@ caixa_preta_linhas = 50000
 - A mesma rota mostra `limite_sugerido`, calculado com a RAM medida desta máquina (reserva de
   2,5 GB para sistema, Core e editor; ~700 MB por agente). No T110 (8 GB) dá 8; num Pi de 1 GB, 1.
   **É chute educado**: meça o RSS dos agentes com os seus projetos e ajuste.
+
+## Resumo dos agentes e agendador (Charles 3.0)
+
+- `GET /api/v1/relatorios/agentes?dias=1..31` (JSON) e `/relatorios/agentes.md` (Markdown para
+  baixar): pedidos do período, quantos **você** aprovou/negou, quantos as **suas regras** negaram,
+  quantos o modo aprovou (só leitura), expirados, quantos esperam agora, sugestões de nota e o uso
+  por agente (ações e minutos; tokens "n/d"). O campo `texto` é exatamente o que iria ao Telegram.
+- **No Telegram (opcional, desligado por padrão):** no `[telegram]` do `core.toml`,
+  `resumo_agentes = "diario 08:05"` e/ou `resumo_agentes_semanal = "semanal seg 08:10"`. O texto
+  leva **só contagens e nomes de agentes** — nunca comando, pedido, resposta ou nota — e termina com
+  "Detalhes só no painel". O Telegram continua só avisando.
+- **Por que só dois formatos** (`diario HH:MM`, `semanal <seg..dom> HH:MM`): cobre o que o Charles
+  precisa sem trazer uma biblioteca de cron (R8) nem uma linguagem que dá para errar sem perceber.
+  O horário é no fuso de `[home] timezone`. Se o Core estava desligado na hora, o resumo sai **uma
+  vez** quando ele voltar (não acumula); ao ligar pela primeira vez, espera o próximo horário. A
+  última execução fica no banco, então reiniciar não repete o resumo do dia.

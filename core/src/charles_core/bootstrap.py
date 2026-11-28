@@ -6,13 +6,14 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Coroutine
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
 import httpx
 
+from .application.agenda import Agenda
 from .application.agentes import AgentesService
 from .application.auth import AuthService, AuthSettings
 from .application.barramento import Barramento
@@ -38,17 +39,21 @@ from .application.ports import (
 from .application.preferencias import PreferenciasService
 from .application.ratelimit import FailureLimiter
 from .application.regras import RegrasService
+from .application.relatorios import RelatoriosService
 from .application.services import ServiceControl
 from .application.storage import StorageService
 from .application.tasks import TaskService
 from .application.workspace import WorkspaceService
 from .config import ConfigError, SecretStore, Settings
+from .domain.agenda import ler_horario
 from .domain.agentes import Decisao, Modo, Risco, TipoDecisao
 from .domain.monitoring import AlertSeverity, NodeInfo, Thresholds
 from .domain.network import HomeLocation
 from .domain.notify import QuietHours, parse_clock
 from .domain.projects import EntryDraft, EntryKind, EntryStatus, ProjectPatch
+from .domain.relatorios import texto_resumo
 from .domain.tasks import Column, Priority, TaskDraft
+from .infrastructure.agenda import SqliteAgendaEstado
 from .infrastructure.agentes import SqliteAgentesRepository
 from .infrastructure.busca import SqliteBuscaRepository
 from .infrastructure.caixa_preta import SqliteCaixaPretaRepository
@@ -117,6 +122,7 @@ class Container:
     busca: BuscaService
     notas: NotasService
     regras: RegrasService
+    relatorios: RelatoriosService
     barramento: Barramento
     workspace: WorkspaceService
     notifications: NotificationService | None = None
@@ -125,6 +131,7 @@ class Container:
     clients: list[httpx.AsyncClient] = field(default_factory=list)
     # RAM total medida na partida (para sugerir o limite de agentes). None fora do Linux.
     ram_total_mb: int | None = None
+    agenda: Agenda | None = None
 
     @property
     def demo(self) -> bool:
@@ -254,6 +261,7 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
     agentes, controle = build_agentes(settings, db, barramento, auth)
     caixa_preta = build_caixa_preta(settings, db, agentes)
     regras = RegrasService(SqliteRegrasRepository(db), clock, barramento, SqliteAuditLog(db))
+    notas = NotasService(SqliteNotasRepository(db), clock, barramento, SqliteAuditLog(db))
     agentes.ligar_regras(regras.avaliar)
     container = Container(
         settings=settings,
@@ -292,14 +300,16 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
         plano=PlanoService(SqlitePlanoRepository(db), agentes, clock, barramento, SqliteAuditLog(db)),
         caixa_preta=caixa_preta,
         busca=BuscaService(SqliteBuscaRepository(db)),
-        notas=NotasService(SqliteNotasRepository(db), clock, barramento, SqliteAuditLog(db)),
+        notas=notas,
         regras=regras,
+        relatorios=RelatoriosService(agentes, caixa_preta, notas, clock),
         barramento=barramento,
         workspace=WorkspaceService(projects, SqliteEntryRepository(db), activity, tasks, clock),
         clients=clients,
         ram_total_mb=ram_total_mb(),
     )
     container.notifications = build_notifications(settings, secrets, container, metrics, db, clients)
+    container.agenda = build_agenda(settings, db, container)
     if settings.demo.enabled:
         semear_demo(container, settings.demo.simulate_agents)
     return container
@@ -398,6 +408,33 @@ def build_caixa_preta(settings: Settings, db: Database, agentes: AgentesService)
     caixa_preta.podar()  # retenção na partida; depois, a cada poucas centenas de registros
     agentes.ligar_caixa_preta(caixa_preta.registrar)
     return caixa_preta
+
+
+def _tarefa_resumo(
+    avisar: Callable[[str], None], relatorios: RelatoriosService, dias: int
+) -> Callable[[datetime], None]:
+    def tarefa(_agora: datetime) -> None:
+        avisar(texto_resumo(relatorios.fatos(dias)))
+
+    return tarefa
+
+
+def build_agenda(settings: Settings, db: Database, container: Container) -> Agenda:
+    """Agendador mínimo. Hoje só leva os resumos dos agentes, e só se ligados no [telegram]."""
+    agenda = Agenda(SqliteAgendaEstado(db), SystemClock(), ZoneInfo(settings.home.timezone))
+    avisar = build_text_notice(settings, db)
+    tg = settings.telegram
+    if avisar is not None and tg is not None:
+        relatorios = container.relatorios
+        for nome, horario, dias in (
+            ("resumo-agentes", tg.resumo_agentes, 1),
+            ("resumo-agentes-semanal", tg.resumo_agentes_semanal, 7),
+        ):
+            if horario:
+                agenda.adicionar(nome, ler_horario(horario), _tarefa_resumo(avisar, relatorios, dias))
+    if agenda.tarefas():
+        container.background_jobs.append(("charles-agenda", agenda.rodar_sempre))
+    return agenda
 
 
 def build_text_notice(settings: Settings, db: Database) -> Callable[[str], None] | None:

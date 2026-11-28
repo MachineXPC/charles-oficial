@@ -616,6 +616,17 @@ campo novo (`motivo`) da resposta de `/agentes/eventos`; o formato de saída par
 muda. *Descartado:* regras dentro de `politica()` (misturaria dado do banco com regra pura);
 classificador por modelo (proibido por R2).
 
+**ADR-28 — V3: agendador mínimo próprio, com dois formatos e estado no banco.**
+*Contexto:* resumos diário/semanal agora e missões recorrentes depois precisam de "rodar às 8h",
+num Core de 1 processo em hardware pequeno (R12) e sem dependência nova (R8). *Decisão:*
+`domain/agenda.py` aceita só `diario HH:MM` e `semanal <dia> HH:MM` (regex fechada) e decide de
+forma pura se a ocorrência mais recente já rodou; `application/agenda.py` é um laço de 30 s que só
+compara horários. A última execução fica em `agentes_config` (chave `agenda:<nome>`), marcada
+**antes** de rodar: uma tarefa que falha não repete a cada 30 s, e reiniciar não repete nem perde a
+do dia. Atraso vira **uma** execução ao voltar. O laço só existe se houver tarefa ligada. Tarefas
+são internas do Charles; nada de comando arbitrário. *Descartado:* `croniter`/APScheduler
+(dependência para dois formatos); timer do systemd (o estado ficaria fora do Core e da demo).
+
 ## 6. Como testamos
 
 | Nível | O que cobre |
