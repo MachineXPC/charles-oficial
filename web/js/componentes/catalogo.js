@@ -41,6 +41,7 @@ export const CATALOGO = {
   // V3: editor e terminal embutidos (os mesmos da V2, sem ids fixos)
   editor: { titulo: "Editor", unico: true },
   terminal: { titulo: "Terminal do Claude", unico: true },
+  tarefas: { titulo: "Tarefas e projetos", unico: true },
   // novos, ainda por fazer
   "arvore-marcada": { titulo: "Arquivos que o agente tocou", etapa: 3 },
   preview: { titulo: "Preview", etapa: 3 },
@@ -51,5 +52,4 @@ export const CATALOGO = {
   placar: { titulo: "Placar de agentes", etapa: 5 },
   sondas: { titulo: "Sondas", etapa: 6 },
   alertas: { titulo: "Alertas", etapa: 6 },
-  tarefas: { titulo: "Tarefas e projetos", etapa: 4 },
 };

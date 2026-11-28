@@ -1,6 +1,7 @@
 // Regras puras dos componentes da Oficina (etapa 4f).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
 import { avisoDoStatus, enderecoEditor, pastasDosAgentes } from "../../web/js/componentes/oficina/embutidos.js";
 
@@ -85,6 +86,23 @@ test("juntar log: novas por cima, sem repetir id, com teto", () => {
 test("megabytes legíveis", () => {
   assert.equal(mb(512), "512 MB");
   assert.equal(mb(2048), "2.0 GB");
+});
+
+test("tarefas/projetos: a cópia da marcação na tela.html é igual à do index.html", () => {
+  const ler = (f) => readFileSync(new URL(`../../web/${f}`, import.meta.url), "utf8");
+  const blocos = (html) => {
+    const pega = (ini, fim) => {
+      const i = html.indexOf(ini);
+      assert.ok(i >= 0, ini);
+      return html.slice(i, html.indexOf(fim, i) + fim.length).replace(/\s+/g, " ");
+    };
+    return [
+      pega('<section class="panel panel--tasks"', "</section>"),
+      pega('<section class="panel panel--ws"', '<section id="ws-detail" class="ws__detail" aria-live="polite"></section>'),
+      pega('<dialog id="task-dialog"', "</dialog>"),
+    ];
+  };
+  assert.deepEqual(blocos(ler("tela.html")), blocos(ler("index.html")));
 });
 
 test("OFI-01/02: editor e terminal embutidos — endereço, pastas e avisos", () => {

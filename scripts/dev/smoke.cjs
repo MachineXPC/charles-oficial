@@ -497,6 +497,10 @@ const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".
       await p3.waitForSelector(`[data-embutido='${tipo}'] .terminal__placeholder`, { timeout: 8000 });
       if (await p3.$(`[data-embutido='${tipo}'] iframe`)) throw new Error(`${tipo}: iframe aberto na demo`);
     }
+    // Tarefas e projetos da V2 adotados pela V3 (o kanban da demo tem cartões).
+    await p3.goto(`${base}/?ui=v3#tarefas`);
+    await p3.waitForSelector("[data-componente='tarefas'] #task-form", { timeout: 8000 });
+    await p3.waitForSelector("[data-componente='tarefas'] #kanban .task", { timeout: 8000 });
     await p3.goto(`${base}/?ui=v3#git`);
     await sistemaAtual("oficina");
     await p3.evaluate(() =>

@@ -41,6 +41,7 @@ export const CARREGADORES = {
   snippets: () => import("./snippets.js"),
   editor: () => import("./editor.js"),
   terminal: () => import("./terminal.js"),
+  tarefas: () => import("./tarefas.js"),
 };
 
 const PRONTOS = {};

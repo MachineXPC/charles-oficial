@@ -38,5 +38,99 @@
       <button id="lock-logout" class="btn btn--ghost btn--small" type="button">Sair desta sessão</button>
     </form>
   </section>
+
+  <!-- Tarefas e Projetos da V2 (mesma marcação do index.html): o componente "tarefas" da V3 adota
+       estas seções, para a tela esquerda da Oficina ter o kanban sem reescrevê-lo. -->
+  <div hidden>
+    <div data-view="tarefas" id="v-tarefas">
+      <section class="panel panel--tasks" aria-labelledby="tasks-title">
+        <header class="ph"><h2 id="tasks-title">Tarefas</h2><span id="wip" class="meta"></span></header>
+        <div class="pbody">
+          <form id="task-form" class="task-form" novalidate>
+            <input id="task-title" class="task-form__title" maxlength="200" placeholder="Nova tarefa…" aria-label="Título da nova tarefa" required>
+            <select id="task-column" aria-label="Coluna">
+              <option value="next">Próximo</option>
+              <option value="doing">Fazendo</option>
+              <option value="someday">Algum dia</option>
+            </select>
+            <select id="task-priority" aria-label="Prioridade">
+              <option value="normal">Normal</option>
+              <option value="urgent">Urgente</option>
+              <option value="high">Alta</option>
+              <option value="low">Baixa</option>
+            </select>
+            <input id="task-project" list="project-list" maxlength="30" placeholder="Projeto" aria-label="Projeto">
+            <input id="task-due" type="date" aria-label="Prazo">
+            <button class="btn btn--primary" type="submit">Adicionar</button>
+          </form>
+          <datalist id="project-list"></datalist>
+          <div id="project-filter" class="chips" role="toolbar" aria-label="Filtrar por projeto"></div>
+          <p id="task-msg" class="form__msg" role="alert" aria-live="assertive"></p>
+          <div id="kanban" class="kanban"></div>
+        </div>
+      </section>
+    </div>
+    <div data-view="projetos" id="v-projetos">
+      <section class="panel panel--ws" aria-labelledby="projects-title">
+        <header class="ph">
+          <h2 id="projects-title">Projetos</h2>
+          <span class="meta">Workspace: contexto, decisões, pesquisas e tarefas de cada projeto</span>
+          <span class="sp"></span>
+          <label class="check ws__archived"><input id="ws-show-archived" type="checkbox"><span>Mostrar arquivados</span></label>
+        </header>
+        <div class="pbody">
+          <p id="ws-msg" class="form__msg" role="alert" aria-live="assertive"></p>
+          <div class="ws">
+            <aside class="ws__side" aria-label="Lista de projetos">
+              <form id="ws-new" class="ws__new" novalidate>
+                <input id="ws-new-name" maxlength="30" placeholder="Novo projeto…" aria-label="Nome do novo projeto" required>
+                <button class="btn btn--primary" type="submit">Criar</button>
+              </form>
+              <ul id="ws-list" class="ws__list"></ul>
+            </aside>
+            <section id="ws-detail" class="ws__detail" aria-live="polite"></section>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <dialog id="task-dialog" class="dialog" aria-labelledby="task-dialog-title">
+    <form id="task-edit" class="form" novalidate>
+      <h2 id="task-dialog-title" class="dialog__title">Editar tarefa</h2>
+      <label class="field">
+        <span class="field__label">Título</span>
+        <input id="edit-title" maxlength="200" required>
+      </label>
+      <label class="field">
+        <span class="field__label">Anotações</span>
+        <textarea id="edit-notes" maxlength="2000" rows="4"></textarea>
+      </label>
+      <div class="form__row">
+        <label class="field">
+          <span class="field__label">Projeto</span>
+          <input id="edit-project" list="project-list" maxlength="30">
+        </label>
+        <label class="field">
+          <span class="field__label">Prazo</span>
+          <input id="edit-due" type="date">
+        </label>
+        <label class="field">
+          <span class="field__label">Prioridade</span>
+          <select id="edit-priority">
+            <option value="normal">Normal</option>
+            <option value="urgent">Urgente</option>
+            <option value="high">Alta</option>
+            <option value="low">Baixa</option>
+          </select>
+        </label>
+      </div>
+      <p id="edit-msg" class="form__msg" role="alert" aria-live="assertive"></p>
+      <div class="dialog__actions">
+        <button id="edit-cancel" class="btn btn--ghost" type="button">Cancelar</button>
+        <button class="btn btn--primary" type="submit">Salvar</button>
+      </div>
+    </form>
+  </dialog>
 </body>
 </html>

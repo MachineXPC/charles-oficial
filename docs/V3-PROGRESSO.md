@@ -144,6 +144,12 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   página ao bloquear**, só abre quando visível; pasta = worktree de um agente; digitar dentro do
   iframe conta como atividade (`charles:atividade`). Regras puras testadas em Node; passo no
   smoke — **não rodado**).
+- 8p feito (Tarefas e Projetos da V2 na V3: componente `tarefas` — antes "em construção" —
+  **adota** as seções da V2 que já estão na página em vez de reescrever o kanban; a `tela.html`
+  ganhou uma cópia estática da marcação (teste Node prova que é igual à do `index.html`); véu e
+  limpeza ao bloquear; passo no smoke — **não rodado**). Com isso, nenhum componente usado pelos
+  manifestos da Oficina está mais "em construção"; seguem pendentes: `arvore-marcada`, `preview`,
+  `grafo`, `gantt`, `radar-faixa`, `agenda`, `placar`, `sondas`, `alertas`.
 - **Próximo passo exato (precisa do Daniel / de navegador):** seguir o roteiro de Bloqueios →
   "Virada para a V3": instalar o Chromium do Playwright, `make demo` + `make smoke`, corrigir o que
   falhar, medir o RSS do Core (repouso e com 16 SSE + 3 agentes), e só então trocar o padrão `ui`
@@ -367,6 +373,9 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   **preferências** com validação própria, não tabelas novas (a spec citava `templates_missao`):
   são textos do Daniel, por usuário, sem consulta nem junção; a tabela de preferências já tem SSE
   e sincroniza as janelas. Snippet com cara de segredo é recusado.
+- 8p — Kanban/projetos **adotados** da V2 (não reescritos): mesmos testes e mesmo
+  comportamento; a marcação duplicada na `tela.html` é vigiada por teste. Quando a etapa 8 remover
+  a V2, essa marcação vira do componente (não pode ser apagada junto com as visões V2).
 - 8m — Foco é **preferência** (sincroniza as janelas pelo SSE), mas vale para o sistema todo: o
   Telegram é um chat só, então basta um usuário com `foco=true`. "Bloqueio" = qualquer agente
   esperando você (todo pedido, não só os de risco): silenciar isso deixaria o trabalho parado sem
