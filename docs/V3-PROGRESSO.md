@@ -216,10 +216,14 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   para `v3` e remover a V2 duplicada. Em paralelo, no hardware: validar o hook `--pausa`, o
   `RuntimeTmux` (iniciar/continuar/descartar) e as edições do app com 3 monitores. Funções ●
   restantes: ver Sugestões.
-- **Se de novo não houver navegador** (sessão de 2026-11-28, 2ª): `npx playwright install
+- **Se de novo não houver navegador** (sessões de 2026-11-28, 2ª e 3ª): `npx playwright install
   chromium`, `charles-admin` e `charles-core` pedem aprovação que a sessão não interativa não dá,
-  então o smoke e o RSS continuam bloqueados. O próximo ● sem hardware: ~~MIS-11~~ (feito na 8l),
-  ~~MIS-18~~ (feito na 8m) e ~~MIS-08 na tela~~ (feito na 8n).
+  então o smoke e o RSS continuam bloqueados. Na 3ª sessão saíram 8v–8aa (árvore marcada, Gantt,
+  grafo de missões, grafo de código, mapa de impacto, janela de execução + fuso da coleira). Os
+  próximos ● que dá para fazer sem hardware, nesta ordem: OFI-14 macros (sequência de comandos do
+  Daniel, com auditoria), OFI-15 replay (precisa de gravação: depende do OFI-02), MIS-09 papéis
+  (prompts fixos por papel). Ficam para o Daniel: `preview` (CAB-16, CSP), OFI-16 (grava o
+  `core.toml` real), CAB-11 (2º agente real), Etapa 6.
 
 ### Auto-revisão (seção 14 da spec), 2026-11-28
 
