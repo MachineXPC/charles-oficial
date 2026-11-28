@@ -6,6 +6,7 @@ o PIN; reverter e cancelar pedem confirmação explícita; o resto não pede (se
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from datetime import date, datetime
 from typing import Annotated, Any
 
@@ -186,6 +187,13 @@ def recorrencia_json(r: Recorrencia) -> dict[str, Any]:
 def recorrencias(_: MissoesRead, container: ContainerDep) -> dict[str, Any]:
     """MIS-11: cada vez só cria a missão no backlog; o portão do plano continua."""
     return {"recorrencias": [recorrencia_json(r) for r in container.recorrencias.listar()]}
+
+
+@missoes_router.get("/missoes/placar")
+def placar(_: MissoesRead, container: ContainerDep, dias: Annotated[int, Query(ge=1, le=90)] = 30) -> dict[str, Any]:
+    """MIS-16: só contagens reais da linha do tempo das missões."""
+    p = container.missoes.placar(dias)
+    return {"dias": dias, **asdict(p)}
 
 
 _NOMES_TAREFAS = {

@@ -158,6 +158,15 @@ def test_agenda_lista_recorrencias_ligadas_em_ordem(client: Any) -> None:
     assert [i["proxima"] for i in itens] == sorted(i["proxima"] for i in itens)
 
 
+def test_placar_pela_api(client: Any) -> None:
+    login(client)
+    mid = _modelo(client)
+    client.post(f"/api/v1/missoes/{mid}/cancelar", json={"confirmar": True}, headers=H)
+    p = client.get("/api/v1/missoes/placar?dias=7").json()
+    assert p["dias"] == 7 and p["canceladas"] >= 1 and p["entregues"] == 0 and p["horas_ate_entregar"] is None
+    assert client.get("/api/v1/missoes/placar?dias=0").status_code == 422
+
+
 def test_token_le_mas_nao_cria(client: Any) -> None:
     c = client.container
     login(client)

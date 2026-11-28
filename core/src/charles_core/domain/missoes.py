@@ -488,3 +488,48 @@ def conflitos(arquivos_por_missao: Mapping[int, Iterable[str]]) -> list[Conflito
         for arq in set(arquivos):
             quem.setdefault(arq, set()).add(mid)
     return [Conflito(arq, tuple(sorted(ids))) for arq, ids in sorted(quem.items()) if len(ids) > 1]
+
+
+@dataclass(frozen=True, slots=True)
+class Placar:
+    """MIS-16: só contagens da linha do tempo real das missões (nada estimado)."""
+
+    entregues: int
+    canceladas: int
+    revertidas: int
+    ajustes: int  # "pedir ajuste" na revisão = retrabalho
+    replanejamentos: int
+    pausas_automaticas: int
+    horas_ate_entregar: float | None  # mediana, criada → aceita, das entregues no período
+
+
+def montar_placar(eventos: Iterable[Mapping[str, object]]) -> Placar:
+    """`eventos` em ordem (como `eventos_desde`). Reverter também conta como cancelada (é o mesmo
+    estado final); o placar mostra as duas para dar para separar."""
+    conta: dict[str, int] = {}
+    criada: dict[object, datetime] = {}
+    duracoes: list[float] = []
+    for e in eventos:
+        tipo = str(e["tipo"])
+        conta[tipo] = conta.get(tipo, 0) + 1
+        em = e["em"]
+        if not isinstance(em, datetime):
+            continue
+        if tipo == "criada":
+            criada[e["missao_id"]] = em
+        elif tipo == V.ACEITAR.value and e["missao_id"] in criada:
+            duracoes.append((em - criada[e["missao_id"]]).total_seconds() / 3600)
+    duracoes.sort()
+    mediana = None
+    if duracoes:
+        meio = len(duracoes) // 2
+        mediana = duracoes[meio] if len(duracoes) % 2 else (duracoes[meio - 1] + duracoes[meio]) / 2
+    return Placar(
+        entregues=conta.get(V.ACEITAR.value, 0),
+        canceladas=conta.get(V.CANCELAR.value, 0) + conta.get(V.REVERTER.value, 0),
+        revertidas=conta.get(V.REVERTER.value, 0),
+        ajustes=conta.get(V.AJUSTAR.value, 0),
+        replanejamentos=conta.get(V.REPLANEJAR.value, 0),
+        pausas_automaticas=conta.get("pausa_automatica", 0),
+        horas_ate_entregar=round(mediana, 1) if mediana is not None else None,
+    )

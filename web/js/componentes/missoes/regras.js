@@ -160,6 +160,33 @@ export function candidatasADependencia(arestas, missoes, mid) {
   return (missoes ?? []).filter((m) => m.id !== mid && !ja.has(m.id) && m.estado !== "cancelada" && !alcanca(arestas ?? [], m.id, mid));
 }
 
+/** GET /missoes/placar → pares [rótulo, valor] para a tela. */
+export function linhasDoPlacar(p) {
+  return [
+    ["Entregues", String(p.entregues)],
+    ["Canceladas", p.revertidas ? `${p.canceladas} (${p.revertidas} revertida(s))` : String(p.canceladas)],
+    ["Ajustes pedidos (retrabalho)", String(p.ajustes)],
+    ["Planos refeitos", String(p.replanejamentos)],
+    ["Pausas automáticas", String(p.pausas_automaticas)],
+    ["Até entregar (mediana)", p.horas_ate_entregar == null ? "n/d" : `${String(p.horas_ate_entregar).replace(".", ",")} h`],
+  ];
+}
+
+/** Dias de GET /agentes/uso → uma linha por agente, somada, mais ativo primeiro. Tokens: n/d. */
+export function usoPorAgente(dias) {
+  const por = new Map();
+  for (const d of dias ?? []) {
+    const a = por.get(d.agente) ?? { acoes: 0, permissoes: 0, minutos: 0 };
+    a.acoes += d.acoes;
+    a.permissoes += d.permissoes;
+    a.minutos += d.minutos_ativo;
+    por.set(d.agente, a);
+  }
+  return [...por.entries()]
+    .sort((x, y) => y[1].acoes - x[1].acoes || x[0].localeCompare(y[0]))
+    .map(([nome, a]) => [nome, String(a.acoes), String(a.permissoes), String(Math.round(a.minutos)), "n/d"]);
+}
+
 /** "hoje 08:00", "amanhã 08:00" ou "seg 02/12 08:00" (hora local da janela). */
 export function quandoAgenda(data, agora) {
   const hhmm = `${String(data.getHours()).padStart(2, "0")}:${String(data.getMinutes()).padStart(2, "0")}`;

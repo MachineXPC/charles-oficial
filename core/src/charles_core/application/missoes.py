@@ -31,9 +31,11 @@ from ..domain.missoes import (
     EstadoMissao,
     EventoMissao,
     Missao,
+    Placar,
     ResumoMissoes,
     conflitos,
     criaria_ciclo,
+    montar_placar,
     montar_relatorio,
     montar_tarefa,
     problema,
@@ -140,6 +142,10 @@ class MissoesService:
                 continue
             por_missao[m.id] = [a.caminho for a in diff.arquivos]
         return conflitos(por_missao), sem_leitura
+
+    def placar(self, dias: int) -> Placar:
+        """MIS-16: os últimos `dias` da linha do tempo (até 5000 eventos; só lê, só quando pedem)."""
+        return montar_placar(self._repo.eventos_desde(self._clock.now() - timedelta(days=dias), 5000))
 
     def plano_aprovado(self, mid: int) -> bool:
         return bool(self._repo.plano(mid))

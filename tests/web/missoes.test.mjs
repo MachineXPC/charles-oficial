@@ -3,6 +3,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  linhasDoPlacar,
+  usoPorAgente,
   quandoAgenda,
   itensDoRadar,
   candidatasADependencia,
@@ -144,6 +146,19 @@ test("feito sozinho = só o que o modo resolveu", () => {
   assert.deepEqual(feitasSozinho(ds).map((d) => d.id), [1]);
   assert.equal(progresso(["a", "b"], 1), "1/2 passos");
   assert.equal(progresso([], 0), "sem plano");
+});
+
+test("placar: linhas das missões e uso somado por agente (tokens n/d)", () => {
+  const l = Object.fromEntries(linhasDoPlacar({ entregues: 3, canceladas: 2, revertidas: 1, ajustes: 1, replanejamentos: 0, pausas_automaticas: 4, horas_ate_entregar: 2.5 }));
+  assert.equal(l.Canceladas, "2 (1 revertida(s))");
+  assert.equal(l["Até entregar (mediana)"], "2,5 h");
+  assert.equal(Object.fromEntries(linhasDoPlacar({ entregues: 0, canceladas: 0, revertidas: 0, ajustes: 0, replanejamentos: 0, pausas_automaticas: 0, horas_ate_entregar: null }))["Até entregar (mediana)"], "n/d");
+  const dias = [
+    { agente: "api", acoes: 10, permissoes: 2, minutos_ativo: 5.4 },
+    { agente: "web", acoes: 30, permissoes: 1, minutos_ativo: 20 },
+    { agente: "api", acoes: 25, permissoes: 0, minutos_ativo: 4.4 },
+  ];
+  assert.deepEqual(usoPorAgente(dias), [["api", "35", "2", "10", "n/d"], ["web", "30", "1", "20", "n/d"]]);
 });
 
 test("agenda: hoje, amanhã ou dia da semana com data", () => {

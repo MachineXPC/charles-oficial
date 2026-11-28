@@ -23,6 +23,7 @@ from charles_core.domain.missoes import (
     dentro_do_horario,
     em_loop,
     fora_da_coleira,
+    montar_placar,
     montar_tarefa,
     problema,
     transicao,
@@ -169,6 +170,27 @@ def test_loop_trava_e_estouro() -> None:
     assert "100 ações" in (problema(m, muitas, T0, timedelta()) or "")
     # sem agente trabalhando, nada a detectar
     assert problema(_missao(E.EM_REVISAO), iguais, T0 + timedelta(hours=5), timedelta(hours=5)) is None
+
+
+def test_placar_so_conta_o_que_aconteceu() -> None:
+    t0 = datetime(2026, 11, 1, tzinfo=UTC)
+    ev = [
+        {"missao_id": 1, "tipo": "criada", "em": t0},
+        {"missao_id": 1, "tipo": "ajustar", "em": t0 + timedelta(hours=1)},
+        {"missao_id": 1, "tipo": "aceitar", "em": t0 + timedelta(hours=2)},
+        {"missao_id": 2, "tipo": "criada", "em": t0},
+        {"missao_id": 2, "tipo": "aceitar", "em": t0 + timedelta(hours=4)},
+        {"missao_id": 3, "tipo": "aceitar", "em": t0 + timedelta(hours=9)},  # criada fora da janela: sem duração
+        {"missao_id": 4, "tipo": "reverter", "em": t0},
+        {"missao_id": 5, "tipo": "cancelar", "em": t0},
+        {"missao_id": 6, "tipo": "pausa_automatica", "em": t0},
+        {"missao_id": 6, "tipo": "replanejar", "em": t0},
+    ]
+    p = montar_placar(ev)
+    assert (p.entregues, p.canceladas, p.revertidas, p.ajustes) == (3, 2, 1, 1)
+    assert (p.replanejamentos, p.pausas_automaticas) == (1, 1)
+    assert p.horas_ate_entregar == 3.0  # mediana de 2 h e 4 h
+    assert montar_placar([]).horas_ate_entregar is None
 
 
 def test_ciclos_de_dependencia() -> None:

@@ -168,6 +168,10 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   ligadas e os resumos do agendador, ordenados pela próxima vez — `proxima_ocorrencia` pura no
   domínio; componente com "hoje/amanhã/dia" e clique que abre a missão-modelo; passo no smoke —
   **não rodado**).
+- 8u feito (MIS-16 placar: `montar_placar` puro sobre a linha do tempo real — entregues,
+  canceladas/revertidas, ajustes (retrabalho), planos refeitos, pausas automáticas, mediana
+  criada→aceita; `GET /missoes/placar?dias=` (`missoes:read`); componente com a tabela de uso por
+  agente (tokens "n/d"). Fica na direita da Missão 3 telas).
 - **Próximo passo exato (precisa do Daniel / de navegador):** seguir o roteiro de Bloqueios →
   "Virada para a V3": instalar o Chromium do Playwright, `make demo` + `make smoke`, corrigir o que
   falhar, medir o RSS do Core (repouso e com 16 SSE + 3 agentes), e só então trocar o padrão `ui`
@@ -275,6 +279,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 | OFI-01 / OFI-02 (V2) | ★ | editor e terminal do Claude embutidos na V3 — iframes reais **não validados** (precisam do Caddy + code-server/ttyd) | Etapa 8o |
 | NUC-20 | ★ | Infra da V2 (nós, histórico, serviços, internet, armazenamento, conexões, alertas) dentro da V3 — **não validada no navegador** | Etapa 8q |
 | NUC-05 / NUC-09 tela | ★/● | auditoria com filtros + conferir/exportar a caixa-preta — **não validada no navegador** | Etapa 8r |
+| MIS-16 | ● | placar só com contagens reais (missões 30 dias + uso por agente 7 dias) — tela **não validada no navegador** | Etapa 8u |
 | demais | — | pendente | — |
 
 ## 3. Decisões tomadas
@@ -513,7 +518,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   - MIS-09 equipe com papéis, MIS-10 pipeline de entrega, ~~MIS-11 recorrentes~~ (feito na 8l),
     ~~MIS-12 templates~~ (feito na 8j), ~~MIS-13~~ (feito na 8k; falta comparar com a base da branch, não só o não commitado) conflitos entre missões, MIS-14 mapa de impacto, MIS-15
     (= ensaio, já é o planejar), MIS-16 placar, MIS-17 janela/modo noturno (a coleira já tem
-    horário), ~~MIS-18 modo foco~~ (feito na 8m).
+    horário), ~~MIS-18 modo foco~~ (feito na 8m), ~~MIS-16 placar~~ (feito na 8u).
   - `radar-faixa` e `agenda` da Missão continuam "em construção".
 - **Oficina ● adiados** (para chegar na Missão, que é ★):
   - OFI-02 terminais múltiplos no painel: precisa de `ttyd` por sessão atrás do Caddy com
