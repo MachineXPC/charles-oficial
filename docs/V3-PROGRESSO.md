@@ -56,8 +56,14 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   manifestos; passo novo no smoke — **não rodado**).
 - 4g feito (OFI-19 caixa de ferramentas: JSON, base64 UTF-8, regex, epoch↔ISO, SHA-1/256; só no
   navegador, nada vai à rede; testes em Node).
-- **Próximo passo exato:** OFI-11 console da API (só GET de uma lista fechada de rotas, com a
-  sessão do Daniel, nunca mostra tokens) e depois a **Etapa 5 (MISSÃO)**.
+- 4h feito (OFI-11 console da API: só GET de rotas de leitura de uma lista fechada, sessão do
+  Daniel por cookie HttpOnly, chaves com cara de segredo viram "•••"; testes em Node).
+- **Etapa 4 (Oficina) fechada no código** (falta o smoke no navegador). ● da Oficina adiados:
+  ver Sugestões.
+- **Próximo passo exato:** **Etapa 5 (MISSÃO)**, começando por 5a: migração **017** de missões
+  (`missoes`, `missao_plano`, `missao_eventos`, `missao_relatorios`) + `domain/missoes.py` puro
+  (`Missao`, `EstadoMissao` com os 8 estados da spec 6.4, transições validadas, detector de
+  trava/loop/estouro reaproveitando `Orcamento`/`estourou` da 2f), com testes.
   Pendência transversal: rodar `make demo` + `make smoke` num lugar com Chromium.
 - A busca de **arquivos** (ripgrep em raízes permitidas, parte
   do NUC-11) ficou para depois, atrás de uma porta.
@@ -99,6 +105,8 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 | OFI-08 | ★ | backend: stage/unstage por trecho, status, branches, log, blame, worktrees, commit do Daniel (sem hooks, sem push); falta a tela | Etapa 4d |
 | OFI-07 | ★ | backend: `GET /log` (agente, tipos, texto literal, `depois_de` para ao vivo), sanitizado de novo na saída; falta a tela | Etapa 4c |
 | OFI-05 | ★ | backend: trava = regra negar + aviso + marca no diff (limite do Bash documentado); falta a tela | Etapa 4b |
+| OFI-11 | ● | console da API no front: só GET de lista fechada, segredos escondidos, testado | Etapa 4h |
+| OFI-02/09/13/14/15/16/18/20/21 | ★/● | **adiados** (ver Sugestões); OFI-02 fica atrás do `RuntimeAgentes` (attach pelo comando do "assumir") | — |
 | OFI-19 | ● | caixa de ferramentas no front (sem rede), funções puras testadas | Etapa 4g |
 | OFI-03/04/07/08/10/12 | ★/● | telas feitas (chamar/assumir, Git com stage por trecho e commit com confirmação, log com filtros, inspetor, banco) — **não validadas no navegador** | Etapa 4f |
 | NUC-08 | ● | ensaio = `--permission-mode plan` (documentado: é plano, não simulação) | Etapa 4a |
@@ -276,6 +284,11 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   - CAB-14 cursor compartilhado/travar trecho: depende de OFI-05 (travar arquivos) da etapa 4.
   - CAB-16 preview em `iframe` sandbox: exige mexer na CSP (`frame-src`) com ADR; melhor com o Daniel.
   - CAB-17 checklists de revisão editáveis: dá para fazer como notas com tag `checklist` (2d).
+- **Oficina ● adiados** (para chegar na Missão, que é ★):
+  - OFI-02 terminais múltiplos no painel: precisa de `ttyd` por sessão atrás do Caddy com
+    `forward_auth` (mexe em deploy, R14); por ora o "assumir" devolve o comando `tmux attach`.
+  - OFI-09 conflito assistido, OFI-13 snippets, OFI-14 macros, OFI-15 replay, OFI-16 editor do
+    `core.toml`, OFI-18 SSH/WoL, OFI-20 REPL, OFI-21 benchmarks.
 - Limitar a frequência de `GET /agentes/{nome}/diff` por token (cada leitura roda `git diff`).
 
 ## 7. Bloqueios

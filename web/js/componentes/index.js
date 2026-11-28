@@ -12,6 +12,7 @@ import cartao from "./cartao.js";
 import { CATALOGO } from "./catalogo.js";
 import chamarAgente from "./chamar-agente.js";
 import checkpoints from "./checkpoints.js";
+import consoleApi from "./console-api.js";
 import dbLeitura from "./db-leitura.js";
 import diff from "./diff.js";
 import git from "./git.js";
@@ -34,6 +35,7 @@ const DA_V3 = {
   "db-leitura": dbLeitura,
   "chamar-agente": chamarAgente,
   "caixa-ferramentas": caixaFerramentas,
+  "console-api": consoleApi,
 };
 const PRONTOS = { ...DA_V2, ...DA_V3 };
 
