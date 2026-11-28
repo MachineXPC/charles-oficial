@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="referrer" content="no-referrer">
+  <title>Charles 3.0 · Tela</title>
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/charles.css">
+  <link rel="stylesheet" href="css/tokens.css" data-v3="tokens.css">
+  <link rel="stylesheet" href="css/shell.css" data-v3="shell.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<!-- Charles 3.0 — uma tela da edição 3 telas: /tela.html?s=<missao|cabine|oficina>&t=<esquerda|centro|direita>.
+     O login fica no hub (/); o bloqueio (PIN) funciona aqui mesmo. Nada inline: a CSP do Core proíbe. -->
+<body data-pagina="tela">
+  <div id="boot" class="boot" role="status">
+    <span class="boot__mark">charles</span>
+    <span class="boot__text">Inicializando…</span>
+  </div>
+
+  <section id="lock-card" class="panel lockcard" aria-labelledby="lock-title" hidden>
+    <div class="lockcard__time">
+      <p id="lock-clock" class="lockcard__clock">--:--</p>
+      <p id="lock-date" class="lockcard__date"></p>
+      <h2 id="lock-title" class="sr-only">Painel bloqueado</h2>
+      <p class="lockcard__hint">Bloqueado: agentes, decisões e controles pedem o PIN.</p>
+    </div>
+    <form id="unlock-form" class="lockcard__form" novalidate>
+      <label class="field">
+        <span id="unlock-label" class="field__label">PIN</span>
+        <input id="unlock-secret" type="password" inputmode="numeric" autocomplete="off" maxlength="256" required>
+      </label>
+      <div id="keypad" class="keypad" aria-label="Teclado numérico"></div>
+      <button class="btn btn--primary" type="submit">Desbloquear</button>
+      <p id="unlock-msg" class="form__msg" role="alert" aria-live="assertive"></p>
+      <button id="lock-logout" class="btn btn--ghost btn--small" type="button">Sair desta sessão</button>
+    </form>
+  </section>
+</body>
+</html>

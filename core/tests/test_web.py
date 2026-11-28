@@ -47,7 +47,7 @@ def test_painel_servido_com_csp(client: Any) -> None:
 
 # ------------------------------------------------------------------ V2 (bancada em /)
 def test_v2_paginas_servidas_com_csp(client: Any) -> None:
-    for path in ("/", "/painel.html"):
+    for path in ("/", "/painel.html", "/tela.html"):
         resp = client.get(path)
         assert resp.status_code == 200, path
         csp = resp.headers["content-security-policy"]
@@ -77,7 +77,7 @@ def test_imports_relativos_existem() -> None:
 
 def test_ids_usados_pelos_modulos_existem_na_pagina() -> None:
     """Cada $("id") dos módulos precisa existir no index.html (ou ser criado pelo próprio JS)."""
-    html = (WEB_DIR / "index.html").read_text() + (WEB_DIR / "painel.html").read_text()
+    html = "".join((WEB_DIR / p).read_text() for p in ("index.html", "painel.html", "tela.html"))
     codigo = "\n".join(p.read_text() for p in JS_FILES)
     faltando = []
     for js in JS_FILES:
@@ -101,8 +101,39 @@ def test_redirecionamento_de_volta_so_para_os_paineis() -> None:
     assert regra is not None
     voltar = re.compile(regra.group(1).replace("\\/", "/"))
     assert voltar.fullmatch("/painel.html?p=decisoes")
-    for ruim in ("//exemplo.com", "https://exemplo.com/painel.html?p=x", "/painel.html?p=x&y=1", "/../api", "/"):
+    assert voltar.fullmatch("/tela.html?s=cabine&t=direita")
+    for ruim in (
+        "//exemplo.com",
+        "https://exemplo.com/painel.html?p=x",
+        "/painel.html?p=x&y=1",
+        "/../api",
+        "/",
+        "/tela.html?s=cabine&t=direita&x=1",
+        "/tela.html?s=autonomo&t=centro",
+        "/tela.html?t=centro&s=cabine",
+        "//tela.html?s=cabine&t=centro",
+    ):
         assert not voltar.fullmatch(ruim), ruim
+
+
+def test_tela_v3_servida_com_csp(client: Any) -> None:
+    resp = client.get("/tela.html?s=cabine&t=centro")
+    assert resp.status_code == 200 and 'data-pagina="tela"' in resp.text
+    assert "'unsafe-inline'" not in resp.headers["content-security-policy"]
+    for css in ("/css/tokens.css", "/css/shell.css"):
+        assert client.get(css).status_code == 200
+
+
+def test_v3_carrega_cada_sistema_sob_demanda() -> None:
+    """R12: o hub da V2 não importa nada da V3 de forma estática; a V3 e cada manifesto entram por import()."""
+    main = (WEB_DIR / "js" / "main.js").read_text()
+    assert 'import("./shell/v3.js")' in main
+    assert not re.search(r"^import .*shell/", main, re.MULTILINE)
+    v3 = (WEB_DIR / "js" / "shell" / "v3.js").read_text()
+    assert not re.search(r"^import .*sistemas/", v3, re.MULTILINE)
+    for s in ("missao", "cabine", "oficina"):
+        for e in ("1tela", "3telas"):
+            assert (WEB_DIR / "js" / "sistemas" / s / f"manifesto.{e}.js").is_file()
 
 
 def test_enderecos_antigos_da_bancada_redirecionam(client: Any) -> None:

@@ -1,0 +1,48 @@
+// Catálogo dos componentes que um manifesto de layout pode usar (seção 6.2 da spec). Puro (sem DOM):
+// o motor valida os manifestos contra esta lista, inclusive nos testes em Node.
+//   unico  → painel da V2 que usa ids fixos: no máximo uma vez por janela.
+//   etapa  → ainda não existe: a tela mostra um aviso honesto "chega na etapa N".
+
+export const CATALOGO = {
+  // reaproveitados da V2 (já funcionam)
+  decisoes: { titulo: "Esperando você", unico: true },
+  chat: { titulo: "Chat com os agentes", unico: true },
+  agentes: { titulo: "Agentes", unico: true },
+  atividade: { titulo: "Atividade", unico: true },
+  cluster3d: { titulo: "Cluster", unico: true },
+  globo: { titulo: "Globo", unico: true },
+  // novos, ainda por fazer
+  "cartao-pedido": { titulo: "Cartão de pedido", etapa: 3 },
+  plano: { titulo: "Plano de passos", etapa: 2 },
+  passos: { titulo: "Passo a passo", etapa: 3 },
+  diff: { titulo: "Diff por trecho", etapa: 3 },
+  "arvore-marcada": { titulo: "Arquivos que o agente tocou", etapa: 3 },
+  testes: { titulo: "Testes · lint · tipos", etapa: 3 },
+  checkpoints: { titulo: "Checkpoints", etapa: 3 },
+  preview: { titulo: "Preview", etapa: 3 },
+  precedentes: { titulo: "Decisões passadas", etapa: 3 },
+  grafo: { titulo: "Grafo", etapa: 3 },
+  busca: { titulo: "Busca universal", etapa: 2 },
+  notas: { titulo: "Notas e memória", etapa: 2 },
+  editor: { titulo: "Editor", etapa: 4 },
+  terminal: { titulo: "Terminais", etapa: 4 },
+  git: { titulo: "Git", etapa: 4 },
+  log: { titulo: "Log ao vivo", etapa: 4 },
+  inspetor: { titulo: "Inspetor", etapa: 4 },
+  "console-api": { titulo: "Console da API", etapa: 4 },
+  "db-leitura": { titulo: "Banco (somente leitura)", etapa: 4 },
+  "chamar-agente": { titulo: "Chamar agente", etapa: 4 },
+  "caixa-ferramentas": { titulo: "Caixa de ferramentas", etapa: 4 },
+  "kanban-missoes": { titulo: "Quadro de missões", etapa: 5 },
+  "detalhe-missao": { titulo: "Missão aberta", etapa: 5 },
+  gantt: { titulo: "Linha do tempo das missões", etapa: 5 },
+  "relatorio-entrega": { titulo: "Relatórios de entrega", etapa: 5 },
+  "radar-faixa": { titulo: "Radar", etapa: 5 },
+  "feito-sozinho": { titulo: "Feito sozinho (só leitura)", etapa: 5 },
+  agenda: { titulo: "Agenda", etapa: 5 },
+  "resumo-manha": { titulo: "Resumo da manhã", etapa: 5 },
+  placar: { titulo: "Placar de agentes", etapa: 5 },
+  sondas: { titulo: "Sondas", etapa: 6 },
+  alertas: { titulo: "Alertas", etapa: 6 },
+  tarefas: { titulo: "Tarefas e projetos", etapa: 4 },
+};

@@ -379,6 +379,104 @@ const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".
     });
   }
 
+  // ---------------------------------------------------------------- V3 (?ui=v3), etapa 1: esqueleto + barra global
+  const v3 = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
+  await v3.addCookies(await ctx.cookies());
+  const p3 = await v3.newPage();
+  watch(p3, "v3");
+  const barraVisivel = async (p, onde) => {
+    for (const id of ["barra-parar", "barra-chat", "barra-esperando", "barra-selo"]) {
+      if (!(await p.locator(`#${id}`).isVisible())) throw new Error(`${onde}: #${id} não está visível (R1)`);
+    }
+    const sobra = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    if (sobra > 0) throw new Error(`${onde}: ${sobra}px de rolagem lateral`);
+  };
+  const sistemaAtual = (s) => p3.waitForSelector(`#barra-selo[data-sistema='${s}']`, { timeout: 15000 });
+  const trocarSistema = async (s, comPin) => {
+    await p3.click("#barra-modo");
+    await p3.click(`[data-item='modo-${s}']`);
+    if (comPin) {
+      await p3.waitForSelector("#pin-dialog[open]", { timeout: 3000 });
+      await p3.fill("#pin-segredo", password);
+      await p3.click("#pin-dialog button[type=submit]");
+    }
+    await sistemaAtual(s);
+  };
+  await step("V3: hub com barra global (PARAR, chat, fila, selo) e palco", async () => {
+    await p3.goto(`${base}/?ui=v3`);
+    await sistemaAtual("cabine");
+    await p3.waitForSelector(".v3-aba[aria-selected='true']");
+    await barraVisivel(p3, "cabine 1 tela");
+    await p3.screenshot({ path: `${out}/10-v3-cabine.png` });
+  });
+  await step("V3: Ctrl+K abre a paleta e executa uma visão", async () => {
+    await p3.keyboard.press("Control+K");
+    await p3.waitForSelector("#paleta[open]", { timeout: 3000 });
+    await p3.fill("#paleta-busca", "ir para agentes");
+    await p3.keyboard.press("Enter");
+    await p3.waitForSelector("#visao-agentes:not([hidden])", { timeout: 3000 });
+  });
+  await step("V3: PARAR pausa todos no demo e retomar volta", async () => {
+    await p3.click("#barra-parar");
+    await p3.waitForSelector(".parar.is-ativo", { timeout: 8000 });
+    await p3.click(".parar__mais");
+    await p3.click("[data-item='retomar-todos']");
+    await p3.waitForSelector(".parar:not(.is-ativo)", { timeout: 8000 });
+  });
+  await step("V3: chat do Charles só propõe (/parar vira botão de confirmação)", async () => {
+    await p3.fill("#barra-chat", "/parar");
+    await p3.press("#barra-chat", "Enter");
+    await p3.waitForSelector("[data-proposta='parar-tudo']", { timeout: 3000 });
+    if (await p3.locator(".parar.is-ativo").count()) throw new Error("o chat agiu sem confirmação");
+    await p3.click(".barra__acoes button:has-text('Cancelar')");
+  });
+  await step("V3: trocar de sistema — Oficina sem PIN, Missão com PIN, volta para Cabine", async () => {
+    await trocarSistema("oficina", false);
+    await barraVisivel(p3, "oficina 1 tela");
+    await trocarSistema("missao", true);
+    await barraVisivel(p3, "missão 1 tela");
+    await trocarSistema("cabine", false);
+  });
+  for (const [w, hgt] of [[3440, 1440], [2560, 1080], [1366, 768]]) {
+    await step(`V3: 1 tela em ${w}×${hgt} sem rolagem lateral`, async () => {
+      await p3.setViewportSize({ width: w, height: hgt });
+      await p3.goto(`${base}/?ui=v3`);
+      await sistemaAtual("cabine");
+      await barraVisivel(p3, `${w}×${hgt}`);
+      await p3.screenshot({ path: `${out}/11-v3-${w}.png` });
+    });
+  }
+  await step("V3: as 9 telas da edição 3 telas abrem com a barra global", async () => {
+    await p3.setViewportSize({ width: 1920, height: 1080 });
+    for (const s of ["missao", "cabine", "oficina"]) {
+      for (const t of ["esquerda", "centro", "direita"]) {
+        await p3.goto(`${base}/tela.html?s=${s}&t=${t}`);
+        await p3.waitForSelector(`.v3-grade[data-tela='${t}']`, { timeout: 8000 });
+        await barraVisivel(p3, `${s}/${t}`);
+      }
+    }
+    await p3.screenshot({ path: `${out}/12-v3-tela.png` });
+  });
+  await step("V3: pânico trava as janelas; desbloquear e retomar pedem o PIN", async () => {
+    await p3.goto(`${base}/?ui=v3`);
+    await sistemaAtual("cabine");
+    await p3.click(".parar__mais");
+    await p3.click("[data-item='panico']");
+    await p3.waitForSelector("#lock-card:not([hidden])", { timeout: 8000 });
+    await page.waitForSelector("#lock-card:not([hidden])", { timeout: 25000 });
+    await p3.fill("#unlock-secret", password);
+    await p3.press("#unlock-secret", "Enter");
+    await p3.waitForSelector("#lock-card[hidden]", { state: "attached", timeout: 8000 });
+    await p3.click(".parar__mais");
+    await p3.click("[data-item='retomar-todos']");
+    await p3.waitForSelector("#pin-dialog[open]", { timeout: 3000 });
+    await p3.fill("#pin-segredo", password);
+    await p3.click("#pin-dialog button[type=submit]");
+    await p3.waitForSelector(".parar:not(.is-ativo)", { timeout: 8000 });
+    await page.waitForSelector("#lock-card[hidden]", { state: "attached", timeout: 25000 });
+  });
+  await v3.close();
+
   await step("nenhum 'null'/'undefined'/'NaN' escrito na tela", async () => {
     await visao("bancada");
     await semTextoQuebrado(page);

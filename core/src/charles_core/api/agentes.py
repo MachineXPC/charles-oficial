@@ -50,8 +50,9 @@ def listar(_: AgentesRead, container: ContainerDep) -> dict[str, Any]:
 
 @agentes_router.get("/agentes/resumo")
 def resumo(_: StatusRead, container: ContainerDep) -> dict[str, Any]:
-    """Só contagens: aparece até no modo vitrine (a faixa "N esperando você")."""
-    return presenters.resumo_agentes(container.agentes.resumo())
+    """Só contagens e o modo: aparece até no modo vitrine (a faixa "N esperando você" e o selo do
+    sistema atual ficam em toda janela, regra R1). O modo não é segredo; o que os agentes fazem é."""
+    return {**presenters.resumo_agentes(container.agentes.resumo()), "modo": container.agentes.modo.value}
 
 
 @agentes_router.get("/agentes/decisoes")

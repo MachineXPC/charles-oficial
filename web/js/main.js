@@ -59,12 +59,30 @@ const VISOES = [
 const SENSIVEIS = new Set(["bancada", "terminal", "editor", "tarefas", "projetos"]);
 
 // Depois do login/desbloqueio, um satélite que mandou para cá volta para a própria janela.
-// Só caminhos dos painéis são aceitos: nada de redirecionar para outro site.
-const VOLTAR_RE = /^\/painel\.html\?p=[a-z]{1,20}$/;
+// Só caminhos FIXOS são aceitos (painéis soltos e as telas da V3 com valores de lista fechada):
+// nada de redirecionar para outro site.
+const VOLTAR_RE = /^\/(painel\.html\?p=[a-z]{1,20}|tela\.html\?s=(missao|cabine|oficina)&t=(esquerda|centro|direita))$/;
 
 function destinoVoltar() {
   const v = new URLSearchParams(location.search).get("voltar");
   return v && VOLTAR_RE.test(v) ? v : null;
+}
+
+// Interface V3 (em construção até a etapa 8): ?ui=v3 liga nesta janela, ?ui=v2 força a V2; sem
+// parâmetro, vale a preferência "ui" do servidor (padrão v2).
+async function querV3() {
+  const pedida = new URLSearchParams(location.search).get("ui");
+  if (pedida === "v3" || pedida === "v2") return { v3: pedida === "v3", prefs: await lerPreferencias() };
+  const prefs = await lerPreferencias();
+  return { v3: prefs?.ui === "v3", prefs };
+}
+
+async function lerPreferencias() {
+  try {
+    return await api("/api/v1/preferencias");
+  } catch {
+    return null;
+  }
 }
 
 function icone(nome) {
@@ -134,7 +152,35 @@ async function iniciarHub() {
     location.replace(destinoVoltar());
     return;
   }
+  const { v3, prefs } = await querV3();
+  if (v3) {
+    const { montarV3 } = await import("./shell/v3.js");
+    await montarV3({ me, pagina: "hub", prefs });
+    return;
+  }
   montarHub(me);
+}
+
+// ------------------------------------------------------------------ tela da edição 3 telas (V3)
+async function iniciarTela() {
+  try {
+    await api("/api/v1/auth/me");
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) {
+      location.replace(`/?voltar=${encodeURIComponent(location.pathname + location.search)}`);
+      return;
+    }
+    $("boot").querySelector(".boot__text").textContent = "Sem conexão com o Charles Core. Tentando de novo…";
+    setTimeout(iniciarTela, 5000);
+    return;
+  }
+  const { lerTela } = await import("./shell/edicao.js");
+  if (!lerTela(location.search)) {
+    $("boot").querySelector(".boot__text").textContent = "Tela desconhecida. Use /tela.html?s=missao|cabine|oficina&t=esquerda|centro|direita.";
+    return;
+  }
+  const { montarV3 } = await import("./shell/v3.js");
+  await montarV3({ me: null, pagina: "tela", prefs: await lerPreferencias() });
 }
 
 function montarHub(me) {
@@ -419,8 +465,14 @@ function montarPainel() {
     relogio(),
   );
   $("slot").replaceChildren(painel.montar(store, { popout: false }));
-  store.iniciar();
+  // V3 ligada: a barra global (PARAR, chat, fila, selo) também fica neste monitor (regra R1).
+  querV3().then(async ({ v3, prefs }) => {
+    if (v3) (await import("./shell/v3.js")).barraNoPainel(store, prefs);
+    store.iniciar();
+  });
 }
 
-if (document.body.dataset.pagina === "hub") iniciarHub();
+const PAGINA = document.body.dataset.pagina;
+if (PAGINA === "hub") iniciarHub();
+else if (PAGINA === "tela") iniciarTela();
 else montarPainel();

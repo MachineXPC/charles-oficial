@@ -449,7 +449,11 @@ def test_api_vitrine_ve_so_a_contagem(client: Any) -> None:
     assert client.post("/api/v1/auth/lock", headers={"Origin": ORIGIN}).status_code == 200
     assert client.get("/api/v1/agentes").status_code == 423
     assert client.get("/api/v1/agentes/decisoes").status_code == 423
-    assert client.get("/api/v1/agentes/resumo").json()["esperando"] == 3
+    resumo = client.get("/api/v1/agentes/resumo").json()
+    assert resumo["esperando"] == 3
+    # V3 (R1): o selo do sistema aparece até bloqueado; só o modo, nada do que os agentes fazem.
+    assert resumo["modo"] == "copiloto"
+    assert set(resumo) == {"ativos", "esperando", "mais_antiga_em", "modo"}
 
 
 def test_hook_relata_e_segredo_nao_aparece(client: Any) -> None:

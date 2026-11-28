@@ -554,6 +554,30 @@ modo vitrine); 3) casca de app em tela cheia (Electron) com hub e satélites; 4)
 mais arriscada (aprovar comandos pelo painel) só vem depois de a leitura estar provada. *Descartado:*
 escrever um editor ou um SO próprios.
 
+**ADR-23 — V3: PARAR por pausa cooperativa no hook, não por matar o processo.**
+*Contexto:* o Daniel precisa parar qualquer agente na hora, de qualquer janela, e o Charles ainda não
+controla o processo do Claude Code (o runtime em tmux é da etapa 4). *Decisão:* o Core guarda o
+comando por agente (`seguir|pausar|encerrar`, migração 009); um hook **síncrono e leve** em
+`PreToolUse` (`charles_hook.py --pausa`, 1,5 s de limite) pergunta antes de cada ferramenta e, se
+pausado, recusa a ferramenta com uma mensagem clara; o `Stop` mantém o agente parado. Se o Core cair,
+o hook **não trava** o agente (mesma filosofia da V2). Quando houver runtime real, ele também manda
+`Esc`/`C-c` para parada imediata. *Custo:* uma chamada HTTP local por ferramenta (latência a medir no
+hardware) e a pausa vale na **próxima** ferramenta, não no meio de uma. *Descartado:* `kill` do
+processo (perde o contexto da sessão) e consultar só no `Stop` (o agente pode fazer muita coisa antes).
+
+**ADR-24 — V3: nomes Missão/Cabine/Oficina só na interface; telas como manifestos declarativos.**
+*Contexto:* 3 sistemas × 2 edições (1 tela e 3 telas, esta com 3 telas cada) = 12 telas diferentes,
+num front sem build. *Decisão:* (a) a API, o banco e o `core.toml` continuam com
+`autonomo|copiloto|manual` (compatibilidade com o hook, o MCP e a V2); o mapeamento para os nomes
+fica num lugar só (`web/js/shell/edicao.js`); (b) cada tela é um **manifesto** (objeto ES: grade,
+componentes por área, visões do palco, densidade) e um **motor** (`shell/layout.js` + `motor.js`)
+só interpreta; um teste em Node valida os 12 manifestos (áreas, componentes conhecidos, painéis da V2
+no máximo uma vez por janela). A grade escolhe cheia/compacta/estreita pela largura do **contêiner**;
+abaixo de 1200 px o palco fica sozinho e os outros painéis abrem por cima (a única "gaveta"). A V3
+inteira e cada manifesto entram por `import()` só quando ligados (`?ui=v3` ou preferência `ui`).
+*Descartado:* um app por sistema (6× o código e as correções), framework de front com build (quebra a
+regra de CSP/sem build e aumenta a cadeia de dependências).
+
 ## 6. Como testamos
 
 | Nível | O que cobre |

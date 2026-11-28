@@ -75,7 +75,14 @@ export default {
           type: "button",
           "aria-expanded": String(aberto),
           "aria-controls": id,
-          on: { click: () => alternar(a.nome) },
+          "data-agente": a.nome,
+          on: {
+            click: () => {
+              alternar(a.nome);
+              // V3: o agente clicado vira o "selecionado" (escopo do PARAR, destino do chat) em todas as janelas.
+              window.dispatchEvent(new CustomEvent("charles:selecionar", { detail: { tipo: "agente", id: a.nome } }));
+            },
+          },
         },
         insignia(a.nome),
         h("span", { class: "nm", text: a.nome }),

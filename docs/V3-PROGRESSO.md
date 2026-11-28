@@ -7,12 +7,13 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 ## 1. Etapa atual e próximo passo exato
 
 - **Etapa 0 concluída** (regra de risco sem IA, NUC-06).
-- **Etapa 1 em andamento.** Feito: 1a (versão 3.0.0 + PARAR no backend), 1b (preferências no
-  servidor), 1c (`web/css/tokens.css` + teste de contraste em Node).
-- **Próximo passo exato:** 1d — shell V3 no front (`web/js/shell/`: `acoes.js`, `paleta.js`,
-  `barra.js`, `preferencias.js`, `edicao.js`, `layout.js`, `roteador.js`, `selecao.js`,
-  `atalhos.js`), `web/css/shell.css`, flag `?ui=v3` no hub, `tela.html` e barra global no
-  `painel.html`; depois os manifestos-esqueleto dos 3 sistemas × 2 edições e o smoke da etapa 1.
+- **Etapa 1 feita no código** (1a backend do PARAR, 1b preferências, 1c tokens, 1d shell V3), mas
+  **não fechada**: o `make smoke` (Chromium) não pôde rodar nesta sessão (ver Bloqueios). Os passos
+  V3 já estão escritos em `scripts/dev/smoke.cjs`.
+- **Próximo passo exato:** (1) com acesso a um Chromium, rodar `make demo` + `make smoke` e
+  corrigir o que falhar na V3 (é a primeira vez que o shell roda num navegador); (2) seguir para a
+  **Etapa 2** — começar pelo plano de passos (`Passo` com origem agente|daniel + API) e a
+  caixa-preta (migração **010**, cadeia de hash).
 
 ## 2. Funções
 
@@ -24,6 +25,11 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 | NUC-07 | ★ | matriz de PIN do modo feita no backend (só ir para o autônomo pede PIN) | Etapa 1a |
 | NUC-30 | ★ | backend de preferências feito (lista fechada, SSE) | Etapa 1b |
 | R5/tokens | ★ | `tokens.css` + teste de contraste 4,5:1 nos dois temas | Etapa 1c |
+| NUC-01/02 | ★ | barra global com PARAR ▾ (pausar, retomar, encerrar, pânico), Esc Esc, Ctrl+Shift+. / P — **não validado no navegador** | Etapa 1d |
+| NUC-03 | ★ | chat do Charles na barra: parser puro testado; só propõe (botão Confirmar) | Etapa 1d |
+| NUC-04 | ★ | paleta Ctrl+K: busca difusa testada, recentes no servidor | Etapa 1d |
+| NUC-29 | ★ | seleção compartilhada entre janelas (BroadcastChannel) | Etapa 1d |
+| NUC-33 | ★ | edições 1 tela / 3 telas, `tela.html`, 12 manifestos-esqueleto validados em Node | Etapa 1d |
 | demais | — | pendente | — |
 
 ## 3. Decisões tomadas
@@ -39,11 +45,25 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   do hook); a demo usa `RuntimeFalso`.
 - 1c — Teste de contraste lê o próprio `tokens.css` (mudar uma cor sem conferir quebra o teste).
   Testes do front V3 ficam em `tests/web/*.test.mjs` e rodam em `make test`.
+- 1d — O sistema na tela **segue o modo** (trocar modo recarrega as janelas no sistema novo); a
+  `tela.html` com outro sistema é redirecionada. ADR-24.
+- 1d — `/agentes/resumo` passou a trazer `modo` (o selo aparece até bloqueado, R1). Campo novo,
+  nada removido (R6).
+- 1d — Seleção entre janelas por `BroadcastChannel` (estado de tela, não do servidor).
+- 1d — `VOLTAR_RE` aceita também `/tela.html?s=<lista>&t=<lista>` (valores fixos, nada mais).
+- 1d — Bloqueado, a barra fica visível mas PARAR pede para desbloquear (R3 vence: controle só no
+  painel desbloqueado). **Confirmar com o Daniel**: ele pode preferir PARAR funcionando mesmo
+  bloqueado (exigiria um escopo de "só pausar" no modo vitrine).
+- 1d — Componentes que não existem ainda aparecem como "Em construção: etapa N" (catálogo em
+  `web/js/componentes/catalogo.js`).
+- 1d — Teste `tests/web/modulos.test.mjs` carrega todos os módulos do front em Node com DOM falso:
+  pega erro de sintaxe e import inexistente sem navegador.
 
 ## 4. Linha de base
 
 - Antes da V3: 481 testes Python passando, 14 pulados (~28 s); `node --test` 7 passando.
 - Após 1c: 502 testes Python passando, 14 pulados (~29 s); `node --test` 12 passando.
+- Após 1d: 504 Python passando, 14 pulados (~29 s); `node --test` 33 passando.
 - RSS do Core e bytes do hub: **não medidos ainda**.
 
 ## 5. NÃO VALIDADO
@@ -51,6 +71,11 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - `make smoke` (Chromium) não foi rodado após a Etapa 0; textos do modo mudaram em `main.js`.
 - Comportamento real do `PermissionRequest` do Claude Code para leitura.
 - Hook `--pausa` com o Claude Code real (latência por chamada não medida).
+- **Todo o shell V3 no navegador** (barra, paleta, menus, grade, palco, bloqueio, `tela.html`,
+  barra no `painel.html`): só verificado por testes em Node (regras puras + carga dos módulos).
+  Os passos V3 do smoke foram escritos mas não rodados.
+- Retomar após pânico: se o Daniel cancelar a janela do PIN, a ação fica pendente em silêncio (sem
+  efeito, mas sem aviso) — revisar quando o smoke rodar.
 
 ## 6. Sugestões
 
@@ -60,3 +85,8 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 
 - Sessão não interativa: comandos com `python3 - <<EOF`, `pytest` direto e redirecionamentos pedem
   aprovação; usar `make` e as ferramentas de edição.
+- **Sem navegador para o `make smoke`**: não há Chromium no sistema e baixar o do Playwright
+  (`playwright install chromium`) pede aprovação, que esta sessão não interativa não consegue. O
+  pacote `playwright` foi instalado só em `/tmp/charles-pw` (fora do repositório). Para destravar:
+  `npx playwright install chromium` e rodar `make demo` + `make smoke`.
+- `make demo` pede para criar o usuário de forma interativa na primeira vez.

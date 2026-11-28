@@ -22,7 +22,12 @@ export const FONTES = {
   storage: { url: "/api/v1/storage", cada: 30_000, escopo: "status:read" },
   tasks: { url: "/api/v1/tasks", cada: 30_000, escopo: "tasks:read" },
   mensagens: { url: "/api/v1/agentes/mensagens?limite=40", topicos: ["mensagens"], cada: 60_000, escopo: "agentes:read" },
+  // V3: estado do PARAR (pausas, pânico) e preferências do painel (tema, edição, atalhos…)
+  controle: { url: "/api/v1/agentes/controle/estado", topicos: ["controle"], cada: 30_000, escopo: "agentes:read" },
+  preferencias: { url: "/api/v1/preferencias", topicos: ["preferencias"], cada: 300_000, escopo: "status:read" },
 };
+
+const TOPICOS_SSE = ["agentes", "decisoes", "atividade", "mensagens", "controle", "preferencias"];
 
 const SEM_SSE_CADA = 10_000; // sem o fluxo ao vivo, as fontes dos agentes são consultadas mais vezes
 
@@ -160,7 +165,7 @@ export class Store {
       this.setVivo("ao-vivo");
       this.recarregarTudo(); // pode ter perdido avisos enquanto estava desconectado
     });
-    for (const topico of ["agentes", "decisoes", "atividade", "mensagens"]) {
+    for (const topico of TOPICOS_SSE) {
       es.addEventListener(topico, () => {
         for (const f of this.fontes) if (FONTES[f].topicos?.includes(topico)) this.agendar(f, 0);
       });
