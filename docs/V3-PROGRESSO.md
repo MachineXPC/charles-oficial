@@ -110,6 +110,10 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   "da última vez você…" da decisão que espera + regras ensinadas com criar/ativar/apagar, o
   formulário só oferece perguntar/negar (R2). Cabine 1 tela ganhou a visão "Notas". Passo no
   smoke — **não rodado**).
+- 8g feito (NUC-11 arquivos: `BuscaArquivosPort`; `rg --json --fixed-strings` se houver `rg`,
+  senão leitor em Python com os mesmos limites; demo fixa; `GET /busca/arquivos` só no painel
+  desbloqueado; raízes = `repositorios` + `raizes_git`; ocultos/chaves/`secret` filtrados no
+  domínio; linha sanitizada; opção "arquivos" no componente `busca`). **NUC-11 completo no código.**
 - **Próximo passo exato (precisa do Daniel / de navegador):** seguir o roteiro de Bloqueios →
   "Virada para a V3": instalar o Chromium do Playwright, `make demo` + `make smoke`, corrigir o que
   falhar, medir o RSS do Core (repouso e com 16 SSE + 3 agentes), e só então trocar o padrão `ui`
@@ -139,8 +143,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - **Conclusão:** não dá para marcar o Charles 3.0 como concluído — faltam o smoke no navegador, a
   virada para a V3, a etapa 6 e a validação no hardware.
   Pendência transversal: rodar `make demo` + `make smoke` num lugar com Chromium.
-- A busca de **arquivos** (ripgrep em raízes permitidas, parte
-  do NUC-11) ficou para depois, atrás de uma porta.
+- A busca de **arquivos** (parte do NUC-11) foi feita na 8g.
 
 ## 2. Funções
 
@@ -203,6 +206,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 | NUC-11 tela | ★ | componente `busca` (fontes do índice; arquivos ainda não) — **não validado no navegador** | Etapa 8e |
 | NUC-12 tela | ● | componente `notas` (promover/rejeitar sugestões, contexto, apagar) — **não validado no navegador** | Etapa 8f |
 | CAB-08/09 tela | ● | componente `precedentes` (precedentes + regras perguntar/negar) — **não validado no navegador** | Etapa 8f |
+| NUC-11 arquivos | ★ | busca literal nas raízes (rg ou Python), só painel, segredos filtrados; rg real **não validado** (não instalado aqui) | Etapa 8g |
 | demais | — | pendente | — |
 
 ## 3. Decisões tomadas
@@ -362,6 +366,8 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   para a etapa 8).
 - Após 8a: 632 Python, `node --test` 76 passando.
 - Após 8d: 632 Python, `node --test` 84 passando. Front novo: ~4 KB de JS (plano) + ~5 KB de regras.
+- Após 8g: 662 Python passando, 15 pulados (~60 s; o pulado novo é o teste com `rg` real),
+  `node --test` 85 passando.
 - **Peso do front (bytes no disco, sem compressão), medido em 8a:** CSS 55 KB no total
   (`charles.css` + `tokens.css` + `shell.css`); JS da V2 (hub, painéis, views) 156 KB; shell V3
   61 KB; componentes V3 80 KB (agora sob demanda, só os do sistema ativo); manifestos 11 KB (um por
@@ -395,6 +401,9 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - `git_cli.py` nas worktrees reais dos agentes (dono diferente do Core → o git pode exigir
   `safe.directory`; permissão de escrita do usuário do Core na worktree).
 - Resumo dos agentes chegando num bot de Telegram real (testado só o texto e o agendamento).
+- `BuscaArquivosRg` com o `rg` real (só o leitor do `--json` é testado, com amostras; o teste de
+  ponta a ponta roda sozinho quando o `rg` existir). Desempenho das duas buscas num repositório
+  grande no T110.
 - Retomar após pânico: se o Daniel cancelar a janela do PIN, a ação fica pendente em silêncio (sem
   efeito, mas sem aviso) — revisar quando o smoke rodar.
 

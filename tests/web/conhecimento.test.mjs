@@ -11,6 +11,7 @@ import {
   passosDoTexto,
   pedidoDeNota,
   pedidoDeRegra,
+  rotaDaBusca,
   tagsDoTexto,
   textoDosPassos,
 } from "../../web/js/componentes/conhecimento/regras.js";
@@ -55,6 +56,17 @@ test("consulta da busca: termo obrigatório, fonte e agente só se válidos", ()
   assert.equal(ruim.has("fonte"), false);
   assert.equal(ruim.has("agente"), false);
   assert.equal(new URLSearchParams(consultaDaBusca({ q: "y".repeat(500) })).get("q").length, 200);
+});
+
+test("rota da busca: índice ou arquivos (literal, mínimo 2 caracteres)", () => {
+  assert.equal(rotaDaBusca({ q: "" }), null);
+  assert.match(rotaDaBusca({ q: "deploy", fonte: "nota" }), /^\/api\/v1\/busca\?.*fonte=nota/);
+  assert.equal(rotaDaBusca({ q: " a ", fonte: "arquivos" }), null);
+  const url = new URL(rotaDaBusca({ q: "  def \n politica ", fonte: "arquivos", limite: 10 }), "http://x");
+  assert.equal(url.pathname, "/api/v1/busca/arquivos");
+  assert.equal(url.searchParams.get("q"), "def politica");
+  assert.equal(url.searchParams.get("limite"), "10");
+  assert.equal(url.searchParams.has("fonte"), false);
 });
 
 test("tags: minúsculas, sem repetir, avisa as inválidas", () => {

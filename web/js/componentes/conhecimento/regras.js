@@ -54,6 +54,19 @@ export function consultaDaBusca({ q, fonte, agente, limite = 30 } = {}) {
   return p.toString();
 }
 
+/** Fonte especial "arquivos" (busca literal nos repositórios, rota própria, só no painel). Outras
+ * fontes vão para o índice. Texto curto demais para arquivos (menos de 2 letras) ⇒ null. */
+export const ARQUIVOS = "arquivos";
+export function rotaDaBusca({ q, fonte, limite = 30 } = {}) {
+  if (fonte !== ARQUIVOS) {
+    const consulta = consultaDaBusca({ q, fonte, limite });
+    return consulta && `/api/v1/busca?${consulta}`;
+  }
+  const termo = String(q ?? "").trim().split(/\s+/).join(" ");
+  if (termo.length < 2) return null;
+  return `/api/v1/busca/arquivos?${new URLSearchParams({ q: termo.slice(0, 200), limite: String(limite) })}`;
+}
+
 /** "a, B  c,a" → ["a", "b", "c"]; avisa o que não é uma tag válida. */
 export function tagsDoTexto(texto) {
   const tags = [];

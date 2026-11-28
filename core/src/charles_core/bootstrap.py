@@ -4,6 +4,7 @@ Troque um adaptador aqui (ex.: modo demo) sem tocar em domínio, aplicação ou 
 from __future__ import annotations
 
 import logging
+import shutil
 from collections.abc import Callable, Coroutine
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -34,6 +35,7 @@ from .application.passos import PassoAPassoService
 from .application.plano import PlanoService
 from .application.ports import (
     BancoLeituraPort,
+    BuscaArquivosPort,
     ConnectivitySource,
     ExecutorPort,
     GeoLocator,
@@ -69,6 +71,7 @@ from .domain.tasks import Column, Priority, TaskDraft
 from .infrastructure.agenda import SqliteAgendaEstado
 from .infrastructure.agentes import SqliteAgentesRepository
 from .infrastructure.busca import SqliteBuscaRepository
+from .infrastructure.busca_arquivos import BuscaArquivosDemo, BuscaArquivosPython, BuscaArquivosRg
 from .infrastructure.caixa_preta import SqliteCaixaPretaRepository
 from .infrastructure.controle import SqliteControleRepository, SqlitePreferenciasRepository
 from .infrastructure.db import Database
@@ -336,7 +339,7 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
         preferencias=PreferenciasService(SqlitePreferenciasRepository(db), clock, barramento),
         plano=PlanoService(SqlitePlanoRepository(db), agentes, clock, barramento, SqliteAuditLog(db)),
         caixa_preta=caixa_preta,
-        busca=BuscaService(SqliteBuscaRepository(db)),
+        busca=build_busca(settings, db),
         notas=notas,
         regras=regras,
         relatorios=RelatoriosService(
@@ -522,6 +525,20 @@ def build_revisao(
 
 
 DEMO_REPOSITORIO = "/demo/charles-v1"  # só um nome na demo: o RuntimeFalso não toca no disco
+
+
+def build_busca(settings: Settings, db: Database) -> BuscaService:
+    """NUC-11. Arquivos: só nos repositórios e raízes da lista fechada; rg se houver, senão Python."""
+    arquivos: BuscaArquivosPort
+    raizes: tuple[Path, ...]
+    if settings.demo.enabled:
+        arquivos, raizes = BuscaArquivosDemo(), (Path(DEMO_REPOSITORIO),)
+    else:
+        rg = shutil.which("rg")
+        arquivos = BuscaArquivosRg(rg) if rg else BuscaArquivosPython()
+        cfg = settings.agentes
+        raizes = tuple(dict.fromkeys([*cfg.repositorios, *cfg.raizes_git]))
+    return BuscaService(SqliteBuscaRepository(db), arquivos, raizes)
 
 
 def build_oficina(

@@ -184,7 +184,12 @@ O Claude pode ler algo malicioso e ser induzido a agir. Por isso:
 - **entre agentes (V3, R11):** nota escrita por agente nasce "sugerida" e nunca chega ao prompt
   de outro agente sem você promover **e** marcar "usar como contexto" (ver `docs/AGENTES.md`);
 - **busca universal (V3):** o texto digitado vira só termos entre aspas (nunca sintaxe FTS5 crua) e
-  a auditoria (logins, IPs) só aparece para a sessão do painel, nunca para um token;
+  a auditoria (logins, IPs) só aparece para a sessão do painel, nunca para um token. A busca em
+  **arquivos** (`/busca/arquivos`) também é só da sessão desbloqueada: texto **literal** (`rg
+  --fixed-strings` depois de `--`, ou o leitor em Python quando não há `rg`), só dentro de
+  `[agentes] repositorios` e `raizes_git`, sem seguir links simbólicos, sem arquivos ocultos
+  (`.env`, `.git`, `.ssh`…), chaves (`*.pem`, `*.key`, `id_rsa`…) nem nomes com
+  `secret|segredo|credential`, e cada linha passa por `ocultar_segredos` antes de sair;
 - **Git nas worktrees dos agentes (V3, Cabine):** só dentro de `[agentes] raizes_git` (caminho
   resolvido, links seguidos); ambiente do git zerado (sem config do sistema/global), hooks e
   fsmonitor desligados por `-c`, `--no-ext-diff --no-textconv`; e recusa total do repositório se a

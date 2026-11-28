@@ -7,17 +7,60 @@ foi gravado antes dela também sai escondido na tela."""
 from __future__ import annotations
 
 from dataclasses import replace
+from pathlib import Path
 
-from ..domain.agentes import limpar_texto
-from ..domain.busca import FONTES_PAINEL, Fonte, Resultado, Trecho, montar_consulta
-from .ports import BuscaRepository
+from ..domain.agentes import limpar_linha, limpar_texto
+from ..domain.busca import (
+    ACHADOS_ARQUIVO_MAX,
+    FONTES_PAINEL,
+    LINHA_ARQUIVO_MAX,
+    AchadoArquivo,
+    Fonte,
+    Resultado,
+    Trecho,
+    arquivo_proibido,
+    destacar_literal,
+    montar_consulta,
+    termo_arquivo,
+)
+from ..domain.errors import ValidationFailedError
+from .ports import BuscaArquivosPort, BuscaRepository
 
 LIMITE_MAX = 100
+SEM_RAIZES = "Busca em arquivos desligada: configure [agentes] repositorios ou raizes_git no core.toml."
 
 
 class BuscaService:
-    def __init__(self, repo: BuscaRepository) -> None:
+    def __init__(
+        self,
+        repo: BuscaRepository,
+        arquivos: BuscaArquivosPort | None = None,
+        raizes: tuple[Path, ...] = (),
+    ) -> None:
         self._repo = repo
+        self._arquivos = arquivos
+        self._raizes = raizes
+
+    def raizes_arquivos(self) -> list[str]:
+        return [str(r) for r in self._raizes] if self._arquivos is not None else []
+
+    def buscar_arquivos(self, texto: str, *, limite: int = 50) -> list[AchadoArquivo]:
+        """Só a sessão do painel chama (a rota garante): o conteúdo de um arquivo não é para token.
+        A porta devolve a linha crua; aqui ela é filtrada (caminho proibido some) e sanitizada (R4)."""
+        if self._arquivos is None or not self._raizes:
+            raise ValidationFailedError(SEM_RAIZES)
+        termo = termo_arquivo(texto)
+        limite = max(1, min(limite, ACHADOS_ARQUIVO_MAX))
+        achados: list[AchadoArquivo] = []
+        for raiz in self._raizes:
+            if len(achados) >= limite:
+                break
+            for caminho, linha, conteudo in self._arquivos.buscar(raiz, termo, limite - len(achados)):
+                if arquivo_proibido(caminho):
+                    continue
+                limpo = limpar_linha(conteudo.strip(), LINHA_ARQUIVO_MAX)
+                achados.append(AchadoArquivo(str(raiz), caminho, linha, destacar_literal(limpo, termo)))
+        return achados[:limite]
 
     def buscar(
         self,

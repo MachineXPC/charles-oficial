@@ -6,6 +6,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from enum import StrEnum
+from pathlib import Path
 from typing import Any, Protocol
 
 from ..domain.agentes import Agente, Decisao, Mensagem, PlanoDaniel, Risco, StatusDecisao, TipoDecisao
@@ -379,6 +380,13 @@ class BuscaRepository(Protocol):
     """Índice FTS5 (migração 012). `consulta` já vem montada e segura (domain.busca.montar_consulta)."""
 
     def buscar(self, consulta: str, fontes: frozenset[Fonte], limite: int, agente: str | None) -> list[Resultado]: ...
+
+
+class BuscaArquivosPort(Protocol):
+    """Busca literal em arquivos (NUC-11). Devolve (caminho relativo à raiz, nº da linha, linha CRUA);
+    quem chama filtra caminhos proibidos e sanitiza. Nunca segue link simbólico nem sai da raiz."""
+
+    def buscar(self, raiz: Path, termo: str, limite: int) -> list[tuple[str, int, str]]: ...
 
 
 class NotasRepository(Protocol):
