@@ -316,7 +316,27 @@ max_simultaneos = 8      # agentes vivos ao mesmo tempo; a sessão além disso n
 caixa_preta_dias = 30    # retenção da caixa-preta (o menor entre dias e linhas)
 caixa_preta_linhas = 50000
 raizes_git = ["/home/agentes/wt"]  # Cabine: só roda git em worktrees DENTRO destas pastas (vazio = desligado)
+executor_prefixo = ["sudo", "-n", "-u", "agentes", "--"]  # Cabine: obrigatório para as verificações
+verificacao_timeout = 300
+[agentes.verificacoes]   # nome = comando fixo (sem shell); o painel só escolhe o nome
+testes = ["make", "test"]
+lint = ["make", "lint"]
+tipos = ["make", "typecheck"]
 ```
+
+### Verificações da Cabine (testes, lint, tipos)
+
+- `GET /api/v1/agentes/{nome}/verificacoes` lista as configuradas e os últimos resultados;
+  `POST .../verificacoes/{verificacao}` roda **uma** e devolve código, tempo e as últimas 400 linhas
+  da saída (sanitizadas). Só o painel aciona (`agentes:decide`); **nunca roda sozinho** a cada
+  mudança — rodar o código do agente é uma ação de risco (R2).
+- **Por que o `executor_prefixo` é obrigatório:** quem escreve o `Makefile` e os testes é o
+  agente. Rodar isso com o usuário do Core entregaria ao agente o banco e os segredos do Core. Sem
+  prefixo de troca de usuário, as verificações ficam **desligadas** (não há "rodar como o Core").
+  O prefixo precisa de uma regra no sudoers como
+  `charles-core ALL=(agentes) NOPASSWD: /usr/bin/make` — **NÃO VALIDADO** no hardware.
+- Uma verificação por vez no Core inteiro (hardware pequeno). No tempo limite, o processo e os
+  filhos são encerrados (grupo de processos próprio).
 
 ## Revisão na Cabine: diff por trecho e checkpoints (Charles 3.0)
 

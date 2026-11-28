@@ -26,6 +26,7 @@ from pydantic import (
 from .domain.agenda import ler_horario
 from .domain.errors import DomainError
 from .domain.notify import QuietHours, parse_clock
+from .domain.verificacoes import validar_argv, validar_verificacoes
 
 NAME_RE = r"^[a-z][a-z0-9-]{0,30}$"
 SECRET_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
@@ -165,6 +166,32 @@ class AgentesConfig(_Model):
     # Cabine (V3): pastas onde ficam as worktrees dos agentes. O Charles só roda git DENTRO delas
     # (o caminho da worktree vem do hook, ou seja, do agente). Vazio = diff/checkpoints desligados.
     raizes_git: Annotated[list[Path], Field(max_length=10)] = []
+
+    # Verificações da Cabine (CAB-05): nome -> comando FIXO (lista de argumentos, sem shell). O painel
+    # só escolhe pelo nome. Rodam na worktree do agente, acionadas pelo Daniel, nunca sozinhas.
+    verificacoes: dict[str, list[str]] = {}
+    # Prefixo OBRIGATÓRIO que troca de usuário (ex.: ["sudo", "-n", "-u", "agentes", "--"]). Vazio =
+    # verificações desligadas: o código da worktree é do agente e não pode rodar como o Core.
+    executor_prefixo: list[str] = []
+    verificacao_timeout: Annotated[int, Field(ge=10, le=1800)] = 300
+
+    @field_validator("verificacoes")
+    @classmethod
+    def _verificacoes(cls, value: dict[str, list[str]]) -> dict[str, list[str]]:
+        try:
+            return validar_verificacoes(value)
+        except DomainError as exc:
+            raise ValueError(str(exc)) from exc
+
+    @field_validator("executor_prefixo")
+    @classmethod
+    def _prefixo(cls, value: list[str]) -> list[str]:
+        if not value:
+            return value
+        try:
+            return validar_argv(value, "executor_prefixo")
+        except DomainError as exc:
+            raise ValueError(str(exc)) from exc
 
     @field_validator("raizes_git")
     @classmethod

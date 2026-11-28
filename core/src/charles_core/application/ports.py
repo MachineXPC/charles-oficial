@@ -219,6 +219,22 @@ class GitPort(Protocol):
     def restaurar(self, repo: str, ref: str) -> None: ...
 
 
+@dataclass(frozen=True, slots=True)
+class Execucao:
+    codigo: int | None  # None = tempo esgotado (o processo e os filhos foram encerrados)
+    saida: bytes  # stdout + stderr juntos, já limitados em tamanho
+    cortada: bool
+    segundos: float
+
+
+class ExecutorPort(Protocol):
+    """Roda um comando FIXO (do core.toml) dentro de uma worktree, com tempo limite (CAB-05)."""
+
+    @property
+    def disponivel(self) -> bool: ...
+    def rodar(self, repo: str, argv: list[str], timeout: float) -> Execucao: ...
+
+
 class AuditoriaConsulta(Protocol):
     """Leitura filtrada da auditoria (V3). Separada do AuditLog: quem só grava não precisa disto."""
 

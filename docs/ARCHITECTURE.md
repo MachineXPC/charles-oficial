@@ -645,6 +645,18 @@ aceitar/rejeitar um id velho dá conflito em vez de mexer no lugar errado. Rejei
 no terminal); confiar em `safe.directory` (protege só contra dono diferente, não contra o próprio
 agente que é dono da worktree).
 
+**ADR-30 — V3: verificações da Cabine só com troca de usuário obrigatória.**
+*Contexto:* CAB-05 pede testes, lint e tipos acionados pelo Daniel na worktree do agente. Esse
+código (Makefile, conftest, scripts do `package.json`) é escrito pelo agente; rodá-lo com o
+usuário do Core daria ao agente o banco, as sessões e os segredos do Core — uma escalada pela
+porta da frente. *Decisão:* `ExecutorPort` com um adaptador real que exige `executor_prefixo`
+(ex.: `sudo -n -u agentes --`); sem ele, `disponivel = False` e a rota explica por quê. Os
+comandos são listas fixas do `core.toml`, escolhidas pelo nome (sem shell, sem argumento vindo do
+painel). Uma por vez no Core, tempo limite com morte do grupo de processos, saída sanitizada e
+últimas 400 linhas. *Descartado:* rodar direto como o Core "só na demo/só com confirmação"
+(confirmação não muda quem roda o código); rodar dentro do tmux do agente (o runtime é da etapa 4
+e misturaria a saída com o terminal dele — pode virar o adaptador real depois, atrás da mesma porta).
+
 ## 6. Como testamos
 
 | Nível | O que cobre |

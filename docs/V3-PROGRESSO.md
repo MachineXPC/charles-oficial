@@ -29,9 +29,11 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   testado em repositórios temporários; ADR-29), 3b feito (`application/revisao.py` + rotas de diff,
   rejeitar/aceitar/comentar trecho, checkpoints listar/criar/restaurar; `pausa_temporaria` no
   ControleService; `[agentes] raizes_git`; `GitDemo` com diffs fixos; tópico SSE `revisao`).
-  Próximo: **3c** executor de testes/lint/tipos acionado pelo Daniel (CAB-05: `ExecutorPort`,
-  comandos **configurados** por projeto, timeout, saída por `limpar_linha`, nunca automático), depois
-  3d passo a passo (CAB-03), 3e cartão de pedido (CAB-04), 3f componentes de tela da Cabine.
+  3c feito (verificações CAB-05: `ExecutorPort`, `executor_prefixo` obrigatório, comandos fixos
+  por nome, uma por vez, tempo limite; ADR-30). Próximo: **3d** passo a passo (CAB-03: "liberar
+  um"/"liberar todos" com pausa cooperativa — o agente para depois de cada passo concluído do
+  TodoWrite até o Daniel liberar), depois 3e cartão de pedido (CAB-04: intenção, comando, arquivos,
+  risco, "se negar…" por ferramenta, precedentes), 3f componentes de tela da Cabine.
 - A busca de **arquivos** (ripgrep em raízes permitidas, parte
   do NUC-11) ficou para depois, atrás de uma porta.
 - Componente `plano` do front (editar a camada do Daniel) ainda é "em construção": a API está pronta.
@@ -61,6 +63,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 | CAB-01 | ★ | backend: diff por trecho, rejeitar (`apply --reverse`, agente pausado, checkpoint antes), aceitar = marca; falta a tela | Etapa 3a/3b |
 | CAB-02 | ★ | backend: comentário num trecho vira mensagem com `arquivo:linha` e o trecho; falta a tela | Etapa 3b |
 | CAB-06 | ★ | backend: checkpoints em `refs/charles/checkpoints/<agente>/<n>`, restaurar grava um antes; falta a tela | Etapa 3a/3b |
+| CAB-05 | ★ | backend: verificações por nome, só pelo Daniel, troca de usuário obrigatória, uma por vez; falta a tela | Etapa 3c |
 | NUC-05 | ★ | consulta da auditoria no backend (prefixo de evento, texto literal, datas, página por id; só painel desbloqueado; saída sanitizada); falta a tela | Etapa 2h |
 | NUC-17 | ★ | resumo diário/semanal dos agentes no Telegram (só contagens; desligado por padrão) + agendador mínimo | Etapa 2g |
 | NUC-32 | ● | resumo dos agentes exportável (JSON/Markdown); MCP de missões fica para a etapa 5 | Etapa 2g |
@@ -118,6 +121,9 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - 2g — Agendador próprio (dois formatos, regex fechada), estado em `agentes_config` (sem migração
   nova), marcado antes de rodar; atraso roda uma vez; primeira partida espera o próximo horário.
   O resumo de agentes é separado do `daily_summary` da V2 (que avisa saúde/infra). ADR-28.
+- 3c — Verificações **desligadas** sem `executor_prefixo` (nunca rodam como o Core). Roda de forma
+  síncrona na rota (uma thread do servidor fica ocupada até o fim; uma por vez no Core). Resultado
+  só em memória. ADR-30. **Confirmar com o Daniel** a regra do sudoers.
 - 3b — "Aceitar trecho" é só marca em memória (não faz stage): stage por trecho é da Oficina
   (OFI-08). Ler o diff exige só `agentes:read` (sai sanitizado); cada leitura roda `git diff` —
   se o MCP abusar, vale limitar (sugestão). `limpar_linha` nova no domínio: como `limpar_texto`,
@@ -152,6 +158,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - Após 3a: 575 Python passando, 14 pulados (~38 s).
 - Após 3b: 580 Python passando, 14 pulados (~39 s). Custo novo: um `git diff` (+1 por arquivo novo,
   até 50) a cada leitura do diff; nada em segundo plano.
+- Após 3c: 584 Python passando, 14 pulados (~40 s).
 - RSS do Core e bytes do hub: **não medidos ainda**.
 
 ## 5. NÃO VALIDADO
@@ -162,6 +169,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - **Todo o shell V3 no navegador** (barra, paleta, menus, grade, palco, bloqueio, `tela.html`,
   barra no `painel.html`): só verificado por testes em Node (regras puras + carga dos módulos).
   Os passos V3 do smoke foram escritos mas não rodados.
+- `ExecutorComPrefixo` com `sudo -n -u agentes` real (testado só com `env` como prefixo).
 - `git_cli.py` nas worktrees reais dos agentes (dono diferente do Core → o git pode exigir
   `safe.directory`; permissão de escrita do usuário do Core na worktree).
 - Resumo dos agentes chegando num bot de Telegram real (testado só o texto e o agendamento).

@@ -182,6 +182,9 @@ O Claude pode ler algo malicioso e ser induzido a agir. Por isso:
   fsmonitor desligados por `-c`, `--no-ext-diff --no-textconv`; e recusa total do repositório se a
   config dele tiver chave que executa comando ou inclui outro arquivo (ADR-29). Alterar a worktree
   (rejeitar trecho, restaurar) só pelo painel, com checkpoint antes e o agente pausado durante;
+- **verificações da Cabine (V3, CAB-05):** só comandos fixos do `core.toml` (o painel manda o
+  nome, nunca o comando), só pelo painel, nunca automáticas, uma por vez, com tempo limite e
+  **sempre com troca de usuário** (`executor_prefixo`): sem ela, ficam desligadas (ADR-30);
 - **consulta da auditoria (V3):** `GET /api/v1/auditoria` (filtro por prefixo de evento, texto,
   datas; página por id) e `/auditoria/eventos` só respondem à sessão do painel **desbloqueada**
   (token: 403; bloqueada: 423). O texto do filtro é procurado literalmente (`%` e `_` escapados, SQL

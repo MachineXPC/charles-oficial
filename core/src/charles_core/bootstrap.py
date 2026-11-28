@@ -30,6 +30,7 @@ from .application.notifications import DailySummary, NotificationService, Notify
 from .application.plano import PlanoService
 from .application.ports import (
     ConnectivitySource,
+    ExecutorPort,
     GeoLocator,
     GitPort,
     MetricsSource,
@@ -46,6 +47,7 @@ from .application.revisao import RevisaoService
 from .application.services import ServiceControl
 from .application.storage import StorageService
 from .application.tasks import TaskService
+from .application.verificacoes import VerificacoesService
 from .application.workspace import WorkspaceService
 from .config import ConfigError, SecretStore, Settings
 from .domain.agenda import ler_horario
@@ -79,6 +81,7 @@ from .infrastructure.demo_agentes import (
     simular,
 )
 from .infrastructure.demo_git import GitDemo
+from .infrastructure.executor import ExecutorComPrefixo, ExecutorDemo
 from .infrastructure.geoip import build_geolocator
 from .infrastructure.git_cli import GitCli
 from .infrastructure.notas import SqliteNotasRepository
@@ -132,6 +135,7 @@ class Container:
     relatorios: RelatoriosService
     auditoria: AuditoriaService
     revisao: RevisaoService
+    verificacoes: VerificacoesService
     barramento: Barramento
     workspace: WorkspaceService
     notifications: NotificationService | None = None
@@ -272,6 +276,7 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
     regras = RegrasService(SqliteRegrasRepository(db), clock, barramento, SqliteAuditLog(db))
     notas = NotasService(SqliteNotasRepository(db), clock, barramento, SqliteAuditLog(db))
     agentes.ligar_regras(regras.avaliar)
+    revisao = build_revisao(settings, db, agentes, controle, barramento)
     container = Container(
         settings=settings,
         db=db,
@@ -313,7 +318,8 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
         regras=regras,
         relatorios=RelatoriosService(agentes, caixa_preta, notas, clock),
         auditoria=AuditoriaService(SqliteAuditLog(db)),
-        revisao=build_revisao(settings, db, agentes, controle, barramento),
+        revisao=revisao,
+        verificacoes=build_verificacoes(settings, db, revisao, barramento),
         barramento=barramento,
         workspace=WorkspaceService(projects, SqliteEntryRepository(db), activity, tasks, clock),
         clients=clients,
@@ -432,6 +438,23 @@ def build_revisao(
     else:
         git, raizes = GitCli(), tuple(settings.agentes.raizes_git)
     return RevisaoService(git, agentes, controle, SystemClock(), barramento, SqliteAuditLog(db), raizes)
+
+
+DEMO_VERIFICACOES = {"testes": ["make", "test"], "lint": ["make", "lint"], "tipos": ["make", "typecheck"]}
+
+
+def build_verificacoes(
+    settings: Settings, db: Database, revisao: RevisaoService, barramento: Barramento
+) -> VerificacoesService:
+    cfg = settings.agentes
+    executor: ExecutorPort
+    if settings.demo.enabled:
+        executor, comandos = ExecutorDemo(), cfg.verificacoes or DEMO_VERIFICACOES
+    else:
+        executor, comandos = ExecutorComPrefixo(cfg.executor_prefixo), cfg.verificacoes
+    return VerificacoesService(
+        executor, revisao, comandos, float(cfg.verificacao_timeout), SystemClock(), barramento, SqliteAuditLog(db)
+    )
 
 
 def _tarefa_resumo(

@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from ..application.ports import Checkpoint
 from ..domain.auth import Principal, Scope
 from ..domain.git import Diff
+from ..domain.verificacoes import Resultado
 from .deps import ContainerDep, require
 from .presenters import iso
 
@@ -78,6 +79,41 @@ def criar_checkpoint(
 def restaurar(nome: Nome, numero: Numero, principal: AgentesDecide, container: ContainerDep) -> dict[str, Any]:
     antes = container.revisao.restaurar(nome, numero, _quem(principal, container))
     return {"antes": _cp(antes)}
+
+
+Verificacao = Annotated[str, Path(pattern=r"^[a-z][a-z0-9-]{0,19}$")]
+
+
+@revisao_router.get("/agentes/{nome}/verificacoes")
+def verificacoes(nome: Nome, _: AgentesRead, container: ContainerDep) -> dict[str, Any]:
+    v = container.verificacoes
+    return {
+        "disponivel": v.disponivel,
+        "nomes": v.nomes(),
+        "rodando": v.rodando(),
+        "ultimos": [_resultado(r) for r in v.ultimos(nome)],
+    }
+
+
+@revisao_router.post("/agentes/{nome}/verificacoes/{verificacao}")
+def rodar_verificacao(
+    nome: Nome, verificacao: Verificacao, principal: AgentesDecide, container: ContainerDep
+) -> dict[str, Any]:
+    """Roda e espera (até o tempo limite do core.toml). Nunca é chamado sozinho: só pelo botão."""
+    return _resultado(container.verificacoes.rodar(nome, verificacao, _quem(principal, container)))
+
+
+def _resultado(r: Resultado) -> dict[str, Any]:
+    return {
+        "nome": r.nome,
+        "inicio": iso(r.inicio),
+        "segundos": r.segundos,
+        "codigo": r.codigo,
+        "ok": r.ok,
+        "tempo_esgotado": r.codigo is None,
+        "linhas": list(r.linhas),
+        "cortado": r.cortado,
+    }
 
 
 def _quem(principal: Principal, container: ContainerDep) -> str:

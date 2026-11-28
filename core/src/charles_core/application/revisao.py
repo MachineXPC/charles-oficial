@@ -128,6 +128,11 @@ class RevisaoService:
         return antes
 
     # ------------------------------------------------------------ apoio
+    def localizar(self, agente: str) -> tuple[str, str]:
+        """(nome, worktree real) já conferidos contra as raízes. Outros casos de uso que rodam algo
+        na worktree (verificações da Cabine) passam por aqui: uma regra só de onde o Core entra."""
+        return self._repo(agente)
+
     def _repo(self, agente: str) -> tuple[str, str]:
         if not self._raizes:
             raise ValidationFailedError("Git da Cabine desligado: configure [agentes] raizes_git no core.toml.")
