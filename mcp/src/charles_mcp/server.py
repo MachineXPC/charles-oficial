@@ -1,4 +1,4 @@
-"""Servidor MCP (stdio) que o Claude Code inicia no Pi Backend.
+"""Servidor MCP (stdio) que o Claude Code inicia na máquina do Charles (a principal, ou o Pi Backend).
 
 Ele fala com a API do Charles usando um token com escopos mínimos
 (status:read, network:read, tasks:read, tasks:write, services:restart, projects:read,
@@ -16,13 +16,14 @@ import os
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from urllib.parse import urlencode
 
 import httpx
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp_types import ToolAnnotations
+from pydantic import Field
 
 Coluna = Literal["someday", "next", "doing", "done"]
 Prioridade = Literal["low", "normal", "high", "urgent"]
@@ -203,10 +204,11 @@ def _status_tools(server: MCPServer, api: CharlesApi) -> None:
 
     @server.tool(annotations=READ_ONLY)
     async def charles_node_history(
-        node: Literal["backend", "display", "storage"], hours: Literal[6, 24, 168] = 24
+        node: Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]{0,30}$")], hours: Literal[6, 24, 168] = 24
     ) -> str:
         """Histórico de um nó (CPU, RAM, temperatura e rede): mínimo, média, pico (com horário) e valor atual.
-        Use para responder 'desde quando está quente/lento?'. hours: 6, 24 ou 168 (7 dias)."""
+        Use para responder 'desde quando está quente/lento?'. node: o nome do nó como aparece em charles_status
+        (ex.: principal, display, sentinela). hours: 6, 24 ou 168 (7 dias)."""
         return format_history(await api.request("GET", f"/api/v1/nodes/{node}/history?hours={int(hours)}"))
 
     @server.tool(annotations=READ_ONLY)
@@ -388,7 +390,7 @@ STATE_LABEL = {"active": "ativo", "activating": "iniciando", "failed": "FALHOU",
 def _ops_tools(server: MCPServer, api: CharlesApi) -> None:
     @server.tool(annotations=READ_ONLY)
     async def charles_services() -> str:
-        """Estado dos serviços do Charles no Pi Backend (sessão do Claude, terminal, sonda, Core)."""
+        """Estado dos serviços do Charles na máquina do Claude (sessão do Claude, terminal, sonda, Core)."""
         data = await api.request("GET", "/api/v1/services")
         lines = []
         for svc in data["services"]:

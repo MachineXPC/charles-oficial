@@ -5,13 +5,60 @@ registro (ADR) no fim, com o motivo e o que foi descartado.
 
 ## 1. Visão geral
 
-Três aparelhos, cada um com um papel só:
+Duas topologias, escolhidas no `cluster.env` (`CHARLES_TOPOLOGY`) e com os mesmos scripts e modelos:
+
+- **`principal` (a de hoje): três máquinas.** O **Dell T110 II** é o servidor e faz tudo, menos a tela:
+  Core, painel, Caddy, sessão do Claude, MCP, Prometheus, blackbox, backup, **agentes** e **editor**. O
+  **Pi Display** só mostra o painel. O **Pi Sentinela** (o antigo Pi Backend, opcional) vigia o T110 e
+  avisa no Telegram se ele parar de responder. Guia: [PRINCIPAL.md](PRINCIPAL.md); decisão: ADR-22.
+- **`tres-nos` (a original, continua funcionando):** Pi Backend, Pi Display e um nó de storage, cada
+  um com um papel só, como na tabela abaixo.
+
+```mermaid
+flowchart LR
+    subgraph casa["Rede da casa (LAN) — nada exposto à internet"]
+        PC["Seu PC / celular<br/>(navegador ou app)"]
+        subgraph display["Pi Display"]
+            K["Chromium kiosk"]
+            AD["sonda"]
+        end
+        subgraph principal["Máquina principal (T110 II)"]
+            CAD["Caddy :443"]
+            CORE["Charles Core"]
+            TMUX["tmux → Claude Code<br/>(usuário charles)"]
+            AG["agentes + code-server<br/>(usuário agentes)"]
+            PROM["Prometheus + blackbox<br/>(127.0.0.1)"]
+            RES[("restic → HDD")]
+            SS["sonda"]
+        end
+        subgraph sentinela["Pi Sentinela"]
+            SEN["charles-sentinela<br/>(vigia o /healthz)"]
+            SA["sonda"]
+        end
+    end
+    K -- HTTPS --> CAD
+    PC -- HTTPS --> CAD
+    CAD --> CORE
+    CAD -- "/terminal, /editor/" --> TMUX
+    CAD -- "/editor/" --> AG
+    AG -- "hook (HTTPS local)" --> CAD
+    CORE -- "HTTP local" --> PROM
+    CORE -- "HMAC" --> SS
+    CORE -- "HMAC" --> AD
+    PROM -- "coleta :9100" --> display
+    PROM -- "coleta :9100" --> sentinela
+    CORE -- "HMAC" --> SA
+    SEN -- "HTTPS /healthz" --> CAD
+    SEN -. "se o T110 cair" .-> TG(("Telegram"))
+```
+
+Topologia de 3 aparelhos (a original):
 
 | Nó | Hardware | Papel | Como roda |
 |---|---|---|---|
 | **Pi Backend** | Raspberry Pi (1 GB basta) + microSD | Cérebro: API, painel, sessão do Claude | serviços nativos (systemd) |
 | **Pi Display** | Raspberry Pi (1 GB basta) + microSD + monitor | Cara: mostra o painel em tela cheia | X mínimo + Chromium kiosk |
-| **Nó de storage** | ainda em aberto: Raspberry Pi 3B (1 GB), Wyse 3040 (2 GB) ou mini PC x86 — com **2 discos separados** (dados e backup) | Memória: métricas, monitor de internet, backup (e o drive, depois) | Docker Compose |
+| **Nó de storage** | qualquer Raspberry Pi 3B (1 GB), Wyse 3040 (2 GB) ou mini PC x86 — com **2 discos separados** (dados e backup) | Memória: métricas, monitor de internet, backup (e o drive, depois) | Docker Compose |
 
 O git do Daniel fica no **GitHub**; o Charles não hospeda repositórios.
 
@@ -59,7 +106,7 @@ flowchart LR
 
 **Fluxo típico:** o Chromium do Display pede `https://charles.home.arpa`. O Caddy do Backend termina
 o HTTPS e repassa ao Core. O painel consulta a API e ouve o fluxo ao vivo (SSE); o Core junta dados do
-Prometheus (no nó de storage) e das sondas de cada nó, e devolve tudo pronto para desenhar.
+Prometheus (na máquina principal, ou no nó de storage) e das sondas de cada nó, e devolve tudo pronto para desenhar.
 O terminal do painel é um `iframe` para o ttyd, que está preso dentro do tmux onde o Claude Code roda.
 
 ## 2. Componentes
@@ -81,7 +128,7 @@ bootstrap.py      ← raiz de composição: o ÚNICO lugar que liga contratos a 
 Por que isso importa na prática:
 
 - **Testável sem hardware.** As regras (domínio) e os casos de uso são testados com dublês; não é
-  preciso Pi, Prometheus nem rede. São 415 testes (cerca de 1 min; os de backup usam restic de verdade).
+  preciso Pi, Prometheus nem rede. São 474 testes (cerca de 1 min; os de backup usam restic de verdade).
 - **Trocar uma peça não espalha mudança.** O "modo demo" é só outro conjunto de adaptadores
   ligado no `bootstrap.py` — nenhuma regra de negócio sabe que ele existe.
 - **Falha parcial não derruba o painel.** Se o Prometheus ou uma sonda cair, o caso de uso
@@ -175,9 +222,9 @@ limitada a ~15 quadros/s, pausada quando a aba some ou a tela bloqueia.
 
 - **Caddy** (backend e storage): HTTPS com autoridade certificadora interna, renovação
   automática, restrição à LAN, e no backend o `forward_auth` do terminal.
-- **Prometheus** + regras de alerta (19, com testes `promtool`) + **node_exporter** em cada nó,
+- **Prometheus** + regras de alerta (22, com testes `promtool`) + **node_exporter** em cada nó,
   com coletores de atualizações pendentes (`apt`) e um coletor próprio de subtensão do Raspberry Pi.
-- **blackbox_exporter** no nó de storage: ping no roteador, ping e HTTPS lá fora, DNS do roteador
+- **blackbox_exporter** no storage (a máquina principal, ou o nó de storage): ping no roteador, ping e HTTPS lá fora, DNS do roteador
   e da Cloudflare, a cada 30 s (menos de 1 MB por dia de tráfego).
 - **restic**: backup criptografado e deduplicado, no disco de backup (separado do de dados).
 
@@ -247,7 +294,10 @@ flowchart LR
 - **Front sem build e sem terceiros** (seção 2.4). O cluster 3D é SVG isométrico desenhado no
   navegador; clicar num nó abre o histórico dele.
 
-## 3. Discos do nó de storage
+## 3. Discos do storage
+
+(Na máquina principal, que é o storage de hoje: o SSD tem `/` e `/srv/data`, e o HDD é só o `/srv/backup`; o bootstrap exige
+que sejam discos físicos diferentes. O que se diz abaixo vale igual.)
 
 | Disco | Montado em | Guarda |
 |---|---|---|
@@ -289,7 +339,7 @@ folga.
 sistema ~120) dá ~1 GB: é o nó mais apertado. Os tetos são máximos, não uso típico; o `MemoryHigh=480M`
 do Claude faz o kernel apertar antes. **Não** adicione serviços ao Backend.
 
-### 4.0 Com só 2 Raspberry Pi 3B (o hardware de hoje)
+### 4.0 Topologia de 3 aparelhos, só com 2 Raspberry Pi 3B (sem nó de storage)
 
 | Pi | Roda | Não rodar ali |
 |---|---|---|
@@ -298,8 +348,9 @@ do Claude faz o kernel apertar antes. **Não** adicione serviços ao Backend.
 
 Sem um terceiro aparelho não há Prometheus, monitor de internet nem backup fora do cartão SD do
 Backend; o Core sobe mesmo assim e o painel mostra "não configurado" nessas fontes (DEPLOY.md →
-"Hoje: só 2 Raspberry Pi 3B"). Prometheus + Docker + restic precisam de um nó próprio (um 3º Pi, um
-Wyse 3040 ou o mini PC futuro): somados ao Chromium ou ao Claude, não cabem com folga em 1 GB.
+"Hoje: só 2 Raspberry Pi 3B"). Prometheus + Docker + restic precisam de um nó próprio: na topologia
+de hoje é a **máquina principal (T110 II)**; na antiga, um 3º Pi, um Wyse 3040 ou um mini PC. Somados
+ao Chromium ou ao Claude, não cabem com folga em 1 GB.
 
 ### 4.1 Nó de storage com 1 GB (o caso mais apertado)
 
@@ -317,6 +368,24 @@ ser contido, não o uso normal. Os tetos impedem que um processo descontrolado d
 o backup roda de madrugada, com prioridade baixa. Os números são estimativas e **pontos de
 partida**: valide com `sudo docker stats` no hardware escolhido. Num nó de 2 GB ou mais, aumente
 os tetos no `cluster.env`.
+
+### 4.2 Máquina principal (T110 II, 8 GB)
+
+Estimativas de uso residente — **não medidas** no hardware real:
+
+| Processo | RAM aprox. | Teto |
+|---|---|---|
+| Sistema base (Debian) + Docker | ~0,5 GB | — |
+| Charles Core + Caddy + sonda + node_exporter | ~0,2 GB | Core 220 MB |
+| Prometheus + blackbox | 0,2–0,5 GB | Prometheus 1 GB, blackbox 64 MB (`cluster.env`) |
+| Sessão do Claude do painel (+ ttyd/tmux) | 0,3–0,6 GB | `MemoryHigh=1536M`, `MemoryMax=2G` |
+| code-server | 0,5–1 GB | — |
+| Cada agente (Claude Code) | 0,4–0,6 GB, mais builds e testes | — |
+| restic (de madrugada) | 0,1–0,3 GB | `MemoryMax=300M` |
+
+Com 3 agentes soma ~4–5 GB: cabe em 8 GB; 16 GB deixam folga (o T110 II aceita até 32 GB DDR3 ECC
+UDIMM). O restic roda com prioridade baixa de CPU e disco, de madrugada. Os tetos das units de 480/600 MB
+do Claude são de um Pi; na máquina principal um *drop-in* os sobe (`deploy/principal/charles-claude-memory.conf`).
 
 ## 5. Registro de decisões (ADRs)
 
@@ -416,7 +485,8 @@ sem nada especial, reconecta sozinho e cabe no Core atual (1 processo, sem Redis
 ler. *Descartado:* WebSocket (bidirecional, mais um protocolo para proteger) e consultas a cada 1 s
 (carga no Pi para nada mudar).
 
-**ADR-17 — Agentes e editor fora dos Pis; o Core continua no Pi Backend.**
+**ADR-17 — Agentes e editor fora dos Pis; o Core continua no Pi Backend.** *(Na topologia
+`principal`, o Core também vai para a máquina x86: ADR-22.)*
 Cada agente é um Claude Code inteiro (200–400 MB) e o code-server pede ainda mais: não cabem no Pi
 Backend de 1 GB nem no Pi 3B do display. Eles rodam numa máquina própria e só *relatam* ao Core por
 HTTPS, o que é leve. O Pi Display continua como kiosk web somente leitura. Acesso de fora de casa
@@ -445,6 +515,38 @@ a CSP estrita continua valendo, e passa pela mesma checagem de sessão do termin
 Pis não rodam o editor. *Custo:* cursores dos agentes dentro do editor e aceitar/rejeitar por
 trecho ficam de fora: cada agente no seu branch, e você revisa o diff.
 
+**ADR-22 — Máquina principal x86 (Dell T110 II): backend, storage, agentes e editor numa só.**
+*Contexto:* os Pis de 1 GB não comportam agentes nem editor (ADR-17), o nó de storage ainda não existia
+e o dono tem um T110 II (8 GB, SSD de 240 GB, HDD de 4 TB). *Decisão:* uma segunda topologia,
+`principal`, em que essa máquina roda Core, Caddy, a sessão do Claude, Prometheus, blackbox, backup,
+agentes e code-server; o Pi Display continua só mostrando o painel. Consequências no desenho:
+(a) o Caddy do storage **não sobe** (a 443 é do Caddy do painel) e o Core fala com o Prometheus por
+HTTP em `127.0.0.1`, sem senha nem certificado do storage — não há rede entre os dois, só mais peças;
+(b) o backup lê o banco **do disco** (`LOCAL_DB_DIR`) em vez de puxá-lo por SSH+rsync (que seria a
+máquina chamando a si mesma), sem a conta `charles-backup` para SSH; mesma política COMPLETO /
+PARCIAL / FALHOU; (c) os agentes rodam no usuário `agentes`, sem `sudo`, sem os segredos do Core e
+sem o HDD de backup (só do root): um agente com permissão ampla não alcança o backup; (d) SSD para
+sistema e dados vivos, HDD só para backup: o bootstrap já exige discos físicos diferentes; (e) o
+firewall abre só o painel e o SSH, e o Prometheus, a sonda, o node_exporter e o code-server escutam em
+`127.0.0.1`; (f) SMART dos discos vira métrica e alerta (um HDD usado de backup é o ponto fraco);
+(g) o Pi que sobra (o antigo Pi Backend) vira a **sentinela**: um `charles-sentinela` (Python, só
+biblioteca padrão, ~64 MB) pede o `/healthz` do painel a cada minuto, confere o certificado do Charles
+e, depois de 3 falhas seguidas, avisa no Telegram (diz se o roteador responde, para separar "a máquina
+caiu" de "a rede de casa caiu"), lembra a cada 6 h e avisa quando volta; as mensagens que não saem
+esperam numa fila. Ela também é um nó do painel (sonda + node_exporter), então os dois se vigiam.
+Os mesmos scripts atendem às duas topologias (`CHARLES_TOPOLOGY`); o `prometheus.yml.tmpl` é um só
+(`{{CHARLES_PROM_NODES}}`) e o `core.toml` da principal é um modelo à parte, com teste que o compara
+ao de 3 aparelhos nas seções que não são de topologia. *Custo:* **ponto único de falha** — se a
+máquina cair, painel, monitoramento, backup e avisos do Core caem juntos. Mitigação: a sentinela (g),
+que roda em outro aparelho e outra tomada; sem ela, só o resumo das 8 h do Telegram (se não chegar, a
+máquina caiu). A sentinela só sabe se o painel responde (o `/healthz` é do Core, então um Core
+travado também é percebido); se a máquina está de pé mas, por exemplo, o backup falhou, quem avisa é o
+próprio Core. E se a energia da casa cai, a sentinela cai junto (daí o nobreak).
+*Descartado:* manter o Core no Pi Backend (o painel e os avisos sobreviveriam a uma queda do T110, mas
+o Pi de 1 GB continuaria no limite, haveria mais um aparelho para manter e as conversas do dia a dia
+cruzariam a rede; do que isso protegia, a sentinela cobre o essencial); rodar os três papéis antigos em IPs
+iguais (brigam pela porta 443 e pela 9101); Kubernetes/Proxmox (peso demais para uma máquina só).
+
 **ADR-18 — Etapas na ordem: ver → decidir → app → editor.**
 1) painéis independentes e fila somente leitura; 2) chat e Aprovar/Negar atrás de PIN/2FA (nunca no
 modo vitrine); 3) casca de app em tela cheia (Electron) com hub e satélites; 4) editor
@@ -466,7 +568,9 @@ escrever um editor ou um SO próprios.
 | App (Electron) | `node --test app/test/*.test.js` (no `make test`): monitores → janelas, configuração inválida, navegação só no Charles, certificado pela raiz |
 | Deploy | ShellCheck, `systemd-analyze verify/security`, `caddy validate`, `make deploy-check` (`promtool`, blackbox `--config.check`, `docker compose config`) |
 | Ponta a ponta | Core em modo produção + Prometheus/Caddy/blackbox reais em Docker + sonda real + backup real com restic |
+| Sentinela | regra de aviso (limite de falhas, lembrete, volta, oscilação isolada), fila quando o Telegram está fora, token nunca no log, HTTPS contra um painel local de verdade (certificado certo, errado, erro 500), configuração inválida |
+| Topologia principal | `CHARLES_TOPOLOGY` e seus erros, papel × topologia, `core.toml` da principal (valida e concorda com o de 3 aparelhos), alvos do Prometheus, serviços do Compose sem o Caddy do storage, backup lendo o banco local (completo, pasta ausente, cópia antiga, corrompida), regra de SMART (`promtool`) |
 
-**Ainda não validado em hardware real** (depende dos Pis e do nó de storage): os scripts de
-bootstrap completos, o kiosk na tela física, o desempenho do Claude Code num Pi de 1 GB e os
+**Ainda não validado em hardware real** (depende dos Pis e do T110): os scripts de
+bootstrap completos (inclusive os papéis `principal` e `sentinela`, o coletor SMART e o code-server), o kiosk na tela física, o desempenho do Claude Code num Pi de 1 GB e os
 limites de memória (tetos dos containers, `MemoryHigh`, `NODE_OPTIONS`, `gpu_mem`).

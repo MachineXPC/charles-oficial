@@ -138,11 +138,11 @@ def build_auth(settings: Settings, db: Database) -> AuthService:
 def build_prometheus(
     settings: Settings, secrets: SecretStore, clients: list[httpx.AsyncClient]
 ) -> tuple[MetricsSource, ConnectivitySource]:
-    """Prometheus do nó de storage. Se ele ainda não existe (ou falta o certificado/senha dele),
-    o Core sobe mesmo assim e as métricas aparecem como indisponíveis, com o motivo."""
+    """Prometheus (na máquina principal ou no nó de storage). Se ele ainda não existe (ou falta o certificado
+    ou a senha dele), o Core sobe mesmo assim e as métricas aparecem como indisponíveis, com o motivo."""
     prom = settings.prometheus
     if prom is None:
-        down = UnavailablePrometheus("não configurado (sem nó de storage): veja [prometheus] no core.toml")
+        down = UnavailablePrometheus("não configurado: veja [prometheus] no core.toml")
         return down, down
     if prom.ca_file is not None and not prom.ca_file.is_file():
         log.warning("certificado do storage ausente: %s", prom.ca_file)
@@ -333,14 +333,14 @@ def seed_demo_tasks(tasks: TaskService) -> None:
         return
     today = tasks.today()
     for title, column, priority, project, due in [
-        ("Comprar 2 cartões microSD de 16 GB", Column.NEXT, Priority.HIGH, "Homelab", 1),
-        ("Gravar Raspberry Pi OS Lite 64-bit nos Pis", Column.NEXT, Priority.NORMAL, "Homelab", 4),
+        ("Comprar um nobreak pequeno para o T110", Column.NEXT, Priority.HIGH, "Homelab", 1),
+        ("Instalar o Debian no T110 II (SSD + HDD)", Column.NEXT, Priority.NORMAL, "Homelab", 4),
         ("Estudar ponteiros em C (lista 3)", Column.DOING, Priority.NORMAL, "ADS", 0),
         ("Documentar chamado da impressora no Notion", Column.DOING, Priority.URGENT, "Trabalho", -1),
-        ("Escolher mini PC usado para o storage", Column.SOMEDAY, Priority.NORMAL, "Homelab", None),
+        ("Cópia externa do backup (HD fora de casa)", Column.SOMEDAY, Priority.NORMAL, "Homelab", None),
         ("Configurar o drive pessoal (Nextcloud/Seafile)", Column.SOMEDAY, Priority.LOW, "Homelab", None),
         ("Entregar trabalho de banco de dados", Column.NEXT, Priority.HIGH, "ADS", 6),
-        ("Instalar o Charles Core no Pi Backend", Column.DONE, Priority.HIGH, "Homelab", None),
+        ("Escolher o servidor: Dell T110 II como máquina principal", Column.DONE, Priority.HIGH, "Homelab", None),
     ]:
         tasks.create(
             TaskDraft(
@@ -362,18 +362,24 @@ def seed_demo_workspace(workspace: WorkspaceService) -> None:
     workspace.update(
         homelab.id,
         ProjectPatch(
-            description="Cluster caseiro com 2 Raspberry Pi 3B e, no futuro, um mini PC x86.",
-            objectives="- Charles rodando estável nos 2 Pis\n- Backup fora do cartão SD\n- Escolher o mini PC",
-            context="Hardware: 2× Raspberry Pi 3B (1 GB). Nada pesado nos Pis: Prometheus e Docker só no storage.",
+            description="Servidor caseiro: Dell T110 II (principal) + 2 Raspberry Pi 3B (Display e sentinela).",
+            objectives=(
+                "- Charles rodando estável no T110\n- Backup do HDD com cópia externa\n"
+                "- Sentinela avisando se o T110 cair"
+            ),
+            context=(
+                "Hardware: Dell T110 II (8 GB, SSD 240 GB, HDD 4 TB) + 2× Raspberry Pi 3B (1 GB). "
+                "Agentes, Prometheus e Docker só no T110; os Pis só mostram e vigiam."
+            ),
         ),
         who,
     )
     today = workspace.today()
     for kind, title, status, day in [
-        (EntryKind.DECISION, "Prometheus fora do Pi Backend (cartão SD e RAM)", EntryStatus.DONE, None),
-        (EntryKind.ISSUE, "Cartão SD do Backend sem cópia externa", EntryStatus.OPEN, None),
-        (EntryKind.MILESTONE, "Charles instalado nos 2 Pis", EntryStatus.DONE, today - timedelta(days=3)),
-        (EntryKind.MILESTONE, "Nó de storage com backup", EntryStatus.OPEN, today + timedelta(days=20)),
-        (EntryKind.RESEARCH, "Comparar mini PCs usados (RAM, consumo, preço)", EntryStatus.ACTIVE, None),
+        (EntryKind.DECISION, "Tudo no T110: o Pi de 1 GB não comporta agentes nem Prometheus", EntryStatus.DONE, None),
+        (EntryKind.ISSUE, "Backup só no mesmo computador: falta cópia externa", EntryStatus.OPEN, None),
+        (EntryKind.MILESTONE, "Charles instalado no T110", EntryStatus.DONE, today - timedelta(days=3)),
+        (EntryKind.MILESTONE, "Sentinela avisando no Telegram", EntryStatus.OPEN, today + timedelta(days=20)),
+        (EntryKind.RESEARCH, "Medir o consumo do T110 com um wattímetro", EntryStatus.ACTIVE, None),
     ]:
         workspace.add_entry(homelab.id, EntryDraft(kind, title, status=status, happens_on=day), who)

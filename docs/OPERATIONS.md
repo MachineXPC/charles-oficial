@@ -3,6 +3,11 @@
 Atalho usado abaixo: `ADMIN="sudo -u charles-core charles-admin --config /etc/charles/core.toml"`
 (cole essa linha no terminal do backend uma vez por sessão).
 
+> **"Backend" e "storage" neste guia** são as funções de quem roda o Core e de quem guarda métricas e
+> backup. Na topologia de hoje, as duas são a **máquina principal (o T110 II, `192.168.1.10`)**: onde
+> o texto diz "no backend" ou "no storage", é nela, e o bootstrap é `bootstrap.sh principal` (não
+> `backend` nem `storage`). A **sentinela** (outro Pi) só vigia o T110. Detalhes: [PRINCIPAL.md](PRINCIPAL.md).
+
 ## Usar o Claude
 
 | De onde | Como |
@@ -43,7 +48,7 @@ Projetos (Workspace) — funciona para qualquer assunto:
   roteador falhando → problema **em casa** (roteador, cabo, energia); só "lá fora" falhando →
   **operadora** (reinicie o modem/ONT e, se continuar, ligue para ela); só DNS falhando → troque o
   DNS do roteador para `1.1.1.1` e `8.8.8.8`.
-- **Reiniciar um serviço do Charles:** clique em "Pi Backend ›" → lista no fim da janela →
+- **Reiniciar um serviço do Charles:** clique no nome da máquina principal ("T110 (principal) ›"; no backend antigo, "Pi Backend ›") → lista no fim da janela →
   **Reiniciar** e depois **Confirmar?**. Só 4 serviços (Claude, terminal, sonda, Core).
   - "Reiniciando: X (pedido aceito)" = o systemd aceitou; o mesmo serviço só pode ser reiniciado
     de novo depois de 1 minuto.
@@ -82,7 +87,7 @@ Configuração inicial: DEPLOY.md, seção 10. No dia a dia:
 | 🔴 Crítico / 🟠 Atenção | um alerta começou (uma mensagem por ciclo, mesmo que sejam vários) |
 | ✅ Resolvido … (durou X) | o alerta sumiu e ficou 2 min sem voltar |
 | 🔑 / ⚠️ Segurança | login novo pelo navegador, 3+ falhas de acesso em 15 min, token/2FA/senha alterados, serviço reiniciado |
-| ☀️ Bom dia | resumo às 8 h: status, internet de ontem, backup, tarefas vencendo — **se não chegar, o backend caiu** |
+| ☀️ Bom dia | resumo às 8 h: status, internet de ontem, backup, tarefas vencendo — **se não chegar, a máquina do Core caiu** (com a sentinela ligada, você já terá sido avisado) |
 
 - De madrugada (`quiet_hours`, padrão 23:00–07:00) só o crítico toca; os avisos de "Atenção" que
   continuarem ativos chegam ao fim do silêncio.
@@ -100,7 +105,9 @@ journalctl -u charles-core -n 50 --no-pager    # logs do Core (JSON, um evento p
 $ADMIN audit --limit 30                        # logins, bloqueios, tokens
 sudo fail2ban-client status sshd               # IPs bloqueados
 ```
-No storage: `cd /opt/charles/storage && sudo docker compose ps`, `sudo docker compose logs --tail 50 prometheus`
+Na sentinela: `sudo systemctl status charles-sentinela` e `sudo journalctl -u charles-sentinela -n 20`
+(ela só escreve quando algo muda: queda, lembrete e volta).
+No storage (na topologia nova, a própria máquina principal): `cd /opt/charles/storage && sudo docker compose ps`, `sudo docker compose logs --tail 50 prometheus`
 e `sudo docker stats --no-stream` (uso de memória de cada container contra o teto).
 
 ## Atualizar
@@ -111,8 +118,9 @@ e `sudo docker stats --no-stream` (uso de memória de cada container contra o te
 **Charles:** do seu PC, envie o código novo e rode o bootstrap de novo (é idempotente):
 ```bash
 rsync -a --exclude .venv --exclude .dev ./ daniel@192.168.1.10:~/charles-v1/
-ssh daniel@192.168.1.10 'cd ~/charles-v1 && sudo ./scripts/bootstrap.sh backend'
+ssh daniel@192.168.1.10 'cd ~/charles-v1 && sudo ./scripts/bootstrap.sh principal'     # (topologia antiga: backend)
 ```
+(A sentinela e o Display se atualizam do mesmo jeito, com o papel `sentinela` ou `display` no Pi.)
 Arquivos de configuração que você editou nunca são sobrescritos: a versão nova vira `*.new`.
 
 **Imagens do storage** (Prometheus/Caddy/blackbox): mude a versão em
@@ -179,7 +187,8 @@ sudo fail2ban-client set sshd unbanip 192.168.1.50
 
 ## Backup
 
-Roda todo dia às 03:30 no storage (o backend copia o banco às 03:00). Cada execução termina em
+Roda todo dia às 03:30 no storage (o backend copia o banco às 03:00; na **máquina principal** os dois
+são a mesma máquina e o banco é lido do próprio disco, sem rsync nem SSH). Cada execução termina em
 **um de três resultados**, e o painel mostra qual:
 
 | Resultado | O que significa | Painel | Alerta |
@@ -244,7 +253,7 @@ de verdade.** Sempre restaure primeiro numa pasta separada.
 As configurações (`/etc/charles` do storage e `/opt/charles/storage`) também estão no snapshot,
 em `/tmp/restauracao/etc/charles` e `/tmp/restauracao/opt/charles/storage`.
 
-⚠️ Os discos de dados e de backup estão no mesmo nó de storage: o backup protege de disco que morre
+⚠️ Os discos de dados e de backup estão na mesma máquina (o T110, ou o nó de storage): o backup protege de disco que morre
 e de erro humano, não de roubo, incêndio ou raio. Considere uma cópia externa periódica (veja SECURITY.md, riscos).
 
 ⚠️ **Sem nó de storage (só os 2 Pis)** não existe backup fora do backend: só as 7 cópias diárias do
@@ -274,10 +283,10 @@ o storage, copie de vez em quando para o seu PC:
 | Container do storage reiniciando (`docker compose ps` mostra "Restarting") | passou do teto de memória | `sudo docker stats --no-stream`; aumente o `CHARLES_MEM_*` no `cluster.env` e rode o bootstrap do storage |
 | Backup "falhou" e o log fala em memória | `MemoryMax=300M` do backup baixo para o tamanho do repositório | aumente em `/etc/systemd/system/charles-backup.service` e `sudo systemctl daemon-reload` |
 | Disco do SD enchendo | logs / pacotes antigos | `sudo journalctl --vacuum-size=50M`, `sudo apt autoremove --purge` |
-| Internet: "Rede de casa fora" | roteador desligado/travado, cabo do nó de storage solto | veja as luzes do roteador e o cabo; se a internet funciona no celular, o IP do roteador no `cluster.env` pode estar errado |
+| Internet: "Rede de casa fora" | roteador desligado/travado, cabo do servidor (T110 ou nó de storage) solto | veja as luzes do roteador e o cabo; se a internet funciona no celular, o IP do roteador no `cluster.env` pode estar errado |
 | Internet: "Sem internet" | operadora | reinicie o modem/ONT; anote os horários (linha do tempo) para reclamar |
 | "Reiniciado há pouco. Aguarde um minuto." | intervalo mínimo entre reinícios | espere 1 min |
-| Avisos do Telegram pararam | backend fora, sem internet, ou token revogado | `journalctl -u charles-core \| grep aviso`; `$ADMIN telegram-test` mostra o erro exato |
+| Avisos do Telegram pararam | máquina do Core fora, sem internet, ou token revogado (e a sentinela? veja `journalctl -u charles-sentinela`) | `journalctl -u charles-core \| grep aviso`; `$ADMIN telegram-test` mostra o erro exato |
 
 ## Onde fica cada coisa
 
@@ -288,7 +297,8 @@ o storage, copie de vez em quando para o seu PC:
 | `/etc/charles/pki/` | certificados raiz para distribuir |
 | `/opt/charles/` | código instalado (Core, MCP, painel, sonda, scripts) |
 | `/var/lib/charles/` | banco do Core e bases de geolocalização |
-| `/var/backups/charles/` | cópias diárias do banco (o storage puxa daqui) |
+| `/var/backups/charles/` | cópias diárias do banco (o storage puxa daqui; na máquina principal o backup lê daqui, no mesmo disco) |
+| `/home/agentes/` | (principal) worktrees dos agentes (`wt/`), hook (`.config/charles/`), code-server |
 | `/opt/charles/storage/` | (storage) compose, Caddyfile, Prometheus (+ regras), blackbox, senha do Prometheus |
 | `/etc/polkit-1/rules.d/50-charles.rules` | (backend) o que o Core pode reiniciar |
 | `/srv/data/prometheus/` | (storage) dados do Prometheus (no disco de dados, não no cartão SD) |

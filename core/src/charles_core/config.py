@@ -102,7 +102,7 @@ class GeoIPConfig(_Model):
 class NodeConfig(_Model):
     name: Annotated[str, Field(pattern=NAME_RE)]
     label: Annotated[str, Field(min_length=1, max_length=40)]
-    role: Annotated[str, Field(pattern=r"^(backend|display|storage)$")]
+    role: Annotated[str, Field(pattern=r"^(principal|sentinela|backend|display|storage)$")]
     # Antes se chamavam agent_url/agent_key_secret: os nomes antigos continuam aceitos.
     sonda_url: Annotated[str | None, Field(validation_alias=AliasChoices("sonda_url", "agent_url"))] = None
     sonda_key_secret: Annotated[

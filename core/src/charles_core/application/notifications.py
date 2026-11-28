@@ -165,7 +165,7 @@ class NotificationService:
             if now - self._prom_down_since >= PROMETHEUS_DOWN_AFTER and self._store.get("prom_down") is None:
                 self._store.put("prom_down", now.isoformat())
                 return [
-                    "🔴 Crítico: o Prometheus não responde há 3 min — o mini PC pode estar fora do ar"
+                    "🔴 Crítico: o Prometheus não responde há 3 min — a máquina de storage pode estar fora do ar"
                     " (sem ele, não vejo os outros alertas)."
                 ]
             return []

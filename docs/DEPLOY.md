@@ -1,5 +1,11 @@
 # Instalação do Charles V2 — passo a passo
 
+> **O servidor do Charles é o Dell T110 II.** Para instalar assim, siga **[PRINCIPAL.md](PRINCIPAL.md)**:
+> o T110 faz o papel do backend e do storage (e hospeda agentes e editor), o Pi Display mostra o
+> painel e um Pi vira a sentinela. **Este guia descreve a topologia antiga de 3 aparelhos** (Pi
+> Backend, Pi Display e um nó de storage à parte), que continua funcionando; as seções de Telegram
+> (9) e do seu PC (10) valem para as duas.
+
 Ordem: **nó de storage → Pi Backend → Pi Display**. Cada nó leva de 15 a 40 minutos (um Raspberry
 Pi é lento para instalar pacotes). Avisos de risco aparecem como ⚠️.
 
@@ -7,10 +13,11 @@ Pi é lento para instalar pacotes). Avisos de risco aparecem como ⚠️.
 > `./scripts/dev/run-demo.sh` e abra http://127.0.0.1:8700. No **Windows**, veja antes
 > "Windows: use o WSL" logo abaixo.
 
-### Hoje: só 2 Raspberry Pi 3B (sem nó de storage)
+### Topologia antiga com só 2 Raspberry Pi 3B (sem nó de storage)
 
-O hardware disponível agora são **2 Raspberry Pi 3B de 1 GB**; o nó de storage (mini PC, Wyse ou um
-terceiro Pi) vem depois. Com 1 GB, **cada Pi aguenta um papel pesado só**: o Backend já tem o Claude
+Para quem só tem **2 Raspberry Pi 3B de 1 GB** e ainda não tem o servidor (o T110 II da topologia
+nova resolve isso: [PRINCIPAL.md](PRINCIPAL.md)); o nó de storage (mini PC, Wyse ou um terceiro Pi)
+vem depois. Com 1 GB, **cada Pi aguenta um papel pesado só**: o Backend já tem o Claude
 Code (até 600 MB) + o Core; o Display já tem o Chromium. **Não** coloque Prometheus/Docker em nenhum
 dos dois. Instale assim:
 
@@ -64,7 +71,7 @@ Os scripts são Bash e rodam em Linux. No Windows, use o **WSL** (Ubuntu ou Debi
 | **Fonte oficial de 5,1 V / 2,5 A** para cada Pi | fonte de celular fraca causa *subtensão* — a causa nº 1 de travamentos. O painel avisa quando acontece |
 | Cabo de rede para o Backend e o storage | Wi-Fi funciona, mas cabo é mais estável para servidor |
 | Monitor HDMI + teclado (mouse opcional) para o Display | o teclado é necessário para falar com o Claude pela tela |
-| **Nó de storage** + **2 discos separados**: um de dados e um de backup | o hardware ainda está em aberto: um Raspberry Pi 3B (1 GB), um Wyse 3040 (2 GB) ou um mini PC x86. Tudo funciona em qualquer um; veja a seção "Usando um Raspberry Pi 3B (ou outro nó pequeno) como storage" |
+| **Nó de storage** + **2 discos separados**: um de dados e um de backup | escolha sua: um Raspberry Pi 3B (1 GB), um Wyse 3040 (2 GB) ou um mini PC x86. Tudo funciona em qualquer um; veja a seção "Usando um Raspberry Pi 3B (ou outro nó pequeno) como storage". (Na topologia nova, esse papel é do T110 II.) |
 | Seu PC com terminal | Windows (PowerShell), Linux ou macOS |
 
 Os discos de dados e de backup **precisam ser discos físicos diferentes** (o bootstrap confere e se
@@ -359,9 +366,10 @@ toca. O bot **só envia** — ninguém controla o Charles pelo Telegram.
 
 ## Usando um Raspberry Pi 3B (ou outro nó pequeno) como storage
 
-**A escolha do hardware do storage ainda está em aberto** (Raspberry Pi 3B de 1 GB, Wyse 3040 de
-2 GB ou um mini PC x86). O Charles funciona em qualquer um deles; os padrões foram escolhidos para o
-caso mais apertado, 1 GB de RAM. O que muda num nó pequeno:
+**Só na topologia de 3 aparelhos** (na topologia nova, o storage é o T110 II). O nó de storage pode
+ser um Raspberry Pi 3B de 1 GB, um Wyse 3040 de 2 GB ou um mini PC x86: o Charles funciona em qualquer
+um deles, e os padrões foram escolhidos para o caso mais apertado, 1 GB de RAM. O que muda num nó
+pequeno:
 
 - **1 GB de RAM.** O storage roda Prometheus, Caddy e blackbox em containers, com tetos de memória
   configuráveis no `cluster.env`: Prometheus `320m`, Caddy `96m`, blackbox `64m` (cada um com

@@ -231,3 +231,53 @@ def test_retention_is_skipped_on_partial_and_recovery_after_failure(env: Env) ->
     assert result.returncode == 0, result.stderr
     assert env.metric("charles_backup_last_run_success") == 1
     assert env.metric("charles_backup_last_success_timestamp_seconds") > old_ts
+
+
+# --------------------------------------------------------------------------- máquina principal
+# Na máquina principal o Core roda no mesmo computador do backup: o banco vem de uma pasta local
+# (LOCAL_DB_DIR), sem rsync e sem SSH. O restante da política (completo/parcial/falhou) é o mesmo.
+
+
+@pytest.fixture
+def local_env(env: Env) -> Env:
+    """O mesmo ambiente, mas com LOCAL_DB_DIR e SEM rsync nem chave SSH (nada disso existe lá)."""
+    (env.root / "backup.env").write_text(f"LOCAL_DB_DIR={env.backend}\nCOMPOSE_DIR={env.root / 'compose'}\n")
+    (env.root / "bin" / "rsync").unlink()
+    (env.root / "key").unlink()
+    return env
+
+
+def test_local_database_backup_is_complete_without_rsync_or_ssh(local_env: Env) -> None:
+    local_env.make_core_backup()
+    result = local_env.run()
+    assert result.returncode == 0, result.stderr
+    assert "BACKUP COMPLETO" in result.stdout
+    assert local_env.metric("charles_backup_component_ok") == 1
+    (snap,) = local_env.snapshots()
+    assert core_files(local_env, str(snap["id"]))  # o banco entrou no snapshot
+
+
+def test_local_database_missing_folder_is_partial(local_env: Env) -> None:
+    shutil.rmtree(local_env.backend)
+    result = local_env.run()
+    assert result.returncode == 2 and "não existe" in result.stderr
+    assert local_env.metric("charles_backup_component_ok") == 0
+
+
+@pytest.mark.parametrize(
+    ("make", "message"),
+    [
+        ("none", "não tem nenhuma cópia"),
+        ("old", "a cópia mais nova tem 30 h"),
+        ("corrupt", "não passou na verificação de integridade"),
+    ],
+)
+def test_local_database_problems_are_partial(local_env: Env, make: str, message: str) -> None:
+    if make == "old":
+        local_env.make_core_backup(age_hours=30)
+    elif make == "corrupt":
+        local_env.make_core_backup(corrupt=True)
+    result = local_env.run()
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert message in result.stderr
+    assert local_env.metric("charles_backup_last_run_partial") == 1

@@ -5,21 +5,8 @@
 CADDY_ROOT=/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt
 
 backend_setup() {
-  step "Pacotes do backend"
-  apt_install python3-venv tmux ttyd sqlite3 git qrencode libnss3-tools gnupg debian-keyring debian-archive-keyring \
-    polkitd
-  install_caddy_repo
-  apt_install caddy
-  ok "python, tmux, ttyd e caddy instalados"
-
-  step "Usuários e grupos (cada serviço com o mínimo de acesso)"
-  ensure_assistant_user
-  ensure_system_user charles-core /var/lib/charles
-  ensure_system_user charles-backup /var/lib/charles-backup /bin/sh
-  ensure_group charles-term
-  usermod -aG charles-term caddy
-  ok "charles (Claude) · charles-core (API) · charles-backup (só leitura do backup) · caddy ∈ charles-term"
-
+  backend_packages
+  backend_users
   install_code
   configure_core
   configure_mcp
@@ -28,6 +15,30 @@ backend_setup() {
   wait_for_caddy_ca
   update_geoip_once
   maybe_install_claude
+}
+
+backend_packages() {
+  step "Pacotes do backend"
+  apt_install python3-venv tmux ttyd sqlite3 git qrencode libnss3-tools gnupg debian-keyring debian-archive-keyring \
+    polkitd
+  install_caddy_repo
+  apt_install caddy
+  ok "python, tmux, ttyd e caddy instalados"
+}
+
+backend_users() {
+  step "Usuários e grupos (cada serviço com o mínimo de acesso)"
+  ensure_assistant_user
+  ensure_system_user charles-core /var/lib/charles
+  if is_principal; then
+    # Só o grupo importa: o banco é copiado para um grupo que o backup (root, na mesma máquina) lê.
+    ensure_system_user charles-backup /var/lib/charles-backup
+  else
+    ensure_system_user charles-backup /var/lib/charles-backup /bin/sh
+  fi
+  ensure_group charles-term
+  usermod -aG charles-term caddy
+  ok "charles (Claude) · charles-core (API) · charles-backup (só leitura do backup) · caddy ∈ charles-term"
 }
 
 install_caddy_repo() {
@@ -72,19 +83,31 @@ install_code() {
 
 configure_core() {
   step "Configuração e segredos do Core"
+  # Três aparelhos: o Core fala com o storage por HTTPS+senha. Máquina principal: o Prometheus está
+  # na própria máquina (127.0.0.1) e só falta a chave da sonda do Display.
+  local template=$REPO_ROOT/deploy/backend/core.toml.tmpl self_key=sonda-key-backend
+  local wanted=(sonda-key-display sonda-key-storage prometheus-password)
+  if is_principal; then
+    template=$REPO_ROOT/deploy/principal/core.toml.tmpl
+    self_key=sonda-key-principal
+    wanted=(sonda-key-display)
+    [[ -z ${CHARLES_SENTINELA_IP:-} ]] || wanted+=(sonda-key-sentinela)
+  fi
   install -d -m 0755 "$ETC" "$ETC/pki"
   install -d -m 0750 -o root -g charles-core "$CREDS"
-  render_config "$REPO_ROOT/deploy/backend/core.toml.tmpl" "$ETC/core.toml" 0644
+  render_config "$template" "$ETC/core.toml" 0644
   printf 'CHARLES_DOMAIN=%s\nCHARLES_BACKEND_IP=%s\nCHARLES_EDITOR_UPSTREAM=%s\n' \
     "$CHARLES_DOMAIN" "$CHARLES_BACKEND_IP" "${CHARLES_EDITOR_UPSTREAM:-127.0.0.1:9}" > "$ETC/caddy.env"
 
   # O Core lê a chave da própria sonda; os segredos são do grupo charles-core (0640).
-  install -m 0640 -o root -g charles-core "$CREDS/sonda-key" "$CREDS/sonda-key-backend"
-  local missing=()
-  for name in sonda-key-display sonda-key-storage prometheus-password; do
+  install -m 0640 -o root -g charles-core "$CREDS/sonda-key" "$CREDS/$self_key"
+  local missing=() name
+  for name in "${wanted[@]}"; do
     [[ -s $CREDS/$name ]] || missing+=("$name")
   done
-  [[ -f $ETC/pki/storage-root.crt ]] || missing+=("pki/storage-root.crt")
+  if ! is_principal && [[ ! -f $ETC/pki/storage-root.crt ]]; then
+    missing+=("pki/storage-root.crt")
+  fi
   install -d -m 0700 -o charles-core -g charles-core /var/lib/charles
   sudo -u charles-core "$OPT/core/venv/bin/charles-admin" --config "$ETC/core.toml" init-db >/dev/null
   ok "banco pronto em /var/lib/charles/charles.db"
@@ -114,8 +137,12 @@ configure_mcp() {
 }
 
 configure_backup_account() {
-  step "Conta restrita para o storage puxar o backup do banco"
   install -d -m 0750 -o charles-core -g charles-backup /var/backups/charles
+  if is_principal; then
+    # O backup roda nesta mesma máquina e lê /var/backups/charles direto: não há conta SSH a autorizar.
+    return
+  fi
+  step "Conta restrita para o storage puxar o backup do banco"
   install -d -m 0750 -o charles-backup -g charles-backup /var/lib/charles-backup /var/lib/charles-backup/.ssh
   if [[ -n $BACKUP_PUBKEY ]]; then
     [[ -f $BACKUP_PUBKEY ]] || die "arquivo $BACKUP_PUBKEY não existe"
@@ -143,6 +170,10 @@ install_units() {
     put "$REPO_ROOT/deploy/backend/$unit" "/etc/systemd/system/$unit"
   done
   put "$REPO_ROOT/deploy/backend/caddy-override.conf" /etc/systemd/system/caddy.service.d/charles.conf
+  if is_principal; then
+    # Os tetos de 480/600 MB das units são para um Pi de 1 GB; aqui há RAM de sobra.
+    put "$REPO_ROOT/deploy/principal/charles-claude-memory.conf" /etc/systemd/system/charles-claude.service.d/memory.conf
+  fi
   # Polkit: o Core pode SÓ reiniciar as units da lista fechada (sem virar root).
   put "$REPO_ROOT/deploy/backend/polkit-50-charles.rules" /etc/polkit-1/rules.d/50-charles.rules 0644
   systemctl restart polkit 2>/dev/null || true

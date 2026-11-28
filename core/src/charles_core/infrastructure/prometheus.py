@@ -1,4 +1,4 @@
-"""Leitura de métricas e alertas do Prometheus (que roda no mini PC de armazenamento)."""
+"""Leitura de métricas e alertas do Prometheus (que roda na máquina principal, ou no nó de storage)."""
 
 from __future__ import annotations
 

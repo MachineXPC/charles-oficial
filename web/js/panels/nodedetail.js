@@ -67,7 +67,7 @@ async function load() {
   afterLoad(current);
 }
 
-// ------------------------------------------------ serviços (só no backend)
+// ------------------------------------------------ serviços (só no nó do assistente: a máquina principal ou o backend)
 const STATE = {
   active: { cls: "status-ok", text: "Ativo" },
   activating: { cls: "status-warning", text: "Iniciando" },
@@ -80,7 +80,7 @@ const STATE = {
 
 async function renderServices() {
   const box = $("node-services");
-  if (currentRole !== "backend") {
+  if (currentRole !== "backend" && currentRole !== "principal") {
     box.replaceChildren();
     return;
   }

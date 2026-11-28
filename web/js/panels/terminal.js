@@ -58,7 +58,7 @@ export async function mountTerminal() {
     slot.append(
       placeholder(
         "Terminal do Claude",
-        "No Pi Backend, aqui aparece a sessão persistente do Claude Code (tmux + ttyd). No modo demo não há terminal real.",
+        "Na máquina principal, aqui aparece a sessão persistente do Claude Code (tmux + ttyd). No modo demo não há terminal real.",
       ),
     );
     return;

@@ -203,9 +203,9 @@ body{background:var(--bg);color:var(--text);font:13px/1.4 var(--font);padding:10
     <section class="panel" style="flex:0 0 272px">
       <div class="ph"><h2>Cluster</h2><span class="sp"></span><span class="chip a"><i></i>1 atenção</span></div>
       <div id="rack"><div class="leg">
-        <div><i class="dot" style="background:var(--green)"></i>storage<span>41°C</span></div>
-        <div><i class="dot" style="background:var(--amber)"></i>display<span>59°C</span></div>
-        <div><i class="dot" style="background:var(--green)"></i>backend<span>59°C</span></div>
+        <div><i class="dot" style="background:var(--green)"></i>Pi Sentinela<span>47°C</span></div>
+        <div><i class="dot" style="background:var(--amber)"></i>Pi Display<span>63°C</span></div>
+        <div><i class="dot" style="background:var(--green)"></i>T110 (principal)<span>51°C</span></div>
       </div></div>
       <div style="display:flex;gap:14px;padding:0 14px 10px;font-size:11px;color:var(--muted)"><span>Internet <b class="mono" style="color:var(--green)">99,4%</b></span><span>Backup <b class="mono" style="color:var(--green)">em dia</b></span><span>Bloqueios <b class="mono" style="color:var(--red)">2</b></span></div>
     </section>
@@ -240,13 +240,13 @@ body{background:var(--bg);color:var(--text);font:13px/1.4 var(--font);padding:10
 <span class="pb"><u></u></span> <span class="d">148/212 · 41s</span>
         </div>
         <div class="pane">
-          <div class="hd"><span class="bd" style="width:18px;height:18px;border-radius:5px;font-size:10px;background:var(--me)">V</span>você · bash <span class="chip n" style="padding:0 7px">pi-backend</span></div>
-<span class="g">charles@pi-backend</span>:<span style="color:#6aa8ff">~/charles-v1</span>$ git status -sb<br>
+          <div class="hd"><span class="bd" style="width:18px;height:18px;border-radius:5px;font-size:10px;background:var(--me)">V</span>você · bash <span class="chip n" style="padding:0 7px">charles</span></div>
+<span class="g">charles@charles</span>:<span style="color:#6aa8ff">~/charles-v1</span>$ git status -sb<br>
 ## feat/workbench...origin/feat/workbench [ahead 2]<br>
 <span class="a"> M</span> web/css/hud.css<br>
 <span class="a"> M</span> web/index.html<br>
 <span class="g">??</span> web/js/panels/agents.js<br>
-<span class="g">charles@pi-backend</span>:<span style="color:#6aa8ff">~/charles-v1</span>$ make test-web<span class="cur2"></span>
+<span class="g">charles@charles</span>:<span style="color:#6aa8ff">~/charles-v1</span>$ make test-web<span class="cur2"></span>
         </div>
       </div>
     </section>
@@ -386,7 +386,7 @@ AG.forEach(([i,n,c,st,lab,ac,sel])=>{
    <radialGradient id="heatG"><stop offset="0" stop-color="#7be05a" stop-opacity=".7"/><stop offset=".5" stop-color="#7be05a" stop-opacity=".18"/><stop offset="1" stop-color="#7be05a" stop-opacity="0"/></radialGradient>
    <radialGradient id="floor"><stop offset="0" stop-color="#1f2a1a"/><stop offset="1" stop-color="#11140f" stop-opacity="0"/></radialGradient></defs>`;
   host.insertBefore(svg,host.firstChild);
-  const S=1.12,C=Math.cos(Math.PI/6)*S,Sn=.5*S,ox=92,oy=118;
+  const S=1.12,C=Math.cos(Math.PI/6)*S,Sn=.5*S,ox=92,oy=150;svg.setAttribute('viewBox','14 0 186 '+(oy+90));svg.setAttribute('preserveAspectRatio','xMinYMid meet');
   const P=(x,y,z)=>[ox+(x-y)*C,oy+(x+y)*Sn-z*S];
   const pts=a=>a.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ');
   const add=h=>svg.insertAdjacentHTML('beforeend',h);
@@ -395,17 +395,27 @@ AG.forEach(([i,n,c,st,lab,ac,sel])=>{
   const fc=P(42,28,0);add(`<ellipse cx="${fc[0]}" cy="${fc[1]+3}" rx="130" ry="72" fill="url(#floor)"/>`);
   const col={g:'#7be05a',a:'#f2a93b'};
   const PCB={t:'#1d6b35',l:'#124a24',r:'#0e3a1c'},METAL={t:'#c9ccc3',l:'#8d9187',r:'#6d7168'},BLK={t:'#2b2e29',l:'#1b1d1a',r:'#121411'},USB={t:'#a9aea4',l:'#7b7f76',r:'#5a5e56'},ETH={t:'#9ea39a',l:'#71756c',r:'#545850'};
-  const nodes=[{st:'g',bz:18},{st:'a',bz:52},{st:'g',bz:86}];
-  function standoffs(a,b){[[3.5,3.5],[61.5,3.5],[3.5,52.5],[61.5,52.5]].sort((p,q)=>(p[0]+p[1])-(q[0]+q[1])).forEach(([x,y])=>box(x-2.2,y-2.2,a,4.4,4.4,b-a,METAL,'rgba(0,0,0,.25)'));}
+  const TH=46,nodes=[{st:'a',bz:64},{st:'g',bz:98}]; /* T110 (torre) na base; em cima, o Pi Display e a sentinela */
+  function standoffs(a,b,tw){(tw?[[20,7],[65,7],[20,49],[65,49]]:[[3.5,3.5],[61.5,3.5],[3.5,52.5],[61.5,52.5]]).sort((p,q)=>(p[0]+p[1])-(q[0]+q[1])).forEach(([x,y])=>box(x-2.2,y-2.2,a,4.4,4.4,b-a,METAL,'rgba(0,0,0,.25)'));}
   function plate(z,c){const x0=-4,y0=-4,x1=89,y1=60;poly([P(x0,y1,z-3),P(x1,y1,z-3),P(x1,y1,z),P(x0,y1,z)],c,'none',1,.55);poly([P(x1,y0,z-3),P(x1,y1,z-3),P(x1,y1,z),P(x1,y0,z)],c,'none',1,.8);poly([P(x0,y0,z),P(x1,y0,z),P(x1,y1,z),P(x0,y1,z)],'rgba(190,255,170,.07)',c,1,1);}
   function board(z,g){plate(z,col[g]);const soc=P(35,27,z+1.6);box(0,0,z,85,56,1.6,PCB,'rgba(0,0,0,.25)');
     add(`<circle cx="${soc[0]}" cy="${soc[1]}" r="${g==='a'?32:20}" fill="url(#${g==='a'?'heatA':'heatG'})"/>`);
     box(28,20,z+1.6,14,14,1.4,{t:'#d6d8d1',l:'#9a9d95',r:'#7a7d75'},'rgba(0,0,0,.3)');box(2,20,z+1.6,11,12,1.8,METAL,'rgba(0,0,0,.25)');box(7,50,z+1.6,51,5,8.5,BLK,'rgba(0,0,0,.4)');
     box(70,40,z+1.6,15,13,16,ETH,'rgba(0,0,0,.35)');box(70,22,z+1.6,15,14,16,USB,'rgba(0,0,0,.35)');box(70,4,z+1.6,15,14,16,USB,'rgba(0,0,0,.35)');
     const l1=P(63,4,z+3.4);add(`<circle cx="${l1[0]}" cy="${l1[1]}" r="7" fill="${col[g]}" opacity=".25"/><circle cx="${l1[0]}" cy="${l1[1]}" r="2.1" fill="${col[g]}"/>`);}
-  plate(0,'#4a5a42');
-  nodes.forEach((n,i)=>{standoffs(i?nodes[i-1].bz+1.6:3,n.bz-3);board(n.bz,n.st);});
-  standoffs(nodes[2].bz+1.6,nodes[2].bz+12);
+  /* torre do T110 II: gabinete escuro, baias de disco na frente, LED de estado e brilho no topo */
+  function tower(z,g){const x0=14,y0=0,w=57,d=56,x1=x0+w,y1=y0+d,top=z+TH;
+    [[x0+5,y0+5],[x1-9,y0+5],[x0+5,y1-9],[x1-9,y1-9]].forEach(([x,y])=>box(x,y,0,4,4,z,BLK,'rgba(0,0,0,.3)'));
+    box(x0,y0,z,w,d,TH,{t:'#454943',l:'#2a2d28',r:'#1f221d'},'rgba(0,0,0,.45)');
+    const c=P(x0+w/2,y0+d/2,top);add(`<circle cx="${c[0]}" cy="${c[1]}" r="26" fill="url(#heatG)"/>`);
+    const fr=(ya,yb,za,zb,f,s,sw,o)=>poly([P(x1,ya,za),P(x1,yb,za),P(x1,yb,zb),P(x1,ya,zb)],f,s,sw,o);
+    fr(y0+5,y1-5,top-9,top-4,'#0e100d','rgba(190,255,170,.25)',.7);
+    for(let i=0;i<3;i++){const zb=top-17-i*7;fr(y0+5,y1-5,zb-5,zb,'#0e100d','rgba(190,255,170,.18)',.7);fr(y0+8,y0+18,zb-3.4,zb-1.6,'#2e332c');}
+    for(let i=0;i<4;i++)fr(y0+8,y1-8,z+3+i*1.8,z+3.8+i*1.8,'#0b0c0a','none',1,.9);
+    const l=P(x1,y1-9,top-6.5);add(`<circle cx="${l[0]}" cy="${l[1]}" r="6.5" fill="${col[g]}" opacity=".22"/><circle cx="${l[0]}" cy="${l[1]}" r="2.3" fill="${col[g]}"/>`);}
+  plate(0,'#4a5a42');tower(3,'g');
+  nodes.forEach((n,i)=>{standoffs(i?nodes[i-1].bz+1.6:3+TH,n.bz-3,i===0);board(n.bz,n.st);});
+  standoffs(nodes[1].bz+1.6,nodes[1].bz+12);
 })();
 </script>
 </body>

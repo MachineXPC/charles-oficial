@@ -2,7 +2,7 @@
 # Uso: veja scripts/dev/run-demo.sh (cria um banco temporário em .dev/).
 
 demo = { enabled = true }
-assistant_node = "backend"
+assistant_node = "principal"
 drive_configured = false
 secrets_dir = ".dev/credentials"
 
@@ -26,10 +26,12 @@ latitude = -23.55
 longitude = -46.63
 timezone = "America/Sao_Paulo"
 
+# A demonstração mostra a topologia de hoje: a máquina principal (Dell T110 II), o Pi Display e a
+# sentinela (o antigo Pi Backend).
 [[nodes]]
-name = "backend"
-label = "Pi Backend"
-role = "backend"
+name = "principal"
+label = "T110 (principal)"
+role = "principal"
 
 [[nodes]]
 name = "display"
@@ -37,21 +39,26 @@ label = "Pi Display"
 role = "display"
 
 [[nodes]]
-name = "storage"
-label = "Storage"
-role = "storage"
+name = "sentinela"
+label = "Pi Sentinela"
+role = "sentinela"
 
 [[volumes]]
-name = "Sistema"
-node = "storage"
+name = "Sistema (SSD)"
+node = "principal"
 mountpoint = "/"
 
 [[volumes]]
-name = "Dados"
-node = "storage"
+name = "Dados (SSD)"
+node = "principal"
 mountpoint = "/srv/data"
 
 [[volumes]]
-name = "Backup"
-node = "storage"
+name = "Backup (HDD)"
+node = "principal"
 mountpoint = "/srv/backup"
+
+[[volumes]]
+name = "Cartão SD (sentinela)"
+node = "sentinela"
+mountpoint = "/"

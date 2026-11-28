@@ -1,5 +1,38 @@
 # Novidades
 
+## Máquina principal (Dell T110 II) — 2026-11-27
+
+O Charles ganha uma segunda topologia: **uma máquina x86 faz o papel do Pi Backend e do nó de
+storage** e ainda hospeda os agentes e o editor. A de 3 aparelhos continua igual.
+
+- `CHARLES_TOPOLOGY=principal` no `cluster.env` (modelo: `deploy/cluster.principal.env.example`) e
+  `sudo ./scripts/bootstrap.sh principal [--install-claude] [--install-editor]`. Guia:
+  [docs/PRINCIPAL.md](docs/PRINCIPAL.md); decisão: ADR-22.
+- **Tudo na mesma máquina, nada exposto além do painel:** Core, Prometheus, sonda e code-server só em
+  `127.0.0.1`; o Caddy do storage não sobe (a 443 é do Caddy do painel); o Core fala com o
+  Prometheus em HTTP local, sem senha nem certificado do storage.
+- **Agentes isolados:** usuário `agentes` sem `sudo`, sem acesso aos segredos do Core nem ao HDD de
+  backup. O bootstrap cria o token do hook (só relata), o `hook.env` e os hooks do Claude Code.
+- **Backup sem rede:** `charles-backup` lê o banco do disco (`LOCAL_DB_DIR`) em vez de rsync por SSH.
+  Mesma política COMPLETO / PARCIAL / FALHOU, com testes novos.
+- **Saúde dos discos:** smartmontools + coletor SMART do node_exporter e dois alertas novos
+  (`DiskSmartFailing`, `DiskBadSectors`), com testes de regra.
+- Papel de nó novo no Core: `principal` (o cluster 3D o põe na base). O modelo `core.toml` da
+  máquina principal é testado contra o da topologia de 3 aparelhos para os dois não se afastarem.
+- **Sentinela** (`sentinela/`, `sudo ./scripts/bootstrap.sh sentinela`): o antigo Pi Backend vira o
+  vigia do T110. Pede o `/healthz` do painel a cada minuto (HTTPS, conferindo o certificado do Charles)
+  e, depois de 3 falhas seguidas, avisa no Telegram, dizendo se o roteador responde (máquina ou rede
+  de casa?); lembra a cada 6 h e avisa quando volta; mensagens que não saem esperam numa fila. É
+  também um nó do painel. Só biblioteca padrão, 30 testes (inclusive HTTPS de verdade).
+  `CHARLES_SENTINELA_IP` e `CHARLES_SENTINELA_CHAT_ID` no `cluster.env`.
+- **Cluster 3D novo:** a máquina principal é uma torre (baias de disco, LED de estado, brilho no topo
+  pela temperatura) e as placas dos Pis ficam empilhadas em cima. A demonstração mostra a topologia
+  de hoje (T110 II, Pi Display e sentinela, com SSD, HDD e cartão SD); prints e mockup atualizados.
+- Corrigido: a lista de serviços do nó e o histórico pelo Claude (MCP) só aceitavam o nome `backend`;
+  agora funcionam com `principal` e `sentinela`. Textos que falavam em "mini PC" passaram a falar do
+  servidor.
+- Nada foi rodado ainda num T110 de verdade.
+
 ## Charles V2 — 2026-11-27
 
 A V2 transforma o Charles de um painel que só *mostra* o homelab numa **bancada** para trabalhar

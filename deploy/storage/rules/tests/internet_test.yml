@@ -35,7 +35,7 @@ tests:
     alert_rule_test:
       - eval_time: 3m
         alertname: RouterUnreachable
-        exp_alerts: [{exp_labels: {severity: critical}, exp_annotations: {summary: "O roteador não responde: a rede de casa caiu (ou o cabo do mini PC soltou)"}}]
+        exp_alerts: [{exp_labels: {severity: critical}, exp_annotations: {summary: "O roteador não responde: a rede de casa caiu (ou o cabo do servidor soltou)"}}]
       - eval_time: 3m
         alertname: InternetDown
         exp_alerts: []
