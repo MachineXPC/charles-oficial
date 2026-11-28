@@ -89,6 +89,7 @@ from .infrastructure.repositories import (
 )
 from .infrastructure.runtime_falso import RuntimeFalso, SemRuntime
 from .infrastructure.security import Argon2Hasher, SystemClock, Totp
+from .infrastructure.sistema import ram_total_mb
 from .infrastructure.sondas import HttpSondaGateway, SondaEndpoint
 from .infrastructure.systemd import SystemdServiceManager
 from .infrastructure.telegram import TelegramNotifier
@@ -122,6 +123,8 @@ class Container:
     # Tarefas de fundo extras (ex.: a simulação da demo), iniciadas junto com o app.
     background_jobs: list[tuple[str, Callable[[], Coroutine[Any, Any, None]]]] = field(default_factory=list)
     clients: list[httpx.AsyncClient] = field(default_factory=list)
+    # RAM total medida na partida (para sugerir o limite de agentes). None fora do Linux.
+    ram_total_mb: int | None = None
 
     @property
     def demo(self) -> bool:
@@ -294,6 +297,7 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
         barramento=barramento,
         workspace=WorkspaceService(projects, SqliteEntryRepository(db), activity, tasks, clock),
         clients=clients,
+        ram_total_mb=ram_total_mb(),
     )
     container.notifications = build_notifications(settings, secrets, container, metrics, db, clients)
     if settings.demo.enabled:
@@ -382,6 +386,7 @@ def build_agentes(
         travar_janelas=auth.lock_all,
         avisar=build_text_notice(settings, db),
     )
+    agentes.ligar_limite(settings.agentes.max_simultaneos, controle.pausar_por_limite)
     return agentes, controle
 
 

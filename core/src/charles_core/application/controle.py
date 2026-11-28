@@ -182,6 +182,12 @@ class ControleService:
         resultados = [self._runtime.interromper(n) for n in nomes]
         return bool(resultados) and all(resultados)
 
+    def pausar_por_limite(self, agente: str, motivo: str) -> None:
+        """Chamado de DENTRO da trava do AgentesService (sessão nova além do limite). Por isso não
+        pega a trava daqui nem anota na atividade (quem chamou anota): só grava a pausa, que é um
+        UPDATE atômico. Pegar as duas travas em ordem inversa a outro caminho travaria o Core."""
+        self._repo.mandar(ControleAgente(agente, Comando.PAUSAR, motivo, "charles", self._clock.now()))
+
     def _nova_sessao(self, agente: str) -> None:
         """Sessão nova com o mesmo nome: o "encerrar" da sessão anterior não vale para ela."""
         atual = self._repo.controle(agente)

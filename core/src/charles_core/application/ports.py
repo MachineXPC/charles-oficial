@@ -23,6 +23,7 @@ from ..domain.regras import Regra
 from ..domain.services import ServiceStatus
 from ..domain.storage import BackupStatus, Volume
 from ..domain.tasks import Column, Task, TaskDraft
+from ..domain.uso import EventoUso
 
 
 class Clock(Protocol):
@@ -283,6 +284,7 @@ class CaixaPretaRepository(Protocol):
     def listar(self, limite: int, agente: str | None = None, antes_de: int | None = None) -> list[Registro]: ...
     def todos(self) -> list[Registro]: ...
     def podar(self, antes_de: datetime, manter_linhas: int) -> int: ...
+    def eventos_desde(self, desde: datetime, tipos: tuple[str, ...]) -> list[EventoUso]: ...
 
 
 class BuscaRepository(Protocol):

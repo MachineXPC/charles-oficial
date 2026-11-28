@@ -17,10 +17,12 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   retenção, `GET /caixa-preta`, `/verificar`, `/exportar`), 2c (busca FTS5: migração 012 com
   gatilhos, `GET /busca`), 2d (notas/memória: migração 013, R11, `/notas`, sugestão pelo hook).
   2e (regras ensinadas `perguntar|negar` + precedentes: migração 014, `/regras`,
-  `/agentes/decisoes/{id}/precedentes`, motivo no hook). Próximo: **2f orçamento/uso e limite de
-  agentes simultâneos** (NUC-14/15: tempo e nº de ações por agente a partir dos eventos; tokens "n/d";
-  `max_agentes` no `core.toml`, recusa na sessão nova além do limite), depois agendador mínimo +
-  resumo diário, consulta da auditoria. A busca de **arquivos** (ripgrep em raízes permitidas, parte
+  `/agentes/decisoes/{id}/precedentes`, motivo no hook), 2f (uso por agente/dia a partir da
+  caixa-preta, `Orcamento`/`estourou` puros para as missões, `max_simultaneos` com sessão nova
+  pausada, `GET /agentes/uso` com sugestão pela RAM medida). Próximo: **2g agendador mínimo +
+  resumo diário/semanal por Telegram** (NUC-17; `application/agenda.py` com `diario HH:MM` e
+  `semanal dia HH:MM`, sem biblioteca de cron; desligado por padrão; nunca inclui comando), depois
+  **2h consulta da auditoria** (NUC-05: `GET /auditoria` com filtro, só sessão do painel). A busca de **arquivos** (ripgrep em raízes permitidas, parte
   do NUC-11) ficou para depois, atrás de uma porta.
 - Componente `plano` do front (editar a camada do Daniel) ainda é "em construção": a API está pronta.
 
@@ -44,6 +46,8 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 | NUC-12 | ● | notas no backend (escopos, tags, busca, sugestão de agente só o Daniel promove, "usar como contexto"); falta a tela e o lado do agente que sugere | Etapa 2d |
 | CAB-08 | ● | regras ensinadas no backend (perguntar/negar, nunca aprovar, propriedade testada; motivo chega ao agente); falta a tela | Etapa 2e |
 | CAB-09 | ● | precedentes no backend (assinatura ferramenta + 2 palavras, só decisões do Daniel); falta o cartão | Etapa 2e |
+| NUC-14 | ★ | uso real (ações, permissões, minutos ativos; tokens n/d) + `Orcamento` puro; aplicação por missão fica na etapa 5 | Etapa 2f |
+| NUC-15 | ★ | limite de simultâneos: sessão além do limite nasce pausada; sugestão pela RAM medida | Etapa 2f |
 | NUC-33 | ★ | edições 1 tela / 3 telas, `tela.html`, 12 manifestos-esqueleto validados em Node | Etapa 1d |
 | demais | — | pendente | — |
 
@@ -89,6 +93,12 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   `/agentes/eventos` ganhou o campo `motivo` (só quando uma regra nega; R6 ok). O hook passa o
   motivo ao Claude Code no `deny` (formato inalterado). Precedente ignora decisões do modo e de
   regra (resolvida_por "modo …"/"regra #…"). ADR-27.
+- 2f — "Recusar iniciar além do limite" virou **pausar a sessão nova**: o Charles ainda não inicia
+  agentes (o runtime é da etapa 4), e o hook não tem como impedir o Claude Code de abrir. Quando o
+  runtime existir, `iniciar` vai recusar de verdade. Padrão 8 (T110); agente pausado conta vaga.
+- 2f — A pausa por limite é gravada SEM pegar a trava do ControleService (é chamada de dentro da
+  trava do AgentesService; a ordem inversa já existe no encerrar da demo → risco de deadlock).
+- 2f — Dia do uso em UTC (o banco guarda UTC). Revisar se o Daniel quiser o dia local.
 - 2e — Teste de migrações agora compara com a pasta (não precisa editar a lista a cada migração).
 - 2a — Plano do Daniel como camada separada + mensagem ao agente (não edita o TodoWrite). Escopo
   `agentes:decide`, sem PIN (é o mesmo que mandar mensagem).
@@ -105,6 +115,8 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   é duplicado no FTS5 (pior caso ≈ 100 MB com a caixa-preta cheia; não medido no hardware).
 - Após 2d: 542 Python passando, 14 pulados (~36 s).
 - Após 2e: 552 Python passando, 14 pulados (~37 s).
+- Após 2f: 559 Python passando, 14 pulados (~37 s). Nesta máquina de desenvolvimento a RAM é lida
+  de `/proc/meminfo`; no T110 ainda não foi medida.
 - RSS do Core e bytes do hub: **não medidos ainda**.
 
 ## 5. NÃO VALIDADO

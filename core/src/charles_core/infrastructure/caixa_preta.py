@@ -3,10 +3,12 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from datetime import datetime
 
 from ..domain.caixa_preta import GENESE, Registro, calcular_hash
+from ..domain.uso import EventoUso
 from .db import Database, from_db_required, to_db
 
 
@@ -49,6 +51,16 @@ class SqliteCaixaPretaRepository:
     def todos(self) -> list[Registro]:
         with self._db.connect() as conn:
             return [_registro(r) for r in conn.execute("SELECT * FROM caixa_preta ORDER BY id").fetchall()]
+
+    def eventos_desde(self, desde: datetime, tipos: tuple[str, ...]) -> list[EventoUso]:
+        """Só agente, hora e tipo (sem o texto): o uso não precisa ler o conteúdo."""
+        with self._db.connect() as conn:
+            linhas = conn.execute(
+                "SELECT agente, em, tipo FROM caixa_preta WHERE em >= ?"
+                " AND tipo IN (SELECT value FROM json_each(?)) ORDER BY id",
+                (to_db(desde), json.dumps(list(tipos))),
+            ).fetchall()
+        return [EventoUso(r["agente"], from_db_required(r["em"]), r["tipo"]) for r in linhas]
 
     def podar(self, antes_de: datetime, manter_linhas: int) -> int:
         """Apaga o que passou dos dias OU das linhas. Sempre do começo da cadeia (os mais antigos)."""

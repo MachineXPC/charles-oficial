@@ -12,6 +12,7 @@ from datetime import timedelta
 
 from ..domain.agentes import limpar_texto
 from ..domain.caixa_preta import TEXTO_MAX, Registro, Verificacao, verificar
+from ..domain.uso import ACAO, PEDIDO_PERMISSAO, UsoDia, uso_por_dia
 from .ports import CaixaPretaRepository, Clock
 
 log = logging.getLogger(__name__)
@@ -46,6 +47,12 @@ class CaixaPretaService:
 
     def listar(self, limite: int = 100, agente: str | None = None, antes_de: int | None = None) -> list[Registro]:
         return self._repo.listar(limite, agente, antes_de)
+
+    def uso(self, dias: int = 7) -> list[UsoDia]:
+        """Ações e tempo ativo por agente e dia, contados dos eventos reais (NUC-14). Limitado pela
+        retenção da caixa-preta: o que já foi podado não entra."""
+        desde = self._clock.now() - timedelta(days=max(1, min(dias, 31)))
+        return uso_por_dia(self._repo.eventos_desde(desde, (ACAO, PEDIDO_PERMISSAO, "acao_ok", "plano")))
 
     def verificar(self) -> Verificacao:
         return verificar(self._repo.todos())

@@ -312,4 +312,21 @@ Conflito entre um agente e a sua edição manual vai virar uma decisão na fila 
 modo = "copiloto"        # autonomo | copiloto | manual — o padrão; depois você troca pelo painel (PIN)
 aviso_telegram = true    # avisa no celular quando um agente fica esperando você
 max_janelas = 16         # conexões ao vivo (SSE) ao mesmo tempo
+max_simultaneos = 8      # agentes vivos ao mesmo tempo; a sessão além disso nasce PAUSADA (V3)
+caixa_preta_dias = 30    # retenção da caixa-preta (o menor entre dias e linhas)
+caixa_preta_linhas = 50000
 ```
+
+## Uso e limite de agentes (Charles 3.0)
+
+- `GET /api/v1/agentes/uso?dias=7`: por agente e dia, **ações** (ferramentas usadas), **pedidos de
+  permissão** e **minutos ativos** (soma dos intervalos de até 5 min entre eventos: o tempo em que o
+  agente ficou esperando você não conta). Vem da caixa-preta, então respeita a retenção dela.
+- **Tokens e custo: "n/d".** Os hooks do Claude Code não informam tokens; o Charles não inventa.
+- **Limite de simultâneos** (`max_simultaneos`): o Charles não consegue impedir que o Claude Code
+  abra, mas uma sessão nova que passe do limite já nasce **pausada** (o hook de pausa recusa a
+  próxima ferramenta) e aparece na linha do tempo. Retome quando liberar uma vaga. Agente pausado
+  continua contando: o processo dele está vivo e ocupando memória.
+- A mesma rota mostra `limite_sugerido`, calculado com a RAM medida desta máquina (reserva de
+  2,5 GB para sistema, Core e editor; ~700 MB por agente). No T110 (8 GB) dá 8; num Pi de 1 GB, 1.
+  **É chute educado**: meça o RSS dos agentes com os seus projetos e ajuste.

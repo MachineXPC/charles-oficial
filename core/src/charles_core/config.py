@@ -157,6 +157,10 @@ class AgentesConfig(_Model):
     # que for MENOR entre os dias e o número de linhas (peso no disco do hardware pequeno, R12).
     caixa_preta_dias: Annotated[int, Field(ge=1, le=365)] = 30
     caixa_preta_linhas: Annotated[int, Field(ge=1000, le=1_000_000)] = 50_000
+    # Agentes ao mesmo tempo (V3). Uma sessão além disso nasce PAUSADA. 8 cabe no T110 (8 GB) pela
+    # conta de ~700 MB por agente; num Pi de 1 GB use 1. GET /api/v1/agentes/uso mostra a sugestão
+    # calculada com a RAM medida desta máquina.
+    max_simultaneos: Annotated[int, Field(ge=1, le=32)] = 8
 
 
 class TelegramConfig(_Model):

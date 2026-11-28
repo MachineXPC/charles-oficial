@@ -36,6 +36,7 @@ from ..domain.agentes import (
 )
 from ..domain.errors import ConflictError, NotFoundError, ValidationFailedError
 from ..domain.regras import Regra, combinar
+from ..domain.uso import acima_do_limite
 from .barramento import Barramento
 from .ports import AgentesRepository, AuditLog, Clock
 
@@ -50,6 +51,7 @@ _ORDEM = {
 # Sem mudança de estado, gravar de novo só para atualizar o "visto por último" no máximo 1×/min
 # (cada ação de um agente seria uma escrita no cartão SD).
 _REGRAVAR_APOS = timedelta(seconds=60)
+_VIVOS = frozenset({Estado.TRABALHANDO, Estado.AGUARDANDO, Estado.OCIOSO})
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,6 +103,34 @@ class AgentesService:
         # Ligado pelo RegrasService (regras que o Daniel ensina). Sem ele, nenhuma regra.
         self._regra: Callable[[str, str | None, str], Regra | None] = lambda _a, _f, _t: None
         self._motivo_hook: str | None = None
+        # Limite de agentes simultâneos (NUC-15). None = sem limite (só nos testes de unidade).
+        self._limite: int | None = None
+        self._pausar_por_limite: Callable[[str, str], None] = lambda _n, _m: None
+
+    def ligar_limite(self, limite: int, pausar: Callable[[str, str], None]) -> None:
+        """NUC-15: o Charles não impede o Claude Code de abrir, mas uma sessão além do limite já
+        nasce PAUSADA (pausa cooperativa: o hook recusa a próxima ferramenta). Pausar é o lado seguro."""
+        self._limite = limite
+        self._pausar_por_limite = pausar
+
+    def ativos(self, exceto: str | None = None) -> int:
+        """Sessões vivas (trabalhando, esperando você ou ociosas). Sem sinal e encerradas não contam."""
+        agora = self._clock.now()
+        return sum(1 for a in self._repo.agentes() if a.nome != exceto and a.estado_em(agora) in _VIVOS)
+
+    @property
+    def limite(self) -> int | None:
+        return self._limite
+
+    def _conferir_limite(self, nome: str, agora: datetime, topicos: set[str]) -> None:
+        if self._limite is None or not acima_do_limite(self.ativos(exceto=nome), self._limite):
+            return
+        motivo = f"limite de {self._limite} agentes simultâneos"
+        self._pausar_por_limite(nome, motivo)
+        if self._auditoria is not None:
+            self._auditoria.record("agente_limite", agora, None, f"{nome} pausado: {motivo}")
+        self._anotar(nome, TipoEvento.AVISO, f"sessão nova pausada: {motivo} (retome quando liberar uma vaga)")
+        topicos.update({"controle", "atividade"})
 
     def decisao(self, decisao_id: int) -> Decisao:
         d = self._repo.decisao(decisao_id)
@@ -175,6 +205,8 @@ class AgentesService:
             if atual is not None:
                 self._expirar(ev.agente, agora, "nova sessão", topicos)
                 self._ao_nova_sessao(ev.agente)
+            if ev.tipo is not TipoEvento.FIM:
+                self._conferir_limite(ev.agente, agora, topicos)
             atual = Agente(
                 nome=ev.agente,
                 estado=Estado.OCIOSO,

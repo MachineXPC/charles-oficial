@@ -37,6 +37,7 @@ from .plano import plano_router
 from .preferencias import preferencias_router
 from .regras import regras_router
 from .routes import auth_router, internal_router, status_router, tasks_router
+from .uso import uso_router
 from .workspace_routes import router as workspace_router
 
 log = logging.getLogger(__name__)
@@ -119,6 +120,7 @@ def create_app(container: Container) -> FastAPI:
     app.include_router(busca_router)
     app.include_router(notas_router)
     app.include_router(regras_router)
+    app.include_router(uso_router)
     app.include_router(workspace_router)
     app.include_router(internal_router)
 
