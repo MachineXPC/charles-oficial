@@ -67,6 +67,7 @@ def test_009_sobre_banco_v2_preserva_agentes_e_decisoes(tmp_path: Path) -> None:
             "busca",
             "notas",
             "regras_ensinadas",
+            "passo_a_passo",
         )
         for tabela in v3:
             conn.execute(f"DROP TABLE {tabela}")

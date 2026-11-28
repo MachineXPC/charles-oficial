@@ -27,6 +27,7 @@ from .application.monitoring import MonitoringService, SondaSnapshots
 from .application.network import NetworkService
 from .application.notas import NotasService
 from .application.notifications import DailySummary, NotificationService, NotifySettings
+from .application.passos import PassoAPassoService
 from .application.plano import PlanoService
 from .application.ports import (
     ConnectivitySource,
@@ -85,6 +86,7 @@ from .infrastructure.executor import ExecutorComPrefixo, ExecutorDemo
 from .infrastructure.geoip import build_geolocator
 from .infrastructure.git_cli import GitCli
 from .infrastructure.notas import SqliteNotasRepository
+from .infrastructure.passos import SqlitePassoAPasso
 from .infrastructure.plano import SqlitePlanoRepository
 from .infrastructure.prometheus import PrometheusClient, PrometheusConnectivitySource, PrometheusMetricsSource
 from .infrastructure.regras import SqliteRegrasRepository
@@ -136,6 +138,7 @@ class Container:
     auditoria: AuditoriaService
     revisao: RevisaoService
     verificacoes: VerificacoesService
+    passos: PassoAPassoService
     barramento: Barramento
     workspace: WorkspaceService
     notifications: NotificationService | None = None
@@ -320,6 +323,7 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
         auditoria=AuditoriaService(SqliteAuditLog(db)),
         revisao=revisao,
         verificacoes=build_verificacoes(settings, db, revisao, barramento),
+        passos=PassoAPassoService(SqlitePassoAPasso(db), agentes, controle, clock, barramento, SqliteAuditLog(db)),
         barramento=barramento,
         workspace=WorkspaceService(projects, SqliteEntryRepository(db), activity, tasks, clock),
         clients=clients,

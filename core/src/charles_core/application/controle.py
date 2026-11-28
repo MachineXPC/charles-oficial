@@ -206,6 +206,11 @@ class ControleService:
                         self._repo.liberar(nome)
                 self._barramento.publicar("controle", "agentes")
 
+    def pausar_pelo_charles(self, agente: str, motivo: str) -> None:
+        """Mesma pausa sem trava de pausar_por_limite, para outros motivos do próprio Charles
+        (passo a passo). Pausar é o lado seguro; retomar continua sendo só o Daniel."""
+        self.pausar_por_limite(agente, motivo)
+
     def pausar_por_limite(self, agente: str, motivo: str) -> None:
         """Chamado de DENTRO da trava do AgentesService (sessão nova além do limite). Por isso não
         pega a trava daqui nem anota na atividade (quem chamou anota): só grava a pausa, que é um

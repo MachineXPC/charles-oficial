@@ -35,6 +35,7 @@ from ..domain.agentes import (
     validar_nome,
 )
 from ..domain.errors import ConflictError, NotFoundError, ValidationFailedError
+from ..domain.passos import passo_concluido
 from ..domain.regras import Regra, combinar
 from ..domain.uso import acima_do_limite
 from .barramento import Barramento
@@ -106,6 +107,14 @@ class AgentesService:
         # Limite de agentes simultâneos (NUC-15). None = sem limite (só nos testes de unidade).
         self._limite: int | None = None
         self._pausar_por_limite: Callable[[str, str], None] = lambda _n, _m: None
+        # Passo a passo da Cabine (CAB-03). Ligado pelo PassoAPassoService.
+        self._passo_a_passo: Callable[[str], bool] = lambda _n: False
+        self._pausar_passo: Callable[[str, str], None] = lambda _n, _m: None
+
+    def ligar_passos(self, ativo: Callable[[str], bool], pausar: Callable[[str, str], None]) -> None:
+        """`pausar` é chamado DENTRO da trava daqui: não pode pegar a trava do ControleService."""
+        self._passo_a_passo = ativo
+        self._pausar_passo = pausar
 
     def ligar_limite(self, limite: int, pausar: Callable[[str, str], None]) -> None:
         """NUC-15: o Charles não impede o Claude Code de abrir, mas uma sessão além do limite já
@@ -293,6 +302,11 @@ class AgentesService:
         fazendo = next((p.texto for p in plano if p.estado is EstadoPasso.FAZENDO), None)
         feitos = sum(p.estado is EstadoPasso.FEITO for p in plano)
         novo = replace(a, estado=Estado.TRABALHANDO, plano=plano, ultima_acao=fazendo or a.ultima_acao)
+        if self._passo_a_passo(ev.agente) and (concluido := passo_concluido(a.plano, plano)) is not None:
+            motivo = limpar_texto(f"passo a passo: concluiu “{concluido}”; espere o Daniel liberar o próximo", 300)
+            self._pausar_passo(ev.agente, motivo or "passo a passo")
+            topicos.add("controle")
+            return novo, f"plano atualizado ({feitos}/{len(plano)} feitos) · pausado no passo a passo"
         return novo, f"plano atualizado ({feitos}/{len(plano)} feitos)"
 
     def _decisao(self, ev: Evento, a: Agente, agora: datetime, topicos: set[str]) -> tuple[Agente, str | None]:

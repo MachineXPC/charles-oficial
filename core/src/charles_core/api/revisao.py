@@ -81,6 +81,29 @@ def restaurar(nome: Nome, numero: Numero, principal: AgentesDecide, container: C
     return {"antes": _cp(antes)}
 
 
+AgentesControle = Annotated[Principal, Depends(require(Scope.AGENTES_CONTROLE))]
+
+
+@revisao_router.get("/agentes/{nome}/passo-a-passo")
+def passo_a_passo(nome: Nome, _: AgentesRead, container: ContainerDep) -> dict[str, bool]:
+    return {"ativo": container.passos.ativo(nome)}
+
+
+@revisao_router.put("/agentes/{nome}/passo-a-passo", status_code=204)
+def ligar_passo_a_passo(nome: Nome, principal: AgentesControle, container: ContainerDep) -> None:
+    container.passos.ligar(nome, _quem(principal, container))
+
+
+@revisao_router.post("/agentes/{nome}/passo-a-passo/liberar", status_code=204)
+def liberar_um(nome: Nome, principal: AgentesControle, container: ContainerDep) -> None:
+    container.passos.liberar_um(nome, _quem(principal, container))
+
+
+@revisao_router.post("/agentes/{nome}/passo-a-passo/liberar-todos", status_code=204)
+def liberar_todos(nome: Nome, principal: AgentesControle, container: ContainerDep) -> None:
+    container.passos.liberar_todos(nome, _quem(principal, container))
+
+
 Verificacao = Annotated[str, Path(pattern=r"^[a-z][a-z0-9-]{0,19}$")]
 
 

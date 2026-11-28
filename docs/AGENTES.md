@@ -324,6 +324,17 @@ lint = ["make", "lint"]
 tipos = ["make", "typecheck"]
 ```
 
+### Passo a passo (Cabine)
+
+- `PUT /api/v1/agentes/{nome}/passo-a-passo` liga; a partir daí, **cada passo concluído** do plano
+  do agente (o `TodoWrite`) o pausa, com o motivo "concluiu “…”; espere o Daniel liberar".
+  `POST .../passo-a-passo/liberar` retoma até o próximo passo; `.../liberar-todos` desliga o modo e
+  retoma. Fica gravado no banco (sobrevive a reinício). Escopo `agentes:controle` (como o PARAR).
+- Quando **todos** os passos ficam feitos, não pausa (o agente vai encerrar a vez sozinho).
+- **Limite honesto:** é a mesma pausa cooperativa do PARAR. Ela vale na **próxima ferramenta**: se
+  o agente marcar o passo como feito e já emendar outra ação no mesmo instante, essa ação pode sair
+  antes de o plano chegar ao Core. E só funciona se o agente usar o `TodoWrite`.
+
 ### Verificações da Cabine (testes, lint, tipos)
 
 - `GET /api/v1/agentes/{nome}/verificacoes` lista as configuradas e os últimos resultados;
