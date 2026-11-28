@@ -22,6 +22,7 @@ from .application.busca import BuscaService
 from .application.cache import AsyncTTLCache
 from .application.caixa_preta import CaixaPretaService
 from .application.controle import ControleService
+from .application.git_oficina import GitOficinaService
 from .application.internet import InternetMonitor
 from .application.monitoring import MonitoringService, SondaSnapshots
 from .application.network import NetworkService
@@ -146,6 +147,7 @@ class Container:
     passos: PassoAPassoService
     oficina: OficinaService
     travas: TravasService
+    git_oficina: GitOficinaService
     barramento: Barramento
     workspace: WorkspaceService
     notifications: NotificationService | None = None
@@ -336,6 +338,17 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
         verificacoes=build_verificacoes(settings, db, revisao, barramento),
         oficina=build_oficina(settings, db, runtime, agentes, controle, barramento, travas),
         travas=travas,
+        git_oficina=GitOficinaService(
+            revisao.git,
+            revisao,
+            agentes,
+            controle,
+            clock,
+            barramento,
+            SqliteAuditLog(db),
+            settings.agentes.git_autor,
+            settings.agentes.git_email,
+        ),
         passos=PassoAPassoService(SqlitePassoAPasso(db), agentes, controle, clock, barramento, SqliteAuditLog(db)),
         barramento=barramento,
         workspace=WorkspaceService(projects, SqliteEntryRepository(db), activity, tasks, clock),

@@ -375,6 +375,19 @@ modelos = []                                    # NUC-27: modelos que o painel p
 - Escopo `agentes:controle` (só o painel). **Nunca** `--dangerously-skip-permissions` (há teste).
 - Sudoers necessário (exemplo, **NÃO VALIDADO**): `charles-core ALL=(agentes) NOPASSWD: /usr/bin/git, /usr/bin/tmux, /usr/bin/make`.
 
+### Git da Oficina
+
+Na worktree de um agente (mesmas raízes e a mesma recusa de config perigosa da Cabine):
+- `GET /api/v1/agentes/{nome}/git`: branch, status, o que **está** e o que **não está** preparado,
+  por trecho. `.../git/log`, `.../git/blame?caminho=`, `.../git/worktrees`.
+- `POST .../git/trechos/{id}/preparar` e `.../despreparar`: stage/unstage de **um** trecho (só o
+  índice; o agente fica pausado durante).
+- `POST .../git/commit {mensagem}`: commit **só do que está preparado**, com o autor de
+  `[agentes] git_autor`/`git_email` (você). **Não roda os hooks do repositório** (`--no-verify` e
+  hooks desligados: a worktree é do agente e um hook dele rodaria como o Core — ADR-29). Se o
+  projeto depende de pre-commit, rode as verificações da Cabine antes. **Nada faz push.**
+- Escopos: ler com `agentes:read`; preparar e commit com `agentes:decide` (só o painel).
+
 ### Log ao vivo (Oficina)
 
 `GET /api/v1/log?agente=&tipo=acao&tipo=aviso&texto=&depois_de=<id>&limite=200` lê a **caixa-preta**

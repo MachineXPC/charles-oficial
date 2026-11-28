@@ -180,6 +180,9 @@ class AgentesConfig(_Model):
     worktrees: Path | None = None
     modelos: Annotated[list[str], Field(max_length=10)] = []  # NUC-27: modelos que dá para escolher
     claude: str = "claude"  # executável do Claude Code na máquina dos agentes
+    # Oficina (OFI-08): autor dos commits que o DANIEL faz pelo painel (o Charles nunca commita sozinho).
+    git_autor: str = "Daniel"
+    git_email: str = "daniel@localhost"
 
     @field_validator("verificacoes")
     @classmethod

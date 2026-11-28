@@ -102,14 +102,61 @@ class GitCli:
             partes.append(r.stdout.decode("utf-8", "replace"))
         return "".join(p if p.endswith("\n") or not p else p + "\n" for p in partes)
 
-    def aplicar(self, repo: str, patch: str, *, reverso: bool) -> None:
+    def aplicar(self, repo: str, patch: str, *, reverso: bool, indice: bool = False) -> None:
+        """Na worktree (rejeitar trecho) ou, com `indice`, só no índice (stage/unstage por trecho)."""
         self._seguro(repo)
         args = ["apply", "--whitespace=nowarn", "--recount"]
         if reverso:
             args.append("--reverse")
+        if indice:
+            args.append("--cached")
         # --check primeiro: ou aplica inteiro, ou não toca em nada.
         self._rodar(repo, *args, "--check", "-", entrada=patch)
         self._rodar(repo, *args, "-", entrada=patch)
+
+    # ------------------------------------------------------------ Oficina (OFI-08)
+    def diff_stage(self, repo: str, *, preparado: bool) -> str:
+        """preparado=False: worktree × índice (o que dá para preparar); True: índice × HEAD."""
+        self._seguro(repo)
+        base = ["diff", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/"]
+        if preparado:
+            base.append("--cached")
+        return self._rodar(repo, *base, "--").stdout[:SAIDA_MAX].decode("utf-8", "replace")
+
+    def status(self, repo: str) -> str:
+        self._seguro(repo)
+        return self._rodar(repo, "status", "--porcelain=v1", "-z", "--untracked-files=normal").stdout.decode(
+            "utf-8", "replace"
+        )
+
+    def branches(self, repo: str) -> tuple[str | None, list[str]]:
+        self._seguro(repo)
+        atual = self._rodar(repo, "branch", "--show-current").stdout.decode().strip() or None
+        todas = self._rodar(repo, "for-each-ref", "--format=%(refname:short)", "refs/heads").stdout.decode()
+        return atual, sorted(todas.split())[:200]
+
+    def log(self, repo: str, limite: int) -> str:
+        self._seguro(repo)
+        n = str(max(1, min(limite, 200)))
+        return self._rodar(repo, "log", "-n", n, "--no-color", "--format=%H%x00%ct%x00%an%x00%s").stdout.decode(
+            "utf-8", "replace"
+        )
+
+    def blame(self, repo: str, caminho: str) -> str:
+        self._seguro(repo)
+        r = self._rodar(repo, "blame", "-c", "--date=short", "--", caminho)
+        return r.stdout[:SAIDA_MAX].decode("utf-8", "replace")
+
+    def worktrees(self, repo: str) -> str:
+        self._seguro(repo)
+        return self._rodar(repo, "worktree", "list", "--porcelain").stdout.decode("utf-8", "replace")
+
+    def commit(self, repo: str, mensagem: str, autor: str, email: str) -> str:
+        """Só o que está preparado. Sem hooks (ver ADR-29), sem push (R10). Autor = o Daniel."""
+        self._seguro(repo)
+        quem = ("-c", f"user.name={autor}", "-c", f"user.email={email}")  # o último -c vence
+        self._rodar(repo, "commit", "--no-verify", "-F", "-", entrada=mensagem, forcado=(*_FORCADO, *quem))
+        return self._rodar(repo, "rev-parse", "HEAD").stdout.decode().strip()
 
     def checkpoint(self, repo: str, ref: str, rotulo: str) -> str:
         """`stash create` faz um commit com o estado da worktree SEM mexer nela nem no índice.

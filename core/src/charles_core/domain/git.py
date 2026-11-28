@@ -168,6 +168,79 @@ def ref_checkpoint(agente: str, numero: int) -> str:
     return f"{REF_CHECKPOINT}/{agente}/{numero}"
 
 
+@dataclass(frozen=True, slots=True)
+class ArquivoStatus:
+    indice: str  # 1º caractere do porcelain: o que está preparado (stage)
+    worktree: str  # 2º caractere: o que mudou e não está preparado
+    caminho: str
+
+
+@dataclass(frozen=True, slots=True)
+class Worktree:
+    caminho: str
+    head: str
+    branch: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class Commit:
+    sha: str
+    quando: int  # unix
+    autor: str
+    assunto: str
+
+
+MENSAGEM_MAX = 2000
+LOG_MAX = 200
+_AUTOR = re.compile(r"^[^\n\0<>]{1,80}$")
+_EMAIL = re.compile(r"^[^\s\0<>@]{1,64}@[^\s\0<>@]{1,190}$")
+
+
+def ler_status(saida_z: str) -> list[ArquivoStatus]:
+    """`git status --porcelain=v1 -z`: "XY caminho\\0" (renomeado traz o nome antigo depois)."""
+    itens = saida_z.split("\0")
+    saida: list[ArquivoStatus] = []
+    i = 0
+    while i < len(itens):
+        item = itens[i]
+        i += 1
+        if len(item) < 4:
+            continue
+        x, y, caminho = item[0], item[1], item[3:]
+        if x in "RC":
+            i += 1  # pula o nome de origem
+        saida.append(ArquivoStatus(x, y, caminho))
+    return saida[:ARQUIVOS_MAX]
+
+
+def ler_worktrees(porcelain: str) -> list[Worktree]:
+    saida: list[Worktree] = []
+    for bloco in porcelain.strip().split("\n\n"):
+        campos = dict([*linha.split(" ", 1), ""][:2] for linha in bloco.splitlines() if linha)
+        if "worktree" in campos:
+            branch = campos.get("branch", "").removeprefix("refs/heads/") or None
+            saida.append(Worktree(campos["worktree"], campos.get("HEAD", "")[:40], branch))
+    return saida
+
+
+def ler_log(saida: str) -> list[Commit]:
+    commits = []
+    for linha in saida.splitlines():
+        partes = linha.split("\0")
+        if len(partes) == 4 and partes[1].isdigit():
+            commits.append(Commit(partes[0][:40], int(partes[1]), partes[2][:80], partes[3][:200]))
+    return commits[:LOG_MAX]
+
+
+def validar_commit(mensagem: str, autor: str, email: str) -> str:
+    msg = mensagem.replace("\r\n", "\n").strip()
+    if not msg or len(msg) > MENSAGEM_MAX or "\0" in msg or len(msg.split("\n", 1)[0]) > 200:
+        raise ValidationFailedError("Mensagem de commit: de 1 a 2000 caracteres, primeira linha até 200.")
+    if not _AUTOR.fullmatch(autor) or not _EMAIL.fullmatch(email):
+        raise ValidationFailedError("Autor do commit inválido ([agentes] git_autor no core.toml).")
+    return msg
+
+
 def config_perigosa(linhas: list[str]) -> list[str]:
     """Das linhas de `git config --list` (chave=valor), as chaves que deixariam o git executar algo.
     Falha fechada: qualquer uma faz o Core se recusar a rodar git naquele repositório."""

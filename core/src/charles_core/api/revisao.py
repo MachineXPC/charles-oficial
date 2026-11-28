@@ -43,7 +43,7 @@ class CheckpointRequest(_Corpo):
 @revisao_router.get("/agentes/{nome}/diff")
 def diff(nome: Nome, _: AgentesRead, container: ContainerDep) -> dict[str, Any]:
     d, aceitos = container.revisao.diff(nome)
-    corpo = _diff(d, aceitos)
+    corpo = diff_json(d, aceitos)
     # OFI-05, camada 3: arquivo travado que mudou mesmo assim (por Bash, ou com acceptEdits).
     corpo["travados_tocados"] = container.travas.tocados(nome, [a.caminho for a in d.arquivos])
     return corpo
@@ -188,7 +188,7 @@ def _cp(c: Checkpoint) -> dict[str, Any]:
     return {"numero": int(numero) if numero.isdigit() else None, "sha": c.sha[:12], "em": iso(c.em), "rotulo": c.rotulo}
 
 
-def _diff(d: Diff, aceitos: frozenset[str]) -> dict[str, Any]:
+def diff_json(d: Diff, aceitos: frozenset[str]) -> dict[str, Any]:
     return {
         "cortado": d.cortado,
         "arquivos": [

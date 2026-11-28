@@ -59,6 +59,10 @@ index 4444444..5555555 100644
 """
 
 DIFFS = {"refactor-api": _API, "web-hud": _WEB}
+LOG_DEMO = [
+    f"{'2' * 40}\0{1764300000}\0Daniel\0Etapa 2h: consulta da auditoria\n",
+    f"{'3' * 40}\0{1764200000}\0Daniel\0Etapa 2g: agendador mínimo\n",
+]
 
 
 def _blocos(texto: str) -> list[str]:
@@ -89,6 +93,8 @@ class GitDemo:
     def __init__(self) -> None:
         self._estado: dict[str, list[str]] = {}
         self._checkpoints: dict[str, list[tuple[Checkpoint, list[str]]]] = {}
+        self._preparados: dict[str, list[str]] = {}
+        self._commits: dict[str, list[str]] = {}
         self._trava = threading.Lock()
 
     def _blocos_de(self, repo: str) -> list[str]:
@@ -97,16 +103,57 @@ class GitDemo:
 
     def diff(self, repo: str) -> str:
         with self._trava:
-            return _juntar(self._blocos_de(repo))
+            return _juntar(self._preparados.get(repo, []) + self._blocos_de(repo))
 
-    def aplicar(self, repo: str, patch: str, *, reverso: bool) -> None:
+    def aplicar(self, repo: str, patch: str, *, reverso: bool, indice: bool = False) -> None:
         with self._trava:
             blocos = self._blocos_de(repo)
-            if not reverso:
+            preparados = self._preparados.setdefault(repo, [])
+            origem, destino = (preparados, blocos) if indice and reverso else (blocos, preparados)
+            if not indice and not reverso:
                 raise ConflictError("A demonstração só sabe desfazer trechos.")
-            if patch not in blocos:
+            if patch not in origem:
                 raise ConflictError("git apply falhou: o trecho não se aplica.")
-            blocos.remove(patch)
+            origem.remove(patch)
+            if indice:
+                destino.append(patch)  # stage/unstage move o trecho; rejeitar (sem índice) só tira
+
+    # ------------------------------------------------------------ Oficina (dados fixos)
+    def diff_stage(self, repo: str, *, preparado: bool) -> str:
+        with self._trava:
+            return _juntar(self._preparados.get(repo, []) if preparado else self._blocos_de(repo))
+
+    def status(self, repo: str) -> str:
+        with self._trava:
+            prep = {b.split(" b/", 1)[1].split("\n", 1)[0] for b in self._preparados.get(repo, [])}
+            soltos = {b.split(" b/", 1)[1].split("\n", 1)[0] for b in self._blocos_de(repo)}
+        return "".join(f"{'M' if c in prep else ' '}{'M' if c in soltos else ' '} {c}\0" for c in sorted(prep | soltos))
+
+    def branches(self, repo: str) -> tuple[str | None, list[str]]:
+        atual = f"agent/{PurePath(repo).name}"
+        return atual, sorted({"main", atual})
+
+    def log(self, repo: str, limite: int) -> str:
+        with self._trava:
+            return "".join((self._commits.get(repo, []) + LOG_DEMO)[:limite])
+
+    def blame(self, repo: str, caminho: str) -> str:
+        return "".join(f"a1b2c3d4\t(Daniel\t2026-11-20\t{i})linha {i} de {caminho}\n" for i in range(1, 6))
+
+    def worktrees(self, repo: str) -> str:
+        nome = PurePath(repo).name
+        principal = f"worktree /demo/charles-v1\nHEAD {'0' * 40}\nbranch refs/heads/main\n"
+        return f"{principal}\nworktree {repo}\nHEAD {'1' * 40}\nbranch refs/heads/agent/{nome}\n"
+
+    def commit(self, repo: str, mensagem: str, autor: str, email: str) -> str:
+        with self._trava:
+            if not self._preparados.get(repo):
+                raise ConflictError("Nada preparado para o commit.")
+            self._preparados[repo] = []
+            sha = hashlib.sha1(f"{repo}{mensagem}{len(self._commits.get(repo, []))}".encode(), usedforsecurity=False)
+            linha = f"{sha.hexdigest()}\0{int(datetime.now(UTC).timestamp())}\0{autor}\0{mensagem.splitlines()[0]}\n"
+            self._commits.setdefault(repo, []).insert(0, linha)
+            return sha.hexdigest()
 
     def checkpoint(self, repo: str, ref: str, rotulo: str) -> str:
         with self._trava:

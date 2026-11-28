@@ -32,6 +32,7 @@ from .auditoria import auditoria_router
 from .busca import busca_router
 from .caixa_preta import caixa_preta_router
 from .controle import controle_router
+from .git import git_router
 from .middleware import AccessLogMiddleware, BodyLimitMiddleware, SecurityHeadersMiddleware
 from .notas import notas_router
 from .oficina import oficina_router
@@ -129,6 +130,7 @@ def create_app(container: Container) -> FastAPI:
     app.include_router(auditoria_router)
     app.include_router(revisao_router)
     app.include_router(oficina_router)
+    app.include_router(git_router)
     app.include_router(workspace_router)
     app.include_router(internal_router)
 

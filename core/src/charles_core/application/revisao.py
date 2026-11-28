@@ -55,6 +55,11 @@ class RevisaoService:
         self._trava = threading.Lock()
 
     @property
+    def git(self) -> GitPort:
+        """O mesmo adaptador para a Oficina (na demo, o mesmo estado em memória)."""
+        return self._git
+
+    @property
     def ligado(self) -> bool:
         return bool(self._raizes)
 
@@ -64,7 +69,7 @@ class RevisaoService:
         bruto = ler_diff(self._git.diff(repo))
         with self._trava:
             aceitos = frozenset(self._aceitos.get(nome, set()))
-        return _sanitizado(bruto), aceitos
+        return sanitizar_diff(bruto), aceitos
 
     def checkpoints(self, agente: str) -> list[Checkpoint]:
         nome, repo = self._repo(agente)
@@ -181,7 +186,9 @@ def _contexto(trecho: Trecho) -> str:
     return f"Trecho:\n```diff\n{trecho.cabecalho}\n" + "\n".join(linhas) + "\n```"
 
 
-def _sanitizado(d: Diff) -> Diff:
+def sanitizar_diff(d: Diff) -> Diff:
+    """O diff para a TELA (R4). Os ids dos trechos vêm do texto original e não mudam aqui."""
+
     def linha(t: str) -> str:
         return limpar_linha(t, LINHA_MAX)
 
