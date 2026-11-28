@@ -10,6 +10,7 @@ from typing import Protocol
 
 from ..domain.agentes import Agente, Decisao, Mensagem, PlanoDaniel, Risco, StatusDecisao, TipoDecisao
 from ..domain.auth import ApiToken, Scope, Session, User
+from ..domain.busca import Fonte, Resultado
 from ..domain.caixa_preta import Registro
 from ..domain.controle import ControleAgente, EstadoGeral
 from ..domain.internet import InternetSeries, ProbeReading
@@ -280,6 +281,12 @@ class CaixaPretaRepository(Protocol):
     def listar(self, limite: int, agente: str | None = None, antes_de: int | None = None) -> list[Registro]: ...
     def todos(self) -> list[Registro]: ...
     def podar(self, antes_de: datetime, manter_linhas: int) -> int: ...
+
+
+class BuscaRepository(Protocol):
+    """Índice FTS5 (migração 012). `consulta` já vem montada e segura (domain.busca.montar_consulta)."""
+
+    def buscar(self, consulta: str, fontes: frozenset[Fonte], limite: int, agente: str | None) -> list[Resultado]: ...
 
 
 class PlanoRepository(Protocol):

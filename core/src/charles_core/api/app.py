@@ -28,6 +28,7 @@ from ..domain.errors import (
     WipLimitExceededError,
 )
 from .agentes import agentes_router
+from .busca import busca_router
 from .caixa_preta import caixa_preta_router
 from .controle import controle_router
 from .middleware import AccessLogMiddleware, BodyLimitMiddleware, SecurityHeadersMiddleware
@@ -113,6 +114,7 @@ def create_app(container: Container) -> FastAPI:
     app.include_router(preferencias_router)
     app.include_router(plano_router)
     app.include_router(caixa_preta_router)
+    app.include_router(busca_router)
     app.include_router(workspace_router)
     app.include_router(internal_router)
 

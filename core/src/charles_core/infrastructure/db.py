@@ -29,6 +29,29 @@ def from_db_required(raw: str) -> datetime:
     return dt
 
 
+def comandos_sql(script: str) -> list[str]:
+    """Divide um script em comandos. Junta pedaços até o SQLite dizer que o comando está completo:
+    assim um gatilho (CREATE TRIGGER ... BEGIN ...; ...; END) não é cortado no primeiro ';'.
+    Não usamos executescript() porque ele faz COMMIT sozinho e quebraria a transação da migração."""
+    comandos: list[str] = []
+    atual = ""
+    for pedaco in script.split(";"):
+        atual += pedaco + ";"
+        if sqlite3.complete_statement(atual):
+            if _tem_codigo(atual):
+                comandos.append(atual.strip())
+            atual = ""
+    if _tem_codigo(atual.removesuffix(";")):
+        comandos.append(atual.removesuffix(";").strip())
+    return comandos
+
+
+def _tem_codigo(trecho: str) -> bool:
+    """Ignora pedaços só com espaço e comentários de linha (-- ...)."""
+    linhas = (linha.split("--", 1)[0].strip() for linha in trecho.splitlines())
+    return any(linha and linha != ";" for linha in linhas)
+
+
 class Database:
     """SQLite com WAL. Uma conexão por operação: simples e seguro entre threads."""
 
@@ -81,9 +104,8 @@ class Database:
             for name, sql in scripts:
                 if name in applied:
                     continue
-                for statement in (s.strip() for s in sql.split(";")):
-                    if statement:
-                        conn.execute(statement)
+                for statement in comandos_sql(sql):
+                    conn.execute(statement)
                 conn.execute(
                     "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)",
                     (name, to_db(datetime.now(UTC))),

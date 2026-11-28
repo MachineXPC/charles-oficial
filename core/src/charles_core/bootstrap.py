@@ -16,6 +16,7 @@ import httpx
 from .application.agentes import AgentesService
 from .application.auth import AuthService, AuthSettings
 from .application.barramento import Barramento
+from .application.busca import BuscaService
 from .application.cache import AsyncTTLCache
 from .application.caixa_preta import CaixaPretaService
 from .application.controle import ControleService
@@ -47,6 +48,7 @@ from .domain.notify import QuietHours, parse_clock
 from .domain.projects import EntryDraft, EntryKind, EntryStatus, ProjectPatch
 from .domain.tasks import Column, Priority, TaskDraft
 from .infrastructure.agentes import SqliteAgentesRepository
+from .infrastructure.busca import SqliteBuscaRepository
 from .infrastructure.caixa_preta import SqliteCaixaPretaRepository
 from .infrastructure.controle import SqliteControleRepository, SqlitePreferenciasRepository
 from .infrastructure.db import Database
@@ -105,6 +107,7 @@ class Container:
     preferencias: PreferenciasService
     plano: PlanoService
     caixa_preta: CaixaPretaService
+    busca: BuscaService
     barramento: Barramento
     workspace: WorkspaceService
     notifications: NotificationService | None = None
@@ -275,6 +278,7 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
         preferencias=PreferenciasService(SqlitePreferenciasRepository(db), clock, barramento),
         plano=PlanoService(SqlitePlanoRepository(db), agentes, clock, barramento, SqliteAuditLog(db)),
         caixa_preta=caixa_preta,
+        busca=BuscaService(SqliteBuscaRepository(db)),
         barramento=barramento,
         workspace=WorkspaceService(projects, SqliteEntryRepository(db), activity, tasks, clock),
         clients=clients,

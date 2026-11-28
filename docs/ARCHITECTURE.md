@@ -589,6 +589,23 @@ alteração acidental ou de quem não sabe recalcular a cadeia; não é prova co
 *Descartado:* arquivo de log separado (mais um lugar para fazer backup e girar), assinatura com chave
 (a chave ficaria na mesma máquina, sem ganho real).
 
+**ADR-26 — V3: busca universal com um índice FTS5 só, mantido por gatilhos.**
+*Contexto:* o Daniel precisa achar "aquela decisão de semana passada" ou "o que o agente api fez com o
+banco" sem lembrar onde está. *Decisão:* uma tabela virtual `busca` (FTS5, migração 012, tokenizador
+`unicode61 remove_diacritics 2` para "migracao" achar "migração") indexa decisões, mensagens, caixa-preta
+e auditoria; gatilhos `AFTER INSERT/UPDATE/DELETE` em cada tabela de origem mantêm o índice, então
+nenhum código precisa lembrar de indexar; o `rowid` é `id * 8 + fonte`, para a poda da caixa-preta
+apagar do índice por chave e não por varredura. O texto digitado nunca vai cru para o `MATCH`: cada
+palavra vira `"termo"*` (prefixo, todas obrigatórias), o que impede erro ou injeção de sintaxe FTS5.
+A auditoria (logins, IPs) só aparece para a sessão do painel, nunca para um token. Na saída, cada
+pedaço passa de novo por `ocultar_segredos` (pega o que foi gravado antes de uma regra nova). *Custo:*
+o texto fica duplicado no índice (no pior caso, 50 000 linhas × 2 KB da caixa-preta ≈ 100 MB; o
+normal é bem menos) e cada escrita de origem faz uma escrita a mais no índice. *Mudança de apoio:* o
+separador de migrações passou a usar `sqlite3.complete_statement` para não cortar o corpo de um gatilho
+no primeiro `;` (o `executescript` faria COMMIT sozinho e quebraria a migração atômica). *Descartado:*
+tabelas FTS com `content=` externo, uma por fonte (sem duplicar texto, mas cinco consultas com `UNION`
+e gatilhos mais frágeis); indexar no código Python (fácil de esquecer um caminho de escrita).
+
 ## 6. Como testamos
 
 | Nível | O que cobre |
