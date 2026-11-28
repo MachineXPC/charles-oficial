@@ -82,6 +82,46 @@ O arquivo `charles-app.json` fica na pasta de dados do app:
 
   Cole o valor (`AB:CD:...`) em `raiz_sha256`.
 - `iniciar_com_o_sistema`: abre o Charles ao entrar no Windows/macOS. No Linux, veja abaixo.
+- `edicao` (Charles 3.0): `auto` (padrão), `1tela` ou `3telas`. Veja a seção abaixo. Sem esse
+  campo (config da V2), o app se comporta como `auto`.
+- `telas`: opcional, para escolher à mão quais monitores são esquerda, centro e direita:
+  `{ "esquerda": 1, "centro": 2, "direita": 3 }` — índices contados **da esquerda para a direita
+  pela posição na tela** (não pelo "monitor principal"). Inválido ou com monitor que não existe:
+  o app ignora e usa o automático.
+
+## Edições 1 tela e 3 telas (Charles 3.0)
+
+**Por quê:** cada sistema (Missão, Cabine, Oficina) tem dois desenhos — um contínuo para um
+monitor (ultrawide primeiro) e outro com uma tela inteira por monitor. Quem sabe quantos monitores
+existem é o app, então é ele que escolhe e abre as janelas.
+
+- **`auto`**: 3 monitores ou mais → `3telas`; menos → `1tela`.
+- **`3telas`**: esquerda e direita abrem `tela.html?s=<sistema>&t=<tela>`; o centro é o hub (`/`).
+  Monitores ordenados pela posição (`bounds.x`, depois `y` para monitores empilhados). Com 4 ou
+  mais, usa os 3 em volta do principal. Com menos de 3, não dá: fica em `1tela`.
+- **`1tela`**: o hub no monitor principal e, se configurados, os `satelites` da V2 nos outros.
+- **Monitor ligou/desligou**: com `auto` (ou `3telas` sem monitores suficientes), o app
+  **pergunta** antes de trocar ("Trocar para 3 telas?"). Ele nunca troca sozinho, porque você pode
+  ter um texto não enviado aberto. Agentes, fila, chat e preferências ficam no servidor: trocar só
+  recarrega as janelas. "Agora não" vale até os monitores mudarem de novo.
+- **Trocar de sistema** (modo) recarrega as telas no sistema novo — quem faz isso é a própria
+  página, seguindo o modo do servidor.
+- **Preload mínimo** (`app/preload.js`): a página só fica sabendo **quantos monitores** existem e
+  a **edição** que o app escolheu (`window.charlesApp.telas()`), e só se for uma página do próprio
+  Charles. Sem Node na página, contexto isolado e sandbox continuam valendo.
+
+### Como testar com 3 monitores (passo a passo)
+
+1. Com os 3 monitores ligados, `edicao: "auto"`, rode `npm start` em `app/`.
+2. Confira: monitor da esquerda mostra a tela "esquerda" do sistema atual; o do meio, o hub com a
+   barra global; o da direita, a tela "direita". PARAR, chat, "N esperando você" e o selo aparecem
+   nos três.
+3. Troque o modo pelo seletor da barra (ex.: Cabine → Oficina): as três janelas mudam de sistema.
+4. Desligue (ou desconecte) um monitor: o app pergunta se quer trocar para 1 tela. Responda
+   "Agora não" e confira que não pergunta de novo a cada segundo; religue e confira que volta a
+   perguntar só se a sugestão mudar.
+5. Teste `telas` com uma ordem diferente e `edicao: "1tela"` (não deve perguntar nada).
+6. Anote o que falhar no `docs/V3-PROGRESSO.md` (seção NÃO VALIDADO).
 
 ## Linux: abrir ao entrar (e uma sessão só do Charles)
 
@@ -100,7 +140,8 @@ app: um erro ali pode deixar o PC sem área de trabalho.
 
 ## O que foi testado
 
-As regras do app (qual janela vai para qual monitor, configuração inválida, navegação só dentro
-do Charles, conferência do certificado pela raiz) têm testes automáticos (`make test`, que roda
+As regras do app (qual janela vai para qual monitor, edições 1/3 telas com 1, 2, 3 e 4 monitores,
+monitores empilhados, monitor desligado no meio, override da config, configuração inválida,
+navegação só dentro do Charles, conferência do certificado pela raiz) têm testes automáticos (`make test`, que roda
 `node --test app/test/*.test.js`). A janela do Electron em si **precisa ser validada no seu PC**:
 o ambiente onde o app foi escrito não tem tela nem permite baixar o Electron.

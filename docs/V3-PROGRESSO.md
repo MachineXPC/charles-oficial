@@ -85,10 +85,22 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   `missoes` e `notas`; tabelas das missões no visualizador do banco).
 - **Etapa 5 (MISSÃO): os ★ estão feitos no código** (MIS-01…07). ● feitos: MIS-08 (dependências
   sem ciclo, no backend). ● adiados: ver Sugestões.
-- **Próximo passo exato:** **Etapa 6** (infra extras, só ●) — avaliar o que cabe sem inventar
-  métrica (ler `infrastructure/prometheus.py` e `deploy/`); se nada couber com segurança, registrar
-  como sugestão e ir para a **Etapa 7** (Electron: função pura de atribuição de monitores em
-  `app/lib/` + testes `node --test`, config `edicao`/`telas`, preload mínimo).
+- **Etapa 6 (infra extras, só ●): adiada inteira** — ver Sugestões (cada item mexe em máquina
+  real ou precisa de métrica que talvez não exista; melhor fazer com o Daniel no hardware).
+- **Etapa 7 (Electron) feita no código:** `app/lib/telas.js` puro (atribuição esquerda/centro/
+  direita por geometria com 1, 2, 3, 4 monitores, empilhados, desligado no meio, override `telas`,
+  quando perguntar), `app/preload.js` mínimo e somente leitura (`charlesApp.telas()`), `main.js`
+  abre `tela.html` nos lados e o hub no centro, pergunta (diálogo nativo) antes de trocar de
+  edição, config `edicao`/`telas` sem quebrar `satelites`; a página no app usa a edição do app.
+  Corrigido de quebra: `tela.html` aberta com sistema velho agora vai para o sistema do modo.
+  **NÃO VALIDADO** com monitores reais (passo a passo em `docs/APP.md`).
+- **Próximo passo exato:** **Etapa 8** (acabamento e virada): 8a trocar o padrão da preferência
+  `ui` para `v3` (`application/preferencias.py` `PADROES`), ajustar testes e smoke que contam com
+  V2 por padrão; 8b acessibilidade (`aria-live` na fila, foco visível, reduced-motion conferidos);
+  8c docs (`docs/V3.md`, SECURITY, ARCHITECTURE ADRs 32+ das missões, ROADMAP, CHANGELOG
+  "Charles 3.0", README); 8d medições possíveis aqui (bytes de JS/CSS do hub); 8e relatório final.
+  Remover a V2 duplicada fica para **depois de o Daniel rodar o smoke** (sem navegador aqui, apagar
+  a V2 seria arriscar perder função sem conseguir conferir).
   Pendência transversal: rodar `make demo` + `make smoke` num lugar com Chromium.
 - A busca de **arquivos** (ripgrep em raízes permitidas, parte
   do NUC-11) ficou para depois, atrás de uma porta.
@@ -132,6 +144,8 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 | OFI-05 | ★ | backend: trava = regra negar + aviso + marca no diff (limite do Bash documentado); falta a tela | Etapa 4b |
 | MIS-01/02/03/06/08 | ★/● | domínio + banco: estados, portão do plano, coleira, detector, ciclos | Etapa 5a |
 | MIS-01…06, 08 | ★/● | backend completo (maestro, rotas, PIN, relatório, reverter guardando refs, pausa automática) | Etapa 5b |
+| NUC-33 (app) | ★ | edições no Electron: atribuição pura testada, preload só leitura, pergunta antes de trocar — **não validado** com monitores | Etapa 7 |
+| NUC-21…26 | ● | **adiados** (Etapa 6 inteira; ver Sugestões) | — |
 | MIS-07 | ★ | resumo da manhã (rota, preferência da última visita, tela, linha no Telegram só com contagens) | Etapa 5d |
 | NUC-32 (missões) | ● | relatório `.md` + MCP `charles_missoes`/`charles_relatorio` só leitura | Etapa 5b/5d |
 | MIS-09…18 | ● | **adiados** (ver Sugestões) | — |
@@ -296,6 +310,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - Após 4e: 610 Python, `node --test` 42 passando.
 - Após 4h: 610 Python, `node --test` 58 passando.
 - Após 5a: 623 Python, `node --test` 58 passando.
+- Após 7: 632 Python, `node --test` 73 passando (8 novos do app).
 - Após 5d: 632 Python (com o MCP), `node --test` 65 passando.
 - Após 5c: 630 Python, `node --test` 65 passando. Front novo: ~17 KB de JS, ~1 KB de CSS.
 - Após 5b: 630 Python, `node --test` 58 passando. Custo: até 400 ações por missão em memória.
@@ -325,6 +340,8 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - `RuntimeTmux` inteiro (git worktree + tmux + `claude --permission-mode`) com sudo, tmux e Claude
   Code reais; flags do Claude Code (`--permission-mode default|plan`, `--model`) conferidas só pela
   documentação. Testado com um executor que grava os comandos.
+- **App Electron, edições** (etapa 7): janelas nos 3 monitores, diálogo ao trocar, preload
+  (`window.charlesApp`) com sandbox ligado — nada disso rodou num Electron real.
 - `RuntimeTmux.continuar` e `.descartar` (missões) com git/tmux reais: só testados com executor
   que grava os comandos.
 - O fluxo da missão com o Claude Code real: o `Stop` no modo `plan` vir depois do TodoWrite.
@@ -343,6 +360,11 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   - CAB-14 cursor compartilhado/travar trecho: depende de OFI-05 (travar arquivos) da etapa 4.
   - CAB-16 preview em `iframe` sandbox: exige mexer na CSP (`frame-src`) com ADR; melhor com o Daniel.
   - CAB-17 checklists de revisão editáveis: dá para fazer como notas com tag `checklist` (2d).
+- **Etapa 6 adiada** (todas ●): NUC-21 SMART/nobreak/temperatura (só com métricas que já existam
+  no Prometheus — conferir no hardware quais existem), NUC-22 teste de restauração do backup
+  (precisa do restic/repositório real), NUC-23 Wake-on-LAN (MACs reais, rede), NUC-24 containers e
+  serviços além da lista que já existe, NUC-25 logs centralizados (fonte de logs no T110), NUC-26
+  alertas inteligentes. Todos dependem de máquina real para não virar código "que parece certo".
 - **Missão ● adiados** (o fluxo ★ ficou completo; estes ampliam):
   - MIS-08 na tela (grafo de dependências) e Gantt — o backend das dependências já existe.
   - MIS-09 equipe com papéis, MIS-10 pipeline de entrega, MIS-11 recorrentes (o agendador da 2g

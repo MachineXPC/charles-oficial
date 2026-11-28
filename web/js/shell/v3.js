@@ -159,8 +159,19 @@ export async function montarV3({ me, pagina, prefs }) {
   const pedidaTela = pagina === "tela" ? lerTela(location.search) : null;
   const resumo = await api("/api/v1/agentes/resumo").catch(() => null);
   const modo = resumo?.modo ?? "copiloto";
-  const sistema = pedidaTela?.sistema ?? SISTEMA_DO_MODO[modo] ?? "cabine";
-  const edicao = pedidaTela ? "3telas" : resolverEdicao(prefs?.edicao, null);
+  const doModo = SISTEMA_DO_MODO[modo];
+  // A tela segue o modo (ADR-24): aberta com outro sistema (link velho, app recém-ligado), vai
+  // para o certo antes de montar qualquer coisa.
+  if (pedidaTela && resumo?.modo && doModo && pedidaTela.sistema !== doModo) {
+    location.replace(enderecoTela(doModo, pedidaTela.tela));
+    return null;
+  }
+  const sistema = pedidaTela?.sistema ?? doModo ?? "cabine";
+  // No app (Electron), quem abre as janelas é o app: a edição dele vale (preload, só leitura). No
+  // navegador, a preferência do Daniel.
+  const telasDoApp = await globalThis.charlesApp?.telas?.().catch(() => null);
+  const doApp = telasDoApp?.edicao === "1tela" || telasDoApp?.edicao === "3telas" ? telasDoApp.edicao : null;
+  const edicao = pedidaTela ? "3telas" : (doApp ?? resolverEdicao(prefs?.edicao, null));
   const tela = pedidaTela?.tela ?? (edicao === "3telas" ? "centro" : null);
   aplicar(prefs, { sistema, edicao });
 
@@ -269,7 +280,8 @@ export async function montarV3({ me, pagina, prefs }) {
   store.on("preferencias", (p) => {
     if (!p) return;
     aplicar(p, { sistema, edicao });
-    if (pagina === "hub" && resolverEdicao(p.edicao, null) !== edicao) location.reload();
+    // No app, a edição é do app (ele pergunta ao trocar monitores): a preferência não recarrega.
+    if (pagina === "hub" && !doApp && resolverEdicao(p.edicao, null) !== edicao) location.reload();
   });
   store.iniciar();
   return { store, sistema, edicao, tela };
