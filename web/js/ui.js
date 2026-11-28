@@ -34,6 +34,7 @@ export const ESTADOS = {
 };
 
 export const RISCOS = {
+  leitura: { tom: "n", texto: "só leitura" },
   normal: { tom: "n", texto: "normal" },
   alto: { tom: "a", texto: "risco alto" },
   irreversivel: { tom: "r", texto: "irreversível" },

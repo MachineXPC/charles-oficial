@@ -14,11 +14,19 @@ Na bancada você:
 
   | Modo | O que acontece com um pedido de permissão |
   |---|---|
-  | **Autônomo** | risco normal é aprovado sozinho; alto e irreversível vêm para a fila |
+  | **Autônomo** | só **leitura** reconhecida com certeza é aprovada sozinha; normal, alto e irreversível vêm para a fila |
   | **Co-piloto** (padrão) | tudo vem para a fila |
-  | **Manual** | negado na hora: você está dirigindo e os agentes esperam |
+  | **Manual** | tudo vem para a fila: você está dirigindo, o Charles mostra e espera (não nega sozinho) |
 
-  Irreversível **nunca** é aprovado sozinho, em modo nenhum. Perguntas sempre esperam você.
+  **A IA nunca decide ação de risco, em modo nenhum.** Quem classifica o risco é código
+  determinístico (`classificar_risco`), que falha fechado: só é "leitura" o que é reconhecido com
+  certeza (ferramentas `Read`/`Glob`/`Grep`/`LS` e uma lista curta de comandos como `ls`, `cat`,
+  `git status`, sem redirecionamento, `;`, `&&`, `$(...)`, crase, `sudo`, `xargs`…). Na dúvida, vai
+  para você. Irreversível nunca é aprovado sozinho. Perguntas sempre esperam você.
+
+  Nota honesta: o Claude Code normalmente já permite leitura sem pedir, então o pedido de permissão
+  de leitura quase não chega ao Charles. Na prática o autônomo **quase não aprova nada sozinho** —
+  é exatamente a intenção.
 - **conversa** com os agentes pelo chat: a mensagem chega quando o agente termina a vez, e ele
   continua a partir dela. Os atalhos `/plano`, `/revisar`, `/testar` e `/explicar` viram pedidos
   prontos.
@@ -190,7 +198,7 @@ Conflito entre um agente e a sua edição manual vai virar uma decisão na fila 
   desbloqueio: depois do limite, a sessão é encerrada. Toda decisão e troca de modo vai para a
   auditoria (`charles-admin audit`).
 - No modo **autônomo**, o Claude Code ainda roda dentro das permissões que você configurou nele; o
-  Charles só responde por você o que é de risco normal. Irreversível sempre espera você.
+  Charles só responde por você o que é somente leitura. Todo o resto espera você.
 - O Core esconde segredos (tokens `ghp_…`, `sk-…`, `Bearer …`, `senha=…`, chaves privadas,
   `usuário:senha@` em URLs) **antes** de gravar ou mostrar, e corta textos longos. Mesmo assim,
   evite colar segredos em pedidos aos agentes.

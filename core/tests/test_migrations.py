@@ -37,5 +37,10 @@ def test_004_on_existing_database_keeps_data(tmp_path: Path) -> None:
         assert conn.execute("SELECT count(*) FROM totp_challenges").fetchone() == (0,)
         versions = [r[0] for r in conn.execute("SELECT version FROM schema_migrations ORDER BY version")]
     assert "004_totp_challenges.sql" in versions and versions == sorted(versions)
-    assert versions[-3:] == ["005_agentes.sql", "006_workspace.sql", "007_decisoes_pelo_painel.sql"]
+    assert versions[-4:] == [
+        "005_agentes.sql",
+        "006_workspace.sql",
+        "007_decisoes_pelo_painel.sql",
+        "008_risco_leitura.sql",
+    ]
     Database(path).initialize()  # rodar de novo não muda nada

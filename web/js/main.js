@@ -35,9 +35,9 @@ const MODOS = [
 ];
 const MODO_TEXTO = { autonomo: "autônomo", copiloto: "co-piloto", manual: "manual" };
 const MODO_EXPLICA = {
-  autonomo: "Os agentes fazem sozinhos o que é de risco normal. Risco alto e irreversível continuam vindo para a fila.",
+  autonomo: "Os agentes só fazem sozinhos o que é somente leitura. Todo o resto de risco, do normal ao irreversível, vem para a fila.",
   copiloto: "Tudo que pede permissão vem para a fila: você aprova aqui ou no terminal.",
-  manual: "Você está dirigindo: os pedidos de permissão dos agentes são negados na hora.",
+  manual: "Você está dirigindo: nada é aprovado nem negado sozinho. Os pedidos dos agentes esperam você na fila.",
 };
 const ICONES = {
   bancada: "M3 3h8v8H3zM13 3h8v5h-8zM13 10h8v11h-8zM3 13h8v8H3z",

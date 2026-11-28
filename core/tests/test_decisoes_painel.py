@@ -16,21 +16,17 @@ CHAVE = "ab" * 16
 H = {"Origin": ORIGIN}
 
 
-@pytest.mark.parametrize(
-    ("modo", "tipo", "risco", "acao"),
-    [
-        (Modo.AUTONOMO, TipoDecisao.PERMISSAO, Risco.NORMAL, Acao.APROVAR),
-        (Modo.AUTONOMO, TipoDecisao.PERMISSAO, Risco.ALTO, Acao.ESPERAR),
-        (Modo.AUTONOMO, TipoDecisao.PERMISSAO, Risco.IRREVERSIVEL, Acao.ESPERAR),  # nunca sozinho
-        (Modo.COPILOTO, TipoDecisao.PERMISSAO, Risco.NORMAL, Acao.ESPERAR),
-        (Modo.MANUAL, TipoDecisao.PERMISSAO, Risco.NORMAL, Acao.NEGAR),
-        (Modo.MANUAL, TipoDecisao.PERMISSAO, Risco.IRREVERSIVEL, Acao.NEGAR),
-        (Modo.AUTONOMO, TipoDecisao.PERGUNTA, Risco.NORMAL, Acao.ESPERAR),
-        (Modo.MANUAL, TipoDecisao.PERGUNTA, Risco.NORMAL, Acao.ESPERAR),
-    ],
-)
-def test_politica_dos_modos(modo: Modo, tipo: TipoDecisao, risco: Risco, acao: Acao) -> None:
-    assert politica(modo, tipo, risco) is acao
+def test_politica_matriz_completa() -> None:
+    """R2: a única combinação que decide sozinha é autônomo + permissão + leitura (aprovar).
+    Nenhum modo nega sozinho e nada com risco >= normal é decidido sem o Daniel."""
+    for modo in Modo:
+        for tipo in TipoDecisao:
+            for risco in Risco:
+                acao = politica(modo, tipo, risco)
+                if modo is Modo.AUTONOMO and tipo is TipoDecisao.PERMISSAO and risco is Risco.LEITURA:
+                    assert acao is Acao.APROVAR
+                else:
+                    assert acao is Acao.ESPERAR, (modo, tipo, risco)
 
 
 # ------------------------------------------------------------------ ajudantes de API
@@ -168,13 +164,14 @@ def test_trocar_o_modo_muda_o_que_o_hook_faz(client: Any) -> None:
     assert r.status_code == 200 and r.json() == {"modo": "autonomo"}
     assert client.get("/api/v1/agentes").json()["modo"] == "autonomo"
 
-    assert _pedir(client, h, "Bash: pytest -q", chave="01" * 16).json()["acao"] == "aprovar"
-    assert _resposta(client, h, "01" * 16)["resolvida_por"] == "modo autônomo"
-    assert _pedir(client, h, "Bash: rm -rf build", chave="02" * 16).json()["acao"] == "esperar"  # irreversível
+    assert _pedir(client, h, "git status", chave="01" * 16).json()["acao"] == "aprovar"  # só leitura
+    assert _resposta(client, h, "01" * 16)["resolvida_por"] == "modo autônomo (leitura)"
+    assert _pedir(client, h, "pytest -q", chave="04" * 16).json()["acao"] == "esperar"  # risco normal espera
+    assert _pedir(client, h, "ls; rm -rf x", chave="05" * 16).json()["acao"] == "esperar"  # burla de leitura
+    assert _pedir(client, h, "rm -rf build", chave="02" * 16).json()["acao"] == "esperar"  # irreversível
 
     client.put("/api/v1/agentes/modo", json={"modo": "manual", "segredo": "senha-muito-segura"}, headers=H)
-    assert _pedir(client, h, "Bash: ls", chave="03" * 16).json()["acao"] == "negar"
-    assert "Modo manual" in _resposta(client, h, "03" * 16)["resposta"]
+    assert _pedir(client, h, "ls", chave="03" * 16).json()["acao"] == "esperar"  # o manual nunca nega sozinho
     assert "agentes_modo" in [e.event for e in client.container.auth._audit.recent(20)]
 
 

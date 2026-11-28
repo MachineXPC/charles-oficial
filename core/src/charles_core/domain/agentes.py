@@ -57,13 +57,14 @@ class TipoDecisao(StrEnum):
 
 
 class Risco(StrEnum):
+    LEITURA = "leitura"  # somente leitura, reconhecida com CERTEZA; na dúvida nunca é leitura
     NORMAL = "normal"
     ALTO = "alto"
     IRREVERSIVEL = "irreversivel"
 
     @property
     def peso(self) -> int:
-        return {Risco.NORMAL: 0, Risco.ALTO: 1, Risco.IRREVERSIVEL: 2}[self]
+        return {Risco.LEITURA: 0, Risco.NORMAL: 1, Risco.ALTO: 2, Risco.IRREVERSIVEL: 3}[self]
 
 
 class StatusDecisao(StrEnum):
@@ -85,8 +86,8 @@ class Acao(StrEnum):
     """O que o hook deve fazer com um pedido do agente."""
 
     ESPERAR = "esperar"  # vai para a fila "Esperando você" (painel ou terminal)
-    APROVAR = "aprovar"  # aprovado sozinho (modo autônomo, risco normal)
-    NEGAR = "negar"  # negado sozinho (modo manual)
+    APROVAR = "aprovar"  # aprovado sozinho (só modo autônomo e só leitura)
+    NEGAR = "negar"  # reservado às regras que o Daniel ensina: nenhum modo nega sozinho
 
 
 class Escolha(StrEnum):
@@ -98,13 +99,11 @@ class Escolha(StrEnum):
 
 
 def politica(modo: Modo, tipo: TipoDecisao, risco: Risco) -> Acao:
-    """A regra de cada modo. Irreversível NUNCA é aprovado sozinho, em modo nenhum.
-    Perguntas sempre esperam você (só você sabe a resposta)."""
-    if tipo is TipoDecisao.PERGUNTA:
-        return Acao.ESPERAR
-    if modo is Modo.MANUAL:
-        return Acao.NEGAR
-    if modo is Modo.AUTONOMO and risco is Risco.NORMAL:
+    """A regra de cada modo. Quem decide risco é o Daniel, nunca a IA, em modo nenhum.
+
+    Só uma coisa é aprovada sozinha: leitura reconhecida com certeza, no modo autônomo. Todo o resto
+    (inclusive risco normal e perguntas) espera você. Nenhum modo nega sozinho: o manual mostra e espera."""
+    if tipo is TipoDecisao.PERMISSAO and modo is Modo.AUTONOMO and risco is Risco.LEITURA:
         return Acao.APROVAR
     return Acao.ESPERAR
 
@@ -292,14 +291,57 @@ _ARQUIVOS_SENSIVEIS = re.compile(
 )
 
 
+# Para decidir se algo é "leitura segura", exagera de propósito: qualquer menção a segredo sai da leitura.
+_MENCIONA_SEGREDO = re.compile(
+    r"(?i)\.env|\.git/|\.ssh|credential|secret|id_rsa|id_ed25519|\.pem|\.key|/etc/|passw|token"
+)
+_FERRAMENTAS_LEITURA = frozenset({"Read", "Glob", "Grep", "LS", "NotebookRead"})
+# Só ASCII sem metacaracteres do shell: nada de redirecionamento, ;, &, $, crase, aspas, quebra de linha,
+# espaço unicode nem curinga. A barra vertical é a única exceção e cada segmento é conferido à parte.
+_CARACTERES_LEITURA = re.compile(r"[A-Za-z0-9_@%+=:,./ \-]+(\|[A-Za-z0-9_@%+=:,./ \-]+)*")
+_COMANDOS_LEITURA = frozenset({"ls", "cat", "head", "tail", "pwd", "wc", "which", "echo", "df", "ps", "uname", "date"})
+_GIT_LEITURA = frozenset({"status", "log", "diff", "show"})
+# Opções que fariam um comando "de leitura" escrever, executar algo ou mudar o sistema.
+_OPCAO_PERIGOSA = re.compile(r"^(--output|-o$|--ext-diff|--textconv|-s$|--set)")
+
+
+def _segmento_e_leitura(segmento: str) -> bool:
+    partes = segmento.split()
+    if not partes:
+        return False
+    cmd, args = partes[0], partes[1:]
+    if any(_OPCAO_PERIGOSA.match(a) for a in args):
+        return False
+    if cmd == "git":
+        if not args:
+            return False
+        if args[0] == "branch":
+            return args[1:] == ["--list"]
+        return args[0] in _GIT_LEITURA
+    return cmd in _COMANDOS_LEITURA
+
+
+def _comando_e_leitura(comando: str) -> bool:
+    if not _CARACTERES_LEITURA.fullmatch(comando.strip()):
+        return False
+    return all(_segmento_e_leitura(seg) for seg in comando.split("|"))
+
+
 def classificar_risco(ferramenta: str | None, texto: str | None) -> Risco:
+    """Determinístico (sem IA) e falha fechada: só é LEITURA o que é reconhecido com certeza;
+    qualquer dúvida cai em NORMAL ou mais."""
     alvo = texto or ""
     if ferramenta in {"Edit", "Write", "MultiEdit", "NotebookEdit"}:
         return Risco.ALTO if _ARQUIVOS_SENSIVEIS.search(alvo) else Risco.NORMAL
+    if ferramenta in _FERRAMENTAS_LEITURA:
+        # Ler um segredo (.env, chave) também vai para o Daniel.
+        return Risco.NORMAL if _MENCIONA_SEGREDO.search(alvo) or not alvo.strip() else Risco.LEITURA
     if _IRREVERSIVEL.search(alvo):
         return Risco.IRREVERSIVEL
     if _ALTO.search(alvo):
         return Risco.ALTO
+    if ferramenta == "Bash" and not _MENCIONA_SEGREDO.search(alvo) and _comando_e_leitura(alvo):
+        return Risco.LEITURA
     return Risco.NORMAL
 
 

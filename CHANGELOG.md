@@ -1,5 +1,12 @@
 # Novidades
 
+## Charles 3.0 — em andamento
+
+- **Etapa 0 — a IA nunca decide risco.** Nova classe `leitura` (migração `008_risco_leitura.sql`).
+  O modo autônomo só aprova sozinho o que é somente leitura reconhecido com certeza (falha
+  fechada); risco normal passa a esperar você. O modo manual **não nega mais sozinho**: mostra e
+  espera. Matriz e testes de burla (`ls; rm`, `cat > x`, `$(…)`, `| xargs`…) em `core/tests`.
+
 ## Máquina principal (Dell T110 II) — 2026-11-27
 
 O Charles ganha uma segunda topologia: **uma máquina x86 faz o papel do Pi Backend e do nó de

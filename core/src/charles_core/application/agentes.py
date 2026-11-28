@@ -38,8 +38,6 @@ from ..domain.errors import ConflictError, NotFoundError, ValidationFailedError
 from .barramento import Barramento
 from .ports import AgentesRepository, AuditLog, Clock
 
-MOTIVO_MANUAL = "Modo manual: o Daniel está dirigindo agora. Não execute; espere instruções."
-
 # Só para a ordem da lista: quem espera você primeiro.
 _ORDEM = {
     Estado.AGUARDANDO: 0,
@@ -237,12 +235,9 @@ class AgentesService:
         topicos.add("decisoes")
         acao = politica(self.modo, tipo, risco)
         self._acao_hook = acao
-        if acao is Acao.APROVAR:
-            self._repo.resolver(ev.agente, ev.chave, StatusDecisao.APROVADA, "modo autônomo", agora)
-            return replace(a, estado=Estado.TRABALHANDO), _com_prefixo("aprovado sozinho (modo autônomo)", ev.resumo)
-        if acao is Acao.NEGAR:
-            self._repo.resolver(ev.agente, ev.chave, StatusDecisao.NEGADA, "modo manual", agora, MOTIVO_MANUAL)
-            return replace(a, estado=Estado.TRABALHANDO), _com_prefixo("negado sozinho (modo manual)", ev.resumo)
+        if acao is Acao.APROVAR:  # só leitura reconhecida com certeza, e só no modo autônomo
+            self._repo.resolver(ev.agente, ev.chave, StatusDecisao.APROVADA, "modo autônomo (leitura)", agora)
+            return replace(a, estado=Estado.TRABALHANDO), _com_prefixo("leitura aprovada sozinha", ev.resumo)
         self._talvez_avisar(decisao, agora)
         texto = _com_prefixo("pergunta" if pergunta else "pede permissão", ev.resumo)
         return replace(a, estado=Estado.AGUARDANDO), texto
