@@ -36,8 +36,8 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   Cabine pronto.** 3f feito (componentes `diff`, `passos`, `testes`, `checkpoints`,
   `cartao-pedido` em `web/js/componentes/`, regras puras em `componentes/revisao/regras.js` com
   teste Node, estilos só com tokens em `shell.css`, `store` emite `sse:<tópico>`, passo novo no
-  smoke — **não rodado**). Próximo: **3g** CAB-21 (atalhos A/N/R/E/J/K na fila "Esperando você",
-  cada decisão ainda pede PIN; regra pura de navegação testada em Node), depois os ● da Cabine na
+  smoke — **não rodado**), 3g feito (CAB-21: atalhos J/K/A/N/R/E na fila, só com foco nela, cada
+  decisão abre o PIN; `web/js/decisoes-teclas.js` testado em Node). Próximo: os ● da Cabine na
   ordem do catálogo (CAB-07 duas alternativas, CAB-10 "por que você fez isso?", CAB-13 pergunta
   lateral, CAB-15 mensagem de commit sugerida, CAB-18 modo Aula — os que forem só mensagem ao agente
   são baratos; CAB-11/12/16/17 podem virar sugestão), e então a **Etapa 4 (OFICINA)**.
@@ -72,6 +72,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 | CAB-06 | ★ | backend: checkpoints em `refs/charles/checkpoints/<agente>/<n>`, restaurar grava um antes; falta a tela | Etapa 3a/3b |
 | CAB-03 | ★ | backend: passo a passo (pausa ao concluir passo, liberar um/todos, persistente); falta a tela | Etapa 3d |
 | CAB-04 | ★ | backend: cartão (intenção, comando, arquivos estimados, risco e porquê, "se negar", precedentes); falta a tela | Etapa 3e |
+| CAB-21 | ★ | atalhos na fila (foco dentro da fila; cada decisão pede PIN); regra pura testada; smoke escrito | Etapa 3g |
 | CAB-05 | ★ | backend: verificações por nome, só pelo Daniel, troca de usuário obrigatória, uma por vez; falta a tela | Etapa 3c |
 | NUC-05 | ★ | consulta da auditoria no backend (prefixo de evento, texto literal, datas, página por id; só painel desbloqueado; saída sanitizada); falta a tela | Etapa 2h |
 | NUC-17 | ★ | resumo diário/semanal dos agentes no Telegram (só contagens; desligado por padrão) + agendador mínimo | Etapa 2g |
@@ -130,6 +131,10 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - 2g — Agendador próprio (dois formatos, regex fechada), estado em `agentes_config` (sem migração
   nova), marcado antes de rodar; atraso roda uma vez; primeira partida espera o próximo horário.
   O resumo de agentes é separado do `daily_summary` da V2 (que avisa saúde/infra). ADR-28.
+- 3g — Atalhos só com o foco DENTRO da fila (não globais: não brigam com Esc Esc nem com a digitação).
+  "E editar" virou "outra resposta" (texto livre) nas perguntas; em permissão não faz nada, porque o
+  Claude Code não deixa editar o comando de um pedido. Destaque só aparece com foco na fila (a V2 em
+  repouso não muda).
 - 3f — Componentes da Cabine buscam a API sozinhos (o endereço depende do agente selecionado) e
   recarregam com o aviso `sse:revisao`/`controle`/`agentes`. Agente mostrado = o selecionado (em
   qualquer janela) se tiver worktree; senão quem espera você; senão o primeiro. Aprovar/negar fica
@@ -179,7 +184,8 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - Após 3c: 584 Python passando, 14 pulados (~40 s).
 - Após 3d: 586 Python passando, 14 pulados (~40 s).
 - Após 3e: 589 Python passando, 14 pulados (~40 s).
-- Após 3f: 589 Python, `node --test` 38 passando. Front novo: ~17 KB de JS (5 componentes + 2 de
+- Após 3g: 589 Python, `node --test` 42 passando.
+- Após 3f: 589 Python, `node --test` 38 passando. Front novo: ~19 KB de JS (5 componentes + 2 de
   apoio) e ~2,5 KB de CSS; ainda carregados junto com o shell V3 (import dinâmico por sistema fica
   para a etapa 8).
 - RSS do Core e bytes do hub: **não medidos ainda**.

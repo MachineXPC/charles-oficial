@@ -453,6 +453,13 @@ const [base = "http://127.0.0.1:8700", password = "senha-de-teste-123", out = ".
     // Deixa a demo como estava para os próximos passos.
     await p3.evaluate(() => fetch("/api/v1/agentes/refactor-api/checkpoints/1/restaurar", { method: "POST" }));
   });
+  await step("V3 Cabine: atalho N na fila abre o PIN (nunca decide sem ele)", async () => {
+    await p3.focus("[data-componente='decisoes'] .dec--foco");
+    await p3.keyboard.press("n");
+    await p3.waitForSelector("#pin-dialog[open]", { timeout: 3000 });
+    await p3.keyboard.press("Escape");
+    await p3.waitForSelector("#pin-dialog:not([open])", { state: "attached", timeout: 3000 });
+  });
   for (const [w, hgt] of [[3440, 1440], [2560, 1080], [1366, 768]]) {
     await step(`V3: 1 tela em ${w}×${hgt} sem rolagem lateral`, async () => {
       await p3.setViewportSize({ width: w, height: hgt });

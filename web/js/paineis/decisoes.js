@@ -3,6 +3,7 @@
 // Os botões só aparecem para a sessão do painel desbloqueada (nunca no modo vitrine, nunca token).
 import { api } from "../api.js";
 import { confirmarComPin } from "../decidir.js";
+import { DICA_TECLAS, ehCampo, teclaDaFila } from "../decisoes-teclas.js";
 import { h } from "../dom.js";
 import { ago, hhmm } from "../format.js";
 import { RISCOS, chip, insignia, moldura, plural, vazio, veuBloqueado } from "../ui.js";
@@ -114,8 +115,31 @@ export default {
     const m = moldura({ id: this.id, titulo: this.titulo, tom: "a", popout: opcoes.popout });
     m.sec.classList.add("panel--attn");
     let ultimo = null;
+    let foco = 0; // índice da decisão em destaque para os atalhos (CAB-21)
 
     const podeDecidir = () => !store.bloqueada && Boolean(store.me?.scopes?.includes("agentes:decide"));
+
+    const destacar = () => {
+      const cards = [...m.corpo.querySelectorAll(".dec")];
+      foco = Math.min(foco, Math.max(cards.length - 1, 0));
+      cards.forEach((c, i) => {
+        c.classList.toggle("dec--foco", i === foco);
+        c.tabIndex = i === foco ? 0 : -1;
+      });
+      return cards;
+    };
+    m.sec.setAttribute("aria-keyshortcuts", "J K A N R E");
+    m.sec.addEventListener("keydown", (ev) => {
+      if (ehCampo(ev.target) || !podeDecidir() || !ultimo) return;
+      const pend = ultimo.pendentes;
+      const r = teclaDaFila(ev, pend[foco] ?? null, foco, pend.length);
+      if (!r) return;
+      ev.preventDefault();
+      if ("mover" in r) {
+        foco = r.mover;
+        destacar()[foco]?.focus();
+      } else decidir(store, pend[foco], r.escolha, r.resposta);
+    });
 
     const render = () => {
       const data = ultimo;
@@ -129,7 +153,7 @@ export default {
       const pode = podeDecidir();
       m.extra.replaceChildren(
         pode
-          ? chip("g", "PIN em cada decisão", { titulo: "Você decide aqui ou no terminal: o primeiro vence" })
+          ? chip("g", "PIN em cada decisão", { titulo: `Você decide aqui ou no terminal: o primeiro vence. Teclas: ${DICA_TECLAS}` })
           : chip("n", "somente leitura"),
       );
       const pend = data.pendentes;
@@ -141,6 +165,7 @@ export default {
         data.resolvidas.length ? h("h3", { class: "subhead", text: "Resolvidas há pouco" }) : null,
         data.resolvidas.length ? h("ul", { class: "rlist" }, data.resolvidas.map(resolvida)) : null,
       );
+      if (pode) destacar();
     };
     store.on("decisoes", (d) => {
       ultimo = d;

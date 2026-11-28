@@ -264,6 +264,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--green); outline:
   background: var(--panel2); border: 1px solid var(--amber-line); border-radius: 10px; padding: 8px 10px; margin-bottom: 6px;
 }
 .dec--irreversivel { border-color: var(--red-line); background: linear-gradient(90deg, rgba(232, 96, 76, 0.07), var(--panel2) 60%); }
+/* CAB-21: destaque dos atalhos só aparece quando o foco está na fila (não muda a V2 em repouso). */
+.panel:focus-within .dec--foco { outline: 2px solid var(--green-line); outline-offset: 1px; }
 .dec h3 { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dec h3 em { font-style: normal; color: var(--muted); font-weight: 400; }
 .dec .cd {
