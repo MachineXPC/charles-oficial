@@ -7,6 +7,7 @@ from collections.abc import Callable
 from datetime import date, datetime
 
 from ..application.ports import AuditEntry, OutboxItem, TotpAttempt, TotpOutcome
+from ..domain.auditoria import FiltroAuditoria
 from ..domain.auth import ApiToken, Scope, Session, SessionKind, User
 from ..domain.errors import NotFoundError, ValidationFailedError
 from ..domain.monitoring import AlertSeverity
@@ -840,6 +841,43 @@ class SqliteAuditLog:
         with self._db.connect() as conn:
             row = conn.execute("SELECT COALESCE(MAX(id), 0) AS m FROM audit_log").fetchone()
         return int(row["m"])
+
+    def consultar(self, filtro: FiltroAuditoria) -> list[AuditEntry]:
+        onde: list[str] = []
+        args: list[object] = []
+        if filtro.evento:
+            onde.append("event LIKE ? ESCAPE '\\'")
+            args.append(_like(filtro.evento) + "%")
+        if filtro.texto:
+            onde.append("(detail LIKE ? ESCAPE '\\' OR COALESCE(ip, '') LIKE ? ESCAPE '\\')")
+            padrao = "%" + _like(filtro.texto) + "%"
+            args += [padrao, padrao]
+        if filtro.desde is not None:
+            onde.append("at >= ?")
+            args.append(to_db(filtro.desde))
+        if filtro.ate is not None:
+            onde.append("at <= ?")
+            args.append(to_db(filtro.ate))
+        if filtro.antes_de is not None:
+            onde.append("id < ?")
+            args.append(filtro.antes_de)
+        where = (" WHERE " + " AND ".join(onde)) if onde else ""
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                f"SELECT * FROM audit_log{where} ORDER BY id DESC LIMIT ?",  # noqa: S608 (só trechos fixos)
+                (*args, filtro.limite),
+            ).fetchall()
+        return [_audit(r) for r in rows]
+
+    def eventos(self) -> list[str]:
+        with self._db.connect() as conn:
+            rows = conn.execute("SELECT DISTINCT event FROM audit_log ORDER BY event").fetchall()
+        return [r["event"] for r in rows]
+
+
+def _like(texto: str) -> str:
+    """Escapa os curingas do LIKE: o texto do Daniel é procurado literalmente."""
+    return texto.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 def _audit(r: sqlite3.Row) -> AuditEntry:

@@ -177,6 +177,10 @@ O Claude pode ler algo malicioso e ser induzido a agir. Por isso:
   de outro agente sem você promover **e** marcar "usar como contexto" (ver `docs/AGENTES.md`);
 - **busca universal (V3):** o texto digitado vira só termos entre aspas (nunca sintaxe FTS5 crua) e
   a auditoria (logins, IPs) só aparece para a sessão do painel, nunca para um token;
+- **consulta da auditoria (V3):** `GET /api/v1/auditoria` (filtro por prefixo de evento, texto,
+  datas; página por id) e `/auditoria/eventos` só respondem à sessão do painel **desbloqueada**
+  (token: 403; bloqueada: 423). O texto do filtro é procurado literalmente (`%` e `_` escapados, SQL
+  parametrizado) e cada detalhe passa de novo por `limpar_texto` na saída;
 - o usuário `charles` não tem sudo nem acesso aos segredos do Core;
 - as permissões próprias do Claude Code (pedido de confirmação de comandos) continuam valendo —
   **não** use `--dangerously-skip-permissions` nesse Pi.

@@ -105,6 +105,10 @@ journalctl -u charles-core -n 50 --no-pager    # logs do Core (JSON, um evento p
 $ADMIN audit --limit 30                        # logins, bloqueios, tokens
 sudo fail2ban-client status sshd               # IPs bloqueados
 ```
+Pelo painel (V3), com a sessão desbloqueada: `/api/v1/auditoria?evento=agente&texto=web` filtra por
+prefixo de evento e texto (também `desde`/`ate` com fuso e `antes_de=<id>` para a próxima página). A
+auditoria guarda as **5000** linhas mais recentes; a caixa-preta dos agentes tem retenção própria.
+
 Na sentinela: `sudo systemctl status charles-sentinela` e `sudo journalctl -u charles-sentinela -n 20`
 (ela só escreve quando algo muda: queda, lembrete e volta).
 No storage (na topologia nova, a própria máquina principal): `cd /opt/charles/storage && sudo docker compose ps`, `sudo docker compose logs --tail 50 prometheus`

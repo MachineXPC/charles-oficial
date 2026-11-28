@@ -15,6 +15,7 @@ import httpx
 
 from .application.agenda import Agenda
 from .application.agentes import AgentesService
+from .application.auditoria import AuditoriaService
 from .application.auth import AuthService, AuthSettings
 from .application.barramento import Barramento
 from .application.busca import BuscaService
@@ -123,6 +124,7 @@ class Container:
     notas: NotasService
     regras: RegrasService
     relatorios: RelatoriosService
+    auditoria: AuditoriaService
     barramento: Barramento
     workspace: WorkspaceService
     notifications: NotificationService | None = None
@@ -303,6 +305,7 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
         notas=notas,
         regras=regras,
         relatorios=RelatoriosService(agentes, caixa_preta, notas, clock),
+        auditoria=AuditoriaService(SqliteAuditLog(db)),
         barramento=barramento,
         workspace=WorkspaceService(projects, SqliteEntryRepository(db), activity, tasks, clock),
         clients=clients,

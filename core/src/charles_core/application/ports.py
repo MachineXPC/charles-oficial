@@ -9,6 +9,7 @@ from enum import StrEnum
 from typing import Protocol
 
 from ..domain.agentes import Agente, Decisao, Mensagem, PlanoDaniel, Risco, StatusDecisao, TipoDecisao
+from ..domain.auditoria import FiltroAuditoria
 from ..domain.auth import ApiToken, Scope, Session, User
 from ..domain.busca import Fonte, Resultado
 from ..domain.caixa_preta import Registro
@@ -195,6 +196,13 @@ class AuditLog(Protocol):
     def recent(self, limit: int) -> list[AuditEntry]: ...
     def after(self, entry_id: int, limit: int) -> list[AuditEntry]: ...
     def last_id(self) -> int: ...
+
+
+class AuditoriaConsulta(Protocol):
+    """Leitura filtrada da auditoria (V3). Separada do AuditLog: quem só grava não precisa disto."""
+
+    def consultar(self, filtro: FiltroAuditoria) -> list[AuditEntry]: ...
+    def eventos(self) -> list[str]: ...
 
 
 class ServiceManager(Protocol):

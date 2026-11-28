@@ -21,8 +21,8 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   caixa-preta, `Orcamento`/`estourou` puros para as missões, `max_simultaneos` com sessão nova
   pausada, `GET /agentes/uso` com sugestão pela RAM medida), 2g (agendador mínimo
   `diario|semanal`, resumo dos agentes por Telegram desligado por padrão, `GET /relatorios/agentes`
-  e `.md`). Próximo: **2h consulta da auditoria** (NUC-05: `GET /auditoria` com filtro, só sessão
-  do painel). A busca de **arquivos** (ripgrep em raízes permitidas, parte
+  e `.md`), 2h (consulta da auditoria: `GET /auditoria` e `/auditoria/eventos`, só painel
+  desbloqueado). A busca de **arquivos** (ripgrep em raízes permitidas, parte
   do NUC-11) ficou para depois, atrás de uma porta.
 - Componente `plano` do front (editar a camada do Daniel) ainda é "em construção": a API está pronta.
 
@@ -48,6 +48,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 | CAB-09 | ● | precedentes no backend (assinatura ferramenta + 2 palavras, só decisões do Daniel); falta o cartão | Etapa 2e |
 | NUC-14 | ★ | uso real (ações, permissões, minutos ativos; tokens n/d) + `Orcamento` puro; aplicação por missão fica na etapa 5 | Etapa 2f |
 | NUC-15 | ★ | limite de simultâneos: sessão além do limite nasce pausada; sugestão pela RAM medida | Etapa 2f |
+| NUC-05 | ★ | consulta da auditoria no backend (prefixo de evento, texto literal, datas, página por id; só painel desbloqueado; saída sanitizada); falta a tela | Etapa 2h |
 | NUC-17 | ★ | resumo diário/semanal dos agentes no Telegram (só contagens; desligado por padrão) + agendador mínimo | Etapa 2g |
 | NUC-32 | ● | resumo dos agentes exportável (JSON/Markdown); MCP de missões fica para a etapa 5 | Etapa 2g |
 | NUC-33 | ★ | edições 1 tela / 3 telas, `tela.html`, 12 manifestos-esqueleto validados em Node | Etapa 1d |
@@ -104,6 +105,9 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
 - 2g — Agendador próprio (dois formatos, regex fechada), estado em `agentes_config` (sem migração
   nova), marcado antes de rodar; atraso roda uma vez; primeira partida espera o próximo horário.
   O resumo de agentes é separado do `daily_summary` da V2 (que avisa saúde/infra). ADR-28.
+- 2h — Auditoria sem escopo novo: a rota exige **sessão desbloqueada** (dependência própria), como
+  a busca já fazia para a fonte auditoria. Porta `AuditoriaConsulta` separada do `AuditLog` (quem
+  só grava não ganha leitura). Sem índice novo: o `audit_log` tem teto de 5000 linhas.
 - 2e — Teste de migrações agora compara com a pasta (não precisa editar a lista a cada migração).
 - 2a — Plano do Daniel como camada separada + mensagem ao agente (não edita o TodoWrite). Escopo
   `agentes:decide`, sem PIN (é o mesmo que mandar mensagem).
@@ -124,6 +128,7 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   de `/proc/meminfo`; no T110 ainda não foi medida.
 - Após 2g: 566 Python passando, 14 pulados (~38 s); `node --test` 33. Custo novo: um laço de
   30 s só quando há resumo ligado.
+- Após 2h: 570 Python passando, 14 pulados (~38 s).
 - RSS do Core e bytes do hub: **não medidos ainda**.
 
 ## 5. NÃO VALIDADO
