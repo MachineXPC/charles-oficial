@@ -22,6 +22,18 @@ from ..domain.internet import InternetSeries, ProbeReading
 from ..domain.log import FiltroLog
 from ..domain.missoes import DadosMissao, EstadoMissao, Missao
 from ..domain.monitoring import Alert, NodeHistory, NodeInfo, NodeMetrics
+from ..domain.multiagente import (
+    EstadoExecucao,
+    EstadoPlanoMultiagente,
+    EstadoTarefaAgente,
+    ExecucaoTarefa,
+    HistoricoTransicao,
+    LimitesOrquestrador,
+    LimitesTarefa,
+    PlanoMultiagente,
+    Revisao,
+    TarefaAgente,
+)
 from ..domain.nemotron import (
     RespostaNemotron,
     SolicitacaoNemotron,
@@ -455,6 +467,136 @@ class MissoesRepository(Protocol):
     def dependencias(self) -> list[tuple[int, int]]: ...
     def adicionar_dependencia(self, mid: int, depende_de: int) -> None: ...
     def remover_dependencia(self, mid: int, depende_de: int) -> bool: ...
+
+
+class MultiagenteRepository(Protocol):
+    """Sistema Multiagente (migração 024)."""
+
+    # Planos
+    def criar_plano(
+        self,
+        missao_id: int,
+        objetivo: str,
+        versao: int,
+        estado: EstadoPlanoMultiagente,
+        criado_por: str,
+        agora: datetime,
+    ) -> PlanoMultiagente: ...
+    def obter_plano(self, plano_id: int) -> PlanoMultiagente | None: ...
+    def obter_plano_por_missao(self, missao_id: int, versao: int | None = None) -> PlanoMultiagente | None: ...
+    def listar_planos(self, missao_id: int | None = None) -> list[PlanoMultiagente]: ...
+    def atualizar_plano(
+        self,
+        plano_id: int,
+        *,
+        estado: EstadoPlanoMultiagente | None = None,
+        objetivo: str | None = None,
+        versao: int | None = None,
+        agora: datetime,
+    ) -> PlanoMultiagente: ...
+    def registrar_historico_plano(
+        self,
+        plano_id: int,
+        de_estado: str | None,
+        para_estado: str,
+        agente_responsavel: str | None,
+        detalhes: dict[str, Any] | None,
+        agora: datetime,
+    ) -> HistoricoTransicao: ...
+    def historico_plano(self, plano_id: int) -> list[HistoricoTransicao]: ...
+
+    # Tarefas
+    def criar_tarefa(
+        self,
+        plano_id: int,
+        tarefa_id: str,
+        papel: str,
+        objetivo: str,
+        dependencias: tuple[str, ...],
+        limites: LimitesTarefa,
+        estado: EstadoTarefaAgente,
+        max_tentativas: int,
+        agora: datetime,
+    ) -> TarefaAgente: ...
+    def obter_tarefa(self, tarefa_id: int) -> TarefaAgente | None: ...
+    def obter_tarefa_por_chave(self, plano_id: int, tarefa_id: str) -> TarefaAgente | None: ...
+    def listar_tarefas_plano(self, plano_id: int) -> list[TarefaAgente]: ...
+    def listar_tarefas_por_estado(self, plano_id: int, estado: EstadoTarefaAgente) -> list[TarefaAgente]: ...
+    def atualizar_tarefa(
+        self,
+        tarefa_id: int,
+        *,
+        estado: EstadoTarefaAgente | None = None,
+        tentativas: int | None = None,
+        iniciada_em: datetime | None = None,
+        concluida_em: datetime | None = None,
+        resultado: dict[str, Any] | None = None,
+        erro: str | None = None,
+        agora: datetime,
+    ) -> TarefaAgente: ...
+    def registrar_historico_tarefa(
+        self,
+        plano_id: int,
+        tarefa_id: int,
+        de_estado: str | None,
+        para_estado: str,
+        agente_responsavel: str | None,
+        detalhes: dict[str, Any] | None,
+        agora: datetime,
+    ) -> HistoricoTransicao: ...
+    def historico_tarefa(self, tarefa_id: int) -> list[HistoricoTransicao]: ...
+
+    # Execuções
+    def criar_execucao(
+        self,
+        tarefa_id: int,
+        tentativa: int,
+        agente_nome: str,
+        ferramentas_permitidas: tuple[str, ...],
+        entrada: dict[str, Any],
+        agora: datetime,
+    ) -> ExecucaoTarefa: ...
+    def obter_execucao(self, execucao_id: int) -> ExecucaoTarefa | None: ...
+    def listar_execucoes_tarefa(self, tarefa_id: int) -> list[ExecucaoTarefa]: ...
+    def concluir_execucao(
+        self,
+        execucao_id: int,
+        *,
+        estado: EstadoExecucao,
+        saida: dict[str, Any] | None = None,
+        erro: str | None = None,
+        agora: datetime,
+    ) -> ExecucaoTarefa: ...
+
+    # Revisões
+    def criar_revisao(
+        self,
+        tarefa_reviewer_id: int,
+        tarefa_executada_id: int,
+        execucao_id: int,
+        aprovada: bool,
+        criterios: tuple[str, ...],
+        evidencias: tuple[dict[str, Any], ...],
+        problemas: tuple[str, ...],
+        justificativa: str,
+        necessita_reexecucao: bool,
+        recomendacoes: tuple[str, ...],
+        rodada: int,
+        max_rodadas: int,
+        agora: datetime,
+    ) -> Revisao: ...
+    def obter_revisao(self, revisao_id: int) -> Revisao | None: ...
+    def listar_revisoes_tarefa(self, tarefa_executada_id: int) -> list[Revisao]: ...
+    def obter_ultima_revisao(self, tarefa_executada_id: int) -> Revisao | None: ...
+
+    # Limites
+    def obter_limites(self) -> LimitesOrquestrador: ...
+    def atualizar_limite(self, chave: str, valor: str, descricao: str | None, agora: datetime) -> None: ...
+
+    # Recuperação
+    def planos_interrompidos(self) -> list[PlanoMultiagente]: ...
+    def tarefas_em_andamento(self, plano_id: int) -> list[TarefaAgente]: ...
+    def execucoes_sem_conclusao(self, tarefa_id: int) -> list[ExecucaoTarefa]: ...
 
 
 class RecorrenciasRepository(Protocol):

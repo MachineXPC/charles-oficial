@@ -75,6 +75,13 @@ def test_009_sobre_banco_v2_preserva_agentes_e_decisoes(tmp_path: Path) -> None:
             "missao_relatorios",
             "missao_dependencias",
             "missoes",
+            # Multiagente (Fase 2)
+            "multiagente_planos",
+            "multiagente_tarefas",
+            "multiagente_execucoes",
+            "multiagente_revisoes",
+            "multiagente_historico",
+            "multiagente_limites",
             # Novas tabelas de autorregeneração e NEXO
             "incidentes",
             "diagnosticos",

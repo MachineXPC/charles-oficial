@@ -23,6 +23,7 @@ ignore = [
 "**/tests/**" = ["S101", "S105", "S106", "PLR2004", "S108", "PLC0415", "S603", "S607"]
 "core/src/charles_core/bootstrap.py" = ["PLR0915"]
 "core/src/charles_core/application/nemotron.py" = ["PLR0912"]
+"core/src/charles_core/infrastructure/nemotron_client.py" = ["PLR0912", "PLR0915"]
 
 [tool.mypy]
 python_version = "3.11"

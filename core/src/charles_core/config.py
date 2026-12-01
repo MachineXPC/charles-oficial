@@ -199,6 +199,15 @@ class AgentesConfig(_Model):
     nemotron_max_iteracoes: Annotated[int, Field(ge=0, le=50)] = 3
     # Nemotron: permitir continuação explícita após atingir o limite (evita repetição).
     nemotron_continuacao_explicita: bool = True
+    # Nemotron: resiliência HTTP
+    nemotron_max_retries: Annotated[int, Field(ge=0, le=10)] = 3
+    nemotron_backoff_base_seconds: Annotated[float, Field(ge=0.1, le=60.0)] = 1.0
+    nemotron_backoff_max_seconds: Annotated[float, Field(ge=1.0, le=300.0)] = 30.0
+    nemotron_backoff_jitter: Annotated[float, Field(ge=0.0, le=1.0)] = 0.1
+    nemotron_circuit_breaker_threshold: Annotated[int, Field(ge=1, le=100)] = 5
+    nemotron_circuit_breaker_timeout_seconds: Annotated[float, Field(ge=1.0, le=600.0)] = 30.0
+    nemotron_max_concurrent_requests: Annotated[int, Field(ge=1, le=50)] = 5
+    nemotron_timeout_seconds: Annotated[float, Field(ge=5.0, le=300.0)] = 60.0
 
     @field_validator("janela_execucao")
     @classmethod

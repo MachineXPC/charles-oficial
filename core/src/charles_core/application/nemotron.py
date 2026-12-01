@@ -47,16 +47,21 @@ class ResultadoFerramenta:
 
 
 class NemotronExecutor:
-    """Executa as ferramentas solicitadas pelo Nemotron."""
+    """Executa as ferramentas solicitadas pelo Nemotron.
+
+    Alguns serviços são opcionais (None) para agentes especializados que não precisam deles:
+    - Planner/Reviewer: não precisam de oficina, agentes, controle
+    - Executor: precisa de todos
+    """
 
     def __init__(
         self,
         agente_selecionado: str | None,
         missao_selecionada: int | None,
-        oficina: OficinaService,
+        oficina: OficinaService | None,
         missoes: MissoesService,
-        agentes: AgentesService,
-        controle: ControleService,
+        agentes: AgentesService | None,
+        controle: ControleService | None,
         busca: BuscaService,
         caixa_preta: CaixaPretaService,
         auditoria: AuditLog,
@@ -164,6 +169,8 @@ class NemotronExecutor:
 
         try:
             if tipo == "agentes":
+                if self._agentes is None:
+                    return ResultadoFerramenta(sucesso=False, erro="Serviço de agentes não disponível para este papel")
                 # Use repository to list all agents
                 agentes = self._agentes._repo.agentes()
                 if self._agente_selecionado:
@@ -199,6 +206,8 @@ class NemotronExecutor:
                 return ResultadoFerramenta(sucesso=True, dados={"missoes": missoes_dados})
 
             if tipo == "controle":
+                if self._controle is None:
+                    return ResultadoFerramenta(sucesso=False, erro="Serviço de controle não disponível para este papel")
                 estado_controle = self._controle.estado()
                 dados = [
                     {
@@ -212,6 +221,8 @@ class NemotronExecutor:
                 return ResultadoFerramenta(sucesso=True, dados={"controles": dados})
 
             if tipo == "uso":
+                if self._agentes is None:
+                    return ResultadoFerramenta(sucesso=False, erro="Serviço de agentes não disponível para este papel")
                 # Return active agents count as a simple usage metric
                 ativos = self._agentes.ativos()
                 return ResultadoFerramenta(sucesso=True, dados={"ativos": ativos})
@@ -285,8 +296,20 @@ class NemotronExecutor:
         if not agente:
             return ResultadoFerramenta(sucesso=False, erro="Nenhum agente especificado")
 
+        # Verifica serviços necessários por ação
+        if acao in ("iniciar", "continuar", "interromper") and self._oficina is None:
+            return ResultadoFerramenta(
+                sucesso=False, erro="Serviço de oficina não disponível para esta ação"
+            )
+        if acao in ("pausar", "retomar", "encerrar") and self._controle is None:
+            return ResultadoFerramenta(
+                sucesso=False, erro="Serviço de controle não disponível para esta ação"
+            )
+
         try:
             if acao == "iniciar":
+                if self._oficina is None:
+                    return ResultadoFerramenta(sucesso=False, erro="Serviço de oficina não disponível")
                 repositorio = parametros.get("repositorio")
                 tarefa = parametros.get("tarefa")
                 escopo = parametros.get("escopo", [])
@@ -318,6 +341,8 @@ class NemotronExecutor:
                 )
 
             if acao == "continuar":
+                if self._oficina is None:
+                    return ResultadoFerramenta(sucesso=False, erro="Serviço de oficina não disponível")
                 repositorio = parametros.get("repositorio")
                 tarefa = parametros.get("tarefa")
                 escopo = parametros.get("escopo", [])
@@ -341,19 +366,27 @@ class NemotronExecutor:
                 )
 
             if acao == "pausar":
+                if self._controle is None:
+                    return ResultadoFerramenta(sucesso=False, erro="Serviço de controle não disponível")
                 motivo = parametros.get("motivo", "Pausado via Nemotron")
                 self._controle.parar(agente, self._principal, motivo)
                 return ResultadoFerramenta(sucesso=True, dados={"agente": agente, "acao": "pausado"})
 
             if acao == "retomar":
+                if self._controle is None:
+                    return ResultadoFerramenta(sucesso=False, erro="Serviço de controle não disponível")
                 self._controle.retomar(agente, self._principal)
                 return ResultadoFerramenta(sucesso=True, dados={"agente": agente, "acao": "retomado"})
 
             if acao == "encerrar":
+                if self._controle is None:
+                    return ResultadoFerramenta(sucesso=False, erro="Serviço de controle não disponível")
                 resultado = self._controle.encerrar(agente, self._principal)
                 return ResultadoFerramenta(sucesso=resultado.imediato, dados={"agente": agente, "acao": "encerrado"})
 
             if acao == "interromper":
+                if self._oficina is None:
+                    return ResultadoFerramenta(sucesso=False, erro="Serviço de oficina não disponível")
                 ok = self._oficina.interromper(agente)
                 return ResultadoFerramenta(sucesso=ok, dados={"agente": agente, "acao": "interrompido"})
 
@@ -468,7 +501,7 @@ class NemotronExecutor:
                     # Análise simplificada
                     analise.append(f"Orçamento: {orcamento.max_acoes} ações, {orcamento.max_minutos} min")
 
-            if agente:
+            if agente and self._agentes is not None:
                 a = self._agentes.agente(agente)
                 if a:
                     analise.append(f"Agente: {agente}")
@@ -501,21 +534,27 @@ class NemotronExecutor:
 
 
 class NemotronService:
-    """Serviço principal do Nemotron: orquestra solicitações e execução de ferramentas."""
+    """Serviço principal do Nemotron: orquestra solicitações e execução de ferramentas.
+
+    Alguns serviços são opcionais (None) para agentes especializados que não precisam deles:
+    - Planner: não precisa de oficina, agentes, controle
+    - Reviewer: não precisa de oficina, agentes, controle
+    - Executor: precisa de todos
+    """
 
     def __init__(
         self,
         cliente: NemotronClient,
-        oficina: OficinaService,
         missoes: MissoesService,
-        agentes: AgentesService,
-        controle: ControleService,
         busca: BuscaService,
         caixa_preta: CaixaPretaService,
         auditoria: AuditLog,
         clock: Clock,
         barramento: Barramento,
         aprovacao_store: AprovacaoFerramentaStore,
+        oficina: OficinaService | None = None,
+        agentes: AgentesService | None = None,
+        controle: ControleService | None = None,
         max_iteracoes: int = 3,
         continuacao_explicita: bool = True,
     ) -> None:
@@ -539,23 +578,9 @@ class NemotronService:
 
     def _montar_contexto(self, agente: str | None, missao: int | None, principal: str) -> ContextoNemotron:
         """Monta o contexto autorizado para o Nemotron."""
-        decisoes_pendentes = len(self._agentes.pendentes())
-        missoes_ativas = (
-            len(
-                self._missoes.listar(
-                    frozenset(
-                        {
-                            self._missoes.obter(0).__class__.EstadoMissao.PLANEJANDO
-                            if hasattr(self._missoes.obter(0), "EstadoMissao")
-                            else None
-                        }
-                    )
-                )
-            )
-            if False
-            else len(
-                [m for m in self._missoes.listar() if m.estado.value in ("planejando", "executando", "em_revisao")]
-            )
+        decisoes_pendentes = len(self._agentes.pendentes()) if self._agentes else 0
+        missoes_ativas = len(
+            [m for m in self._missoes.listar() if m.estado.value in ("planejando", "executando", "em_revisao")]
         )
 
         # Busca alertas críticos do monitoramento
@@ -570,8 +595,12 @@ class NemotronService:
                 pass
 
         # Janela de execução
-        janela = self._oficina.janela
-        modo_foco = self._agentes.preferencias.foco_ligado() if hasattr(self._agentes, "preferencias") else False
+        janela = self._oficina.janela if self._oficina else None
+        modo_foco = (
+            self._agentes.preferencias.foco_ligado()
+            if self._agentes and hasattr(self._agentes, "preferencias")
+            else False
+        )
 
         return ContextoNemotron(
             agente_selecionado=agente,

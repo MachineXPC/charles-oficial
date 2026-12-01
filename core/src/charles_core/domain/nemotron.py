@@ -112,6 +112,51 @@ class NemotronValidationError(NemotronError):
         super().__init__(mensagem, recuperavel=False)
 
 
+class NemotronRateLimitError(NemotronError):
+    """Rate limit excedido (HTTP 429)."""
+
+    def __init__(self, mensagem: str, retry_after: float | None = None) -> None:
+        super().__init__(mensagem, recuperavel=True)
+        self.retry_after = retry_after
+
+
+class NemotronAuthError(NemotronError):
+    """Erro de autenticação/autorização (HTTP 401, 403)."""
+
+    def __init__(self, mensagem: str, status_code: int) -> None:
+        super().__init__(mensagem, recuperavel=False)
+        self.status_code = status_code
+
+
+class NemotronNotFoundError(NemotronError):
+    """Recurso/modelo não encontrado (HTTP 404)."""
+
+    def __init__(self, mensagem: str) -> None:
+        super().__init__(mensagem, recuperavel=False)
+
+
+class NemotronServerError(NemotronError):
+    """Erro do servidor remoto (HTTP 5xx)."""
+
+    def __init__(self, mensagem: str, status_code: int) -> None:
+        super().__init__(mensagem, recuperavel=True)
+        self.status_code = status_code
+
+
+class NemotronTimeoutError(NemotronError):
+    """Timeout de conexão ou leitura."""
+
+    def __init__(self, mensagem: str) -> None:
+        super().__init__(mensagem, recuperavel=True)
+
+
+class NemotronNetworkError(NemotronError):
+    """Erro de rede/DNS/conectividade."""
+
+    def __init__(self, mensagem: str) -> None:
+        super().__init__(mensagem, recuperavel=True)
+
+
 def validar_resposta_nemotron(resposta: RespostaNemotron, ferramentas_permitidas: set[TipoFerramentaNemotron]) -> None:
     """Valida que a resposta do Nemotron respeita as ferramentas permitidas."""
     for chamada in resposta.chamadas_ferramenta:

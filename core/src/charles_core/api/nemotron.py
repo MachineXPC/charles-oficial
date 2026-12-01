@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..application.nemotron import NemotronExecutor, NemotronService
 from ..application.nemotron_manager import NemotronManager
+from ..application.orquestrador import MultiAgentOrchestrator
 from ..application.ports import AuditLog
 from ..domain.auth import Principal, Scope
 from ..domain.ferramentas import SolicitacaoAprovacao, aprovar, criar_aprovacao, usar_aprovacao
@@ -73,6 +74,16 @@ def get_nemotron_manager(container: ContainerDep) -> NemotronManager:
             detail="NemotronManager não configurado",
         )
     return container.nemotron_manager
+
+
+def get_orquestrador(container: ContainerDep) -> MultiAgentOrchestrator:
+    """Obtém o orquestrador multiagente do container."""
+    if container.orquestrador is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Orquestrador multiagente não configurado",
+        )
+    return container.orquestrador
 
 
 @nemotron_router.get("/status")
@@ -648,4 +659,274 @@ def manager_status(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Erro ao obter status",
+        ) from e
+
+
+# =====================================================================
+# MultiAgentOrchestrator: orquestração completa Planner → Executor → Reviewer
+# =====================================================================
+
+
+class OrquestradorObjetivoRequest(_Corpo):
+    objetivo: str = Field(min_length=1, max_length=5000)
+    missao_id: int = Field(ge=1, description="ID da missão existente")
+    orcamento_acoes: int | None = Field(default=None, ge=1, le=500)
+    orcamento_minutos: int | None = Field(default=None, ge=1, le=1440)
+    coleira_pastas: list[str] = Field(default_factory=list, max_length=10)
+    coleira_ferramentas: list[str] = Field(default_factory=list, max_length=10)
+
+
+class OrquestradorPlanoResponse(BaseModel):
+    plano_id: int
+    missao_id: int
+    objetivo: str
+    versao: int
+    estado: str
+    tarefas: list[dict[str, Any]]
+    criado_em: str
+
+
+class OrquestradorStatusResponse(BaseModel):
+    plano_id: int
+    missao_id: int
+    objetivo: str
+    versao: int
+    estado: str
+    tarefas: list[dict[str, Any]]
+    progresso: dict[str, int]
+
+
+class OrquestradorAprovarRequest(_Corpo):
+    autor: str = Field(min_length=1, max_length=64)
+    motivo: str | None = None
+
+
+class OrquestradorRejeitarRequest(_Corpo):
+    autor: str = Field(min_length=1, max_length=64)
+    motivo: str = Field(min_length=1, max_length=500)
+
+
+class OrquestradorCancelarRequest(_Corpo):
+    autor: str = Field(min_length=1, max_length=64)
+    motivo: str = Field(min_length=1, max_length=500)
+
+
+@nemotron_router.post("/orquestrador/objetivo", response_model=OrquestradorPlanoResponse)
+async def orquestrador_criar_objetivo(
+    body: OrquestradorObjetivoRequest,
+    principal: AgentesControle,
+    container: ContainerDep,
+    orquestrador: Annotated[MultiAgentOrchestrator, Depends(get_orquestrador)],
+) -> OrquestradorPlanoResponse:
+    """Recebe objetivo, cria plano multiagente e inicia orquestração."""
+    quem = container.auth.describe(principal)[0]
+
+    try:
+        plano = await orquestrador.processar_objetivo(
+            missao_id=body.missao_id,
+            objetivo=body.objetivo,
+            autor=quem,
+            orcamento_acoes=body.orcamento_acoes or 100,
+            orcamento_minutos=body.orcamento_minutos or 60,
+            coleira_pastas=tuple(body.coleira_pastas),
+            coleira_ferramentas=tuple(body.coleira_ferramentas),
+        )
+
+        return OrquestradorPlanoResponse(
+            plano_id=plano.id,
+            missao_id=plano.missao_id,
+            objetivo=plano.objetivo,
+            versao=plano.versao,
+            estado=plano.estado.value,
+            tarefas=[
+                {
+                    "id": t.id,
+                    "tarefa_id": t.tarefa_id,
+                    "papel": t.papel.value,
+                    "objetivo": t.objetivo,
+                    "dependencias": list(t.dependencias),
+                    "estado": t.estado.value,
+                }
+                for t in orquestrador._repo.listar_tarefas_plano(plano.id)
+            ],
+            criado_em=plano.criado_em.isoformat(),
+        )
+
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Erro ao processar objetivo",
+        ) from e
+
+
+@nemotron_router.post("/orquestrador/{plano_id}/aprovar", response_model=OrquestradorPlanoResponse)
+async def orquestrador_aprovar_plano(
+    plano_id: int,
+    body: OrquestradorAprovarRequest,
+    principal: AgentesControle,
+    container: ContainerDep,
+    orquestrador: Annotated[MultiAgentOrchestrator, Depends(get_orquestrador)],
+) -> OrquestradorPlanoResponse:
+    """Aprova um plano que estava aguardando aprovação humana."""
+    try:
+        plano = await orquestrador.aprovar_plano(plano_id, body.autor or container.auth.describe(principal)[0])
+
+        return OrquestradorPlanoResponse(
+            plano_id=plano.id,
+            missao_id=plano.missao_id,
+            objetivo=plano.objetivo,
+            versao=plano.versao,
+            estado=plano.estado.value,
+            tarefas=[
+                {
+                    "id": t.id,
+                    "tarefa_id": t.tarefa_id,
+                    "papel": t.papel.value,
+                    "objetivo": t.objetivo,
+                    "dependencias": list(t.dependencias),
+                    "estado": t.estado.value,
+                }
+                for t in orquestrador._repo.listar_tarefas_plano(plano.id)
+            ],
+            criado_em=plano.criado_em.isoformat(),
+        )
+
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Erro ao aprovar plano",
+        ) from e
+
+
+@nemotron_router.post("/orquestrador/{plano_id}/rejeitar", response_model=OrquestradorPlanoResponse)
+async def orquestrador_rejeitar_plano(
+    plano_id: int,
+    body: OrquestradorRejeitarRequest,
+    principal: AgentesControle,
+    container: ContainerDep,
+    orquestrador: Annotated[MultiAgentOrchestrator, Depends(get_orquestrador)],
+) -> OrquestradorPlanoResponse:
+    """Rejeita um plano que estava aguardando aprovação humana."""
+    try:
+        autor = body.autor or container.auth.describe(principal)[0]
+        plano = await orquestrador.rejeitar_plano(plano_id, autor, body.motivo)
+
+        return OrquestradorPlanoResponse(
+            plano_id=plano.id,
+            missao_id=plano.missao_id,
+            objetivo=plano.objetivo,
+            versao=plano.versao,
+            estado=plano.estado.value,
+            tarefas=[
+                {
+                    "id": t.id,
+                    "tarefa_id": t.tarefa_id,
+                    "papel": t.papel.value,
+                    "objetivo": t.objetivo,
+                    "dependencias": list(t.dependencias),
+                    "estado": t.estado.value,
+                }
+                for t in orquestrador._repo.listar_tarefas_plano(plano.id)
+            ],
+            criado_em=plano.criado_em.isoformat(),
+        )
+
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Erro ao rejeitar plano",
+        ) from e
+
+
+@nemotron_router.post("/orquestrador/{plano_id}/cancelar", response_model=OrquestradorPlanoResponse)
+async def orquestrador_cancelar_plano(
+    plano_id: int,
+    body: OrquestradorCancelarRequest,
+    principal: AgentesControle,
+    container: ContainerDep,
+    orquestrador: Annotated[MultiAgentOrchestrator, Depends(get_orquestrador)],
+) -> OrquestradorPlanoResponse:
+    """Cancela um plano em andamento."""
+    try:
+        plano = orquestrador.cancelar_plano(plano_id, body.autor or container.auth.describe(principal)[0], body.motivo)
+
+        return OrquestradorPlanoResponse(
+            plano_id=plano.id,
+            missao_id=plano.missao_id,
+            objetivo=plano.objetivo,
+            versao=plano.versao,
+            estado=plano.estado.value,
+            tarefas=[
+                {
+                    "id": t.id,
+                    "tarefa_id": t.tarefa_id,
+                    "papel": t.papel.value,
+                    "objetivo": t.objetivo,
+                    "dependencias": list(t.dependencias),
+                    "estado": t.estado.value,
+                }
+                for t in orquestrador._repo.listar_tarefas_plano(plano.id)
+            ],
+            criado_em=plano.criado_em.isoformat(),
+        )
+
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Erro ao cancelar plano",
+        ) from e
+
+
+@nemotron_router.get("/orquestrador/{plano_id}/status", response_model=OrquestradorStatusResponse)
+def orquestrador_status(
+    plano_id: int,
+    _: AgentesRead,
+    container: ContainerDep,
+    orquestrador: Annotated[MultiAgentOrchestrator, Depends(get_orquestrador)],
+) -> OrquestradorStatusResponse:
+    """Retorna status consolidado do plano multiagente."""
+    try:
+        status_dict = orquestrador.obter_status(plano_id)
+        return OrquestradorStatusResponse(**status_dict)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Erro ao obter status",
+        ) from e
+
+
+@nemotron_router.post("/orquestrador/recuperar")
+async def orquestrador_recuperar(
+    _: AgentesControle,
+    container: ContainerDep,
+    orquestrador: Annotated[MultiAgentOrchestrator, Depends(get_orquestrador)],
+) -> dict[str, Any]:
+    """Recupera planos interrompidos após reinicialização do sistema."""
+    try:
+        recuperados = await orquestrador.recuperar_planos_interrompidos()
+        return {
+            "recuperados": len(recuperados),
+            "planos": [
+                {
+                    "plano_id": p.id,
+                    "missao_id": p.missao_id,
+                    "estado_anterior": p.estado.value,
+                }
+                for p in recuperados
+            ],
+        }
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Erro na recuperação: {e}",
         ) from e

@@ -23,6 +23,7 @@ from .application.busca import BuscaService
 from .application.cache import AsyncTTLCache
 from .application.caixa_preta import CaixaPretaService
 from .application.controle import ControleService
+from .application.executor import ExecutorService
 from .application.git_oficina import GitOficinaService
 from .application.grafo_codigo import GrafoCodigoService
 from .application.internet import InternetMonitor
@@ -34,7 +35,9 @@ from .application.network import NetworkService
 from .application.notas import NotasService
 from .application.notifications import DailySummary, NotificationService, NotifySettings
 from .application.oficina import OficinaService
+from .application.orquestrador import MultiAgentOrchestrator
 from .application.passos import PassoAPassoService
+from .application.planner import PlannerService
 from .application.plano import PlanoService
 from .application.ports import (
     AprovacaoFerramentaStore,
@@ -46,6 +49,7 @@ from .application.ports import (
     GitPort,
     InspetorPort,
     MetricsSource,
+    MultiagenteRepository,
     NemotronClient,
     RuntimeAgentes,
     ServiceManager,
@@ -57,6 +61,7 @@ from .application.ratelimit import FailureLimiter
 from .application.recorrencias import RecorrenciasService
 from .application.regras import RegrasService
 from .application.relatorios import RelatoriosService
+from .application.reviewer import ReviewerService
 from .application.revisao import RevisaoService
 from .application.services import ServiceControl
 from .application.storage import StorageService
@@ -108,6 +113,7 @@ from .infrastructure.git_cli import GitCli
 from .infrastructure.inspetor import BancoSomenteLeitura, InspetorProc
 from .infrastructure.leitor_codigo import LeitorCodigoDemo, LeitorCodigoDisco
 from .infrastructure.missoes import SqliteMissoesRepository
+from .infrastructure.multiagente import SqliteMultiagenteRepository
 from .infrastructure.nemotron_client import NemotronDemoClient, criar_cliente_nemotron
 from .infrastructure.notas import SqliteNotasRepository
 from .infrastructure.passos import SqlitePassoAPasso
@@ -181,6 +187,12 @@ class Container:
     nemotron_service: NemotronService | None = None
     aprovacao_ferramenta: AprovacaoFerramentaStore | None = None
     nemotron_manager: NemotronManager | None = None
+    # Multiagente (Fase 2)
+    multiagente_repo: MultiagenteRepository | None = None
+    planner: PlannerService | None = None
+    executor: ExecutorService | None = None
+    reviewer: ReviewerService | None = None
+    orquestrador: MultiAgentOrchestrator | None = None
     # Tarefas de fundo extras (ex.: a simulação da demo), iniciadas junto com o app.
     background_jobs: list[tuple[str, Callable[[], Coroutine[Any, Any, None]]]] = field(default_factory=list)
     clients: list[httpx.AsyncClient] = field(default_factory=list)
@@ -398,6 +410,12 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
     container.aprovacao_ferramenta = AprovacaoFerramentaMemoria()
     container.nemotron_service = build_nemotron_service(settings, secrets, container)
     container.nemotron_manager = build_nemotron_manager(container)
+    # Multiagente (Fase 2)
+    container.multiagente_repo = build_multiagente_repo(container)
+    container.planner = build_planner_service(settings, secrets, container)
+    container.executor = build_executor_service(settings, secrets, container)
+    container.reviewer = build_reviewer_service(settings, secrets, container)
+    container.orquestrador = build_orquestrador(container)
     if settings.demo.enabled:
         semear_demo(container, settings.demo.simulate_agents)
     return container
@@ -458,7 +476,20 @@ def build_nemotron(
 
     modelo = settings.agentes.modelo_nemotron or "nvidia/nemotron-3-ultra-550b-a55b"
     modelos_permitidos = tuple(settings.agentes.modelos)
-    return criar_cliente_nemotron(demo=False, modelo=modelo, api_key=api_key, modelos_permitidos=modelos_permitidos)
+    return criar_cliente_nemotron(
+        demo=False,
+        modelo=modelo,
+        api_key=api_key,
+        modelos_permitidos=modelos_permitidos,
+        max_retries=settings.agentes.nemotron_max_retries,
+        backoff_base_seconds=settings.agentes.nemotron_backoff_base_seconds,
+        backoff_max_seconds=settings.agentes.nemotron_backoff_max_seconds,
+        backoff_jitter=settings.agentes.nemotron_backoff_jitter,
+        circuit_breaker_threshold=settings.agentes.nemotron_circuit_breaker_threshold,
+        circuit_breaker_timeout_seconds=settings.agentes.nemotron_circuit_breaker_timeout_seconds,
+        max_concurrent_requests=settings.agentes.nemotron_max_concurrent_requests,
+        timeout_seconds=settings.agentes.nemotron_timeout_seconds,
+    )
 
 
 def build_nemotron_service(
@@ -483,17 +514,17 @@ def build_nemotron_service(
         controle=container.controle,
         busca=container.busca,
         caixa_preta=container.caixa_preta,
-        auditoria=container.auditoria._log,  # type: ignore[arg-type]
+        auditoria=auditoria_log,
         clock=container.auth._clock,
         barramento=container.barramento,
-        aprovacao_store=container.aprovacao_ferramenta,  # type: ignore[arg-type]
+        aprovacao_store=aprovacao_store,
         max_iteracoes=settings.agentes.nemotron_max_iteracoes,
         continuacao_explicita=settings.agentes.nemotron_continuacao_explicita,
     )
 
 
 def build_nemotron_manager(container: Container) -> NemotronManager:
-    """Cria o gerente de agentes Nemotron."""
+    """Cria o gerente de agentes Nemotron (legado - mantido para compatibilidade)."""
     if container.nemotron_service is None:
         raise RuntimeError("Nemotron service not configured")
     if container.aprovacao_ferramenta is None:
@@ -512,6 +543,124 @@ def build_nemotron_manager(container: Container) -> NemotronManager:
         clock=container.auth._clock,
         barramento=container.barramento,
         auditoria=container.auditoria._log,
+    )
+
+
+def build_multiagente_repo(container: Container) -> MultiagenteRepository:
+    """Cria o repositório multiagente."""
+    return SqliteMultiagenteRepository(container.db)
+
+
+def build_planner_service(
+    settings: Settings,
+    secrets: SecretStore,
+    container: Container,
+) -> PlannerService:
+    """Cria o serviço Planner."""
+    if container.nemotron is None:
+        raise RuntimeError("Nemotron client not configured")
+    if container.aprovacao_ferramenta is None:
+        raise RuntimeError("Aprovação de ferramenta não configurada")
+    if container.auditoria._log is None:
+        raise RuntimeError("Audit log not configured")
+
+    return PlannerService(
+        cliente=container.nemotron,
+        missoes=container.missoes,
+        caixa_preta=container.caixa_preta,
+        busca=container.busca,
+        auditoria=container.auditoria._log,
+        clock=container.auth._clock,
+        barramento=container.barramento,
+        aprovacao_store=container.aprovacao_ferramenta,
+        max_iteracoes=settings.agentes.nemotron_max_iteracoes,
+        continuacao_explicita=settings.agentes.nemotron_continuacao_explicita,
+    )
+
+
+def build_executor_service(
+    settings: Settings,
+    secrets: SecretStore,
+    container: Container,
+) -> ExecutorService:
+    """Cria o serviço Executor."""
+    if container.nemotron is None:
+        raise RuntimeError("Nemotron client not configured")
+    if container.aprovacao_ferramenta is None:
+        raise RuntimeError("Aprovação de ferramenta não configurada")
+    if container.auditoria._log is None:
+        raise RuntimeError("Audit log not configured")
+
+    return ExecutorService(
+        cliente=container.nemotron,
+        oficina=container.oficina,
+        missoes=container.missoes,
+        agentes=container.agentes,
+        controle=container.controle,
+        busca=container.busca,
+        caixa_preta=container.caixa_preta,
+        auditoria=container.auditoria._log,
+        clock=container.auth._clock,
+        barramento=container.barramento,
+        aprovacao_store=container.aprovacao_ferramenta,
+        max_iteracoes=settings.agentes.nemotron_max_iteracoes,
+        continuacao_explicita=settings.agentes.nemotron_continuacao_explicita,
+    )
+
+
+def build_reviewer_service(
+    settings: Settings,
+    secrets: SecretStore,
+    container: Container,
+) -> ReviewerService:
+    """Cria o serviço Reviewer."""
+    if container.nemotron is None:
+        raise RuntimeError("Nemotron client not configured")
+    if container.aprovacao_ferramenta is None:
+        raise RuntimeError("Aprovação de ferramenta não configurada")
+    if container.auditoria._log is None:
+        raise RuntimeError("Audit log not configured")
+
+    return ReviewerService(
+        cliente=container.nemotron,
+        missoes=container.missoes,
+        caixa_preta=container.caixa_preta,
+        busca=container.busca,
+        auditoria=container.auditoria._log,
+        clock=container.auth._clock,
+        barramento=container.barramento,
+        aprovacao_store=container.aprovacao_ferramenta,
+        max_iteracoes=settings.agentes.nemotron_max_iteracoes,
+        continuacao_explicita=settings.agentes.nemotron_continuacao_explicita,
+    )
+
+
+def build_orquestrador(container: Container) -> MultiAgentOrchestrator:
+    """Cria o orquestrador multiagente."""
+    if container.planner is None:
+        raise RuntimeError("Planner service not configured")
+    if container.executor is None:
+        raise RuntimeError("Executor service not configured")
+    if container.reviewer is None:
+        raise RuntimeError("Reviewer service not configured")
+    if container.multiagente_repo is None:
+        raise RuntimeError("Multiagente repository not configured")
+    if container.auditoria._log is None:
+        raise RuntimeError("Audit log not configured")
+
+    # Obtém limites do repositório
+    limites = container.multiagente_repo.obter_limites()
+
+    return MultiAgentOrchestrator(
+        planner=container.planner,
+        executor=container.executor,
+        reviewer=container.reviewer,
+        missoes_repo=container.missoes._repo,
+        multiagente_repo=container.multiagente_repo,
+        auditoria=container.auditoria._log,
+        clock=container.auth._clock,
+        barramento=container.barramento,
+        limites=limites,
     )
 
 
