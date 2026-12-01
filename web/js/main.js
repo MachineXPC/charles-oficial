@@ -68,13 +68,13 @@ function destinoVoltar() {
   return v && VOLTAR_RE.test(v) ? v : null;
 }
 
-// Interface V3 (em construção até a etapa 8): ?ui=v3 liga nesta janela, ?ui=v2 força a V2; sem
-// parâmetro, vale a preferência "ui" do servidor (padrão v2).
+// Interface V3: ?ui=v3 liga nesta janela, ?ui=v2 força a V2; sem
+// parâmetro, vale a preferência "ui" do servidor (padrão v3).
 async function querV3() {
   const pedida = new URLSearchParams(location.search).get("ui");
   if (pedida === "v3" || pedida === "v2") return { v3: pedida === "v3", prefs: await lerPreferencias() };
   const prefs = await lerPreferencias();
-  return { v3: prefs?.ui === "v3", prefs };
+  return { v3: prefs?.ui !== "v2", prefs };
 }
 
 async function lerPreferencias() {

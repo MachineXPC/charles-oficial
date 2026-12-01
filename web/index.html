@@ -10,9 +10,9 @@
   <link rel="stylesheet" href="css/charles.css">
   <script type="module" src="js/main.js"></script>
 </head>
-<!-- Charles V2 — a bancada. Uma página só: login, bloqueio (PIN) e o hub com as visões
-     Bancada, Terminal, Tarefas, Projetos e Infra. Cada painel da bancada também abre sozinho em
-     painel.html?p=<id> (satélites em outros monitores). Nada inline: a CSP do Core proíbe. -->
+<!-- Charles V3 — interface consolidada (Cabine, Missão, Oficina).
+     Carrega o shell V3 dinamicamente após autenticação. A V2 (bancada) permanece acessível via ?ui=v2
+     para compatibilidade durante a transição. -->
 <body data-pagina="hub">
   <div id="boot" class="boot" role="status">
     <span class="boot__mark">charles</span>
@@ -24,7 +24,7 @@
     <section class="panel login__card" aria-labelledby="login-title">
       <header class="login__head">
         <span id="login-logo" class="login__logo"></span>
-        <h1 id="login-title">charles <small>V2</small></h1>
+        <h1 id="login-title">charles <small>V3</small></h1>
       </header>
       <form id="login-form" class="form" autocomplete="on" novalidate>
         <label class="field">
