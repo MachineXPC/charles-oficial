@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -222,3 +222,24 @@ class MensagemRequest(_In):
 
 class RetirarRequest(_In):
     agente: Annotated[str, Field(min_length=1, max_length=40)]
+
+
+# ------------------------------------------------------------------ ferramentas Nemotron
+class FerramentaAprovarRequest(_In):
+    """Aprovar execução de ferramenta pelo Nemotron. Exige PIN da sessão do painel."""
+
+    ferramenta: Annotated[str, Field(min_length=1, max_length=64)]
+    argumentos: Annotated[dict[str, Any], Field(default_factory=dict)]
+    agente: Annotated[str | None, Field(max_length=40)] = None
+    missao: Annotated[int | None, Field(ge=1)] = None
+    segredo: Annotated[str, Field(min_length=1, max_length=256)]
+
+
+class FerramentaExecutarRequest(_In):
+    """Executa uma ferramenta já aprovada. Não exige PIN (a aprovação já foi dada)."""
+
+    ferramenta: Annotated[str, Field(min_length=1, max_length=64)]
+    argumentos: Annotated[dict[str, Any], Field(default_factory=dict)]
+    agente: Annotated[str | None, Field(max_length=40)] = None
+    missao: Annotated[int | None, Field(ge=1)] = None
+    aprovacao_id: Annotated[str, Field(min_length=1, max_length=64)]

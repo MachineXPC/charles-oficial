@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from collections.abc import Callable
 from datetime import date, datetime
@@ -9,8 +10,30 @@ from datetime import date, datetime
 from ..application.ports import AuditEntry, OutboxItem, TotpAttempt, TotpOutcome
 from ..domain.auditoria import FiltroAuditoria
 from ..domain.auth import ApiToken, Scope, Session, SessionKind, User
+from ..domain.autorregeneracao import (
+    Aplicacao,
+    Aprovacao,
+    CorrecaoCandidata,
+    Diagnostico,
+    Incidente,
+    Recuperacao,
+    Reproducao,
+    ResultadoTestes,
+    Revisao,
+    Verificacao,
+)
 from ..domain.errors import NotFoundError, ValidationFailedError
 from ..domain.monitoring import AlertSeverity
+from ..domain.nexo import (
+    Alternative,
+    CapsuleManifest,
+    DecisionNexo,
+    Evidence,
+    Experiment,
+    Hypothesis,
+    RetrospectPoint,
+    TaskNexo,
+)
 from ..domain.notify import TrackedAlert
 from ..domain.projects import (
     Activity,
@@ -954,3 +977,1170 @@ class SqliteNotificationStore:
                     " ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                     (key, value[:200]),
                 )
+
+
+# =====================================================================
+# Repositórios para Autorregeneração
+# =====================================================================
+
+
+def _incidente(row: sqlite3.Row) -> Incidente:
+    return Incidente(
+        incidente_id=row["incidente_id"],
+        timestamp=row["timestamp"],
+        fonte=row["fonte"],
+        sintomas=json.loads(row["sintomas"]),
+        severidade=row["severidade"],
+        contexto_sanitizado=json.loads(row["contexto_sanitizado"]),
+        status=row["status"],
+        contador_reproducao=row["contador_reproducao"],
+        contador_correcao=row["contador_correcao"],
+        contador_revisao=row["contador_revisao"],
+        contador_deploy=row["contador_deploy"],
+        contador_recovery=row["contador_recovery"],
+        criado_em=row["criado_em"],
+        atualizado_em=row["atualizado_em"],
+    )
+
+
+def _diagnostico(row: sqlite3.Row) -> Diagnostico:
+    return Diagnostico(
+        incidente_id=row["incidente_id"],
+        tipo=row["tipo"],
+        componente_afetado=row["componente_afetado"],
+        hipotesa_raiz=row["hipotesa_raiz"],
+        reproduzivel=bool(row["reproduzivel"]),
+        prioridade=row["prioridade"],
+        tags=json.loads(row["tags"]),
+        classificador_id=row["classificador_id"],
+        confianca=row["confianca"],
+        alternativas_consideradas=json.loads(row["alternativas_consideradas"]),
+        criado_em=row["criado_em"],
+    )
+
+
+def _reproducao(row: sqlite3.Row) -> Reproducao:
+    return Reproducao(
+        incidente_id=row["incidente_id"],
+        sucesso=bool(row["sucesso"]),
+        passos=json.loads(row["passos"]),
+        ambiente_isolado_id=row["ambiente_isolado_id"],
+        logs=json.loads(row["logs"]),
+        artefatos=json.loads(row["artefatos"]),
+        erro=row["erro"],
+        tentativa=row["tentativa"],
+        criado_em=row["criado_em"],
+    )
+
+
+def _correcao(row: sqlite3.Row) -> CorrecaoCandidata:
+    return CorrecaoCandidata(
+        incidente_id=row["incidente_id"],
+        diff=row["diff"],
+        arquivos_afetados=json.loads(row["arquivos_afetados"]),
+        testes_regressao=json.loads(row["testes_regressao"]),
+        hipoteses_correcao=row["hipoteses_correcao"],
+        hash_versao_testada=row["hash_versao_testada"],
+        autor_id=row["autor_id"],
+        branch_manutencao=row["branch_manutencao"],
+        status=row["status"],
+        criado_em=row["criado_em"],
+        atualizado_em=row["atualizado_em"],
+    )
+
+
+def _resultado_testes(row: sqlite3.Row) -> ResultadoTestes:
+    return ResultadoTestes(
+        correcao_id=row["correcao_id"],
+        passou=bool(row["passou"]),
+        relatorio=json.loads(row["relatorio"]),
+        cobertura=json.loads(row["cobertura"]),
+        metricas=json.loads(row["metricas"]),
+        hash_versao_testada=row["hash_versao_testada"],
+        duracao_segundos=row["duracao_segundos"],
+        criado_em=row["criado_em"],
+    )
+
+
+def _revisao(row: sqlite3.Row) -> Revisao:
+    return Revisao(
+        correcao_id=row["correcao_id"],
+        aprovada=bool(row["aprovada"]),
+        revisor_id=row["revisor_id"],
+        comentarios=json.loads(row["comentarios"]),
+        riscos_identificados=json.loads(row["riscos_identificados"]),
+        checklist=json.loads(row["checklist"]),
+        timestamp=row["timestamp"],
+    )
+
+
+def _aprovacao(row: sqlite3.Row) -> Aprovacao:
+    return Aprovacao(
+        correcao_id=row["correcao_id"],
+        hash_versao_aprovada=row["hash_versao_aprovada"],
+        aprovador_id=row["aprovador_id"],
+        timestamp=row["timestamp"],
+        escopo_aprovado=json.loads(row["escopo_aprovado"]),
+        expiracao=row["expiracao"],
+        assinatura=row["assinatura"],
+        sessao_id=row["sessao_id"],
+        status=row["status"],
+        criado_em=row["criado_em"],
+    )
+
+
+def _aplicacao(row: sqlite3.Row) -> Aplicacao:
+    return Aplicacao(
+        correcao_id=row["correcao_id"],
+        aprovacao_id=row["aprovacao_id"],
+        sucesso=bool(row["sucesso"]),
+        versao_anterior_hash=row["versao_anterior_hash"],
+        versao_nova_hash=row["versao_nova_hash"],
+        tempo_deploy_segundos=row["tempo_deploy_segundos"],
+        rollback_automatico=bool(row["rollback_automatico"]),
+        saude_pos_deploy=json.loads(row["saude_pos_deploy"]),
+        steps=json.loads(row["steps"]),
+        erro=row["erro"],
+        criado_em=row["criado_em"],
+        concluido_em=row["concluido_em"],
+    )
+
+
+def _verificacao(row: sqlite3.Row) -> Verificacao:
+    return Verificacao(
+        aplicacao_id=row["aplicacao_id"],
+        saudavel=bool(row["saudavel"]),
+        metricas=json.loads(row["metricas"]),
+        anomalias=json.loads(row["anomalias"]),
+        janela_inicio=row["janela_inicio"],
+        janela_fim=row["janela_fim"],
+        acao=row["acao"],
+        criado_em=row["criado_em"],
+    )
+
+
+def _recuperacao(row: sqlite3.Row) -> Recuperacao:
+    return Recuperacao(
+        incidente_id=row["incidente_id"],
+        cenario=row["cenario"],
+        acao=row["acao"],
+        sucesso=bool(row["sucesso"]),
+        evidencias=json.loads(row["evidencias"]),
+        tempo_decorrido_segundos=row["tempo_decorrido_segundos"],
+        versao_restaurada_hash=row["versao_restaurada_hash"],
+        contador=row["contador"],
+        criado_em=row["criado_em"],
+    )
+
+
+class SqliteIncidenteRepository:
+    """Repositório de incidentes da autorregeneração."""
+
+    def __init__(self, db: Database) -> None:
+        self._db = db
+
+    def criar(self, incidente: Incidente) -> Incidente:
+        with self._db.transaction() as conn:
+            conn.execute(
+                """INSERT INTO incidentes
+                   (incidente_id, timestamp, fonte, sintomas, severidade, contexto_sanitizado,
+                    status, contador_reproducao, contador_correcao, contador_revisao,
+                    contador_deploy, contador_recovery, criado_em, atualizado_em)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    incidente.incidente_id,
+                    incidente.timestamp,
+                    incidente.fonte,
+                    json.dumps(incidente.sintomas),
+                    incidente.severidade,
+                    json.dumps(incidente.contexto_sanitizado),
+                    incidente.status,
+                    incidente.contador_reproducao,
+                    incidente.contador_correcao,
+                    incidente.contador_revisao,
+                    incidente.contador_deploy,
+                    incidente.contador_recovery,
+                    incidente.criado_em,
+                    incidente.atualizado_em,
+                ),
+            )
+        return incidente
+
+    def obter(self, incidente_id: str) -> Incidente | None:
+        with self._db.connect() as conn:
+            row = conn.execute("SELECT * FROM incidentes WHERE incidente_id = ?", (incidente_id,)).fetchone()
+        return _incidente(row) if row else None
+
+    def atualizar(self, incidente: Incidente) -> Incidente:
+        with self._db.transaction() as conn:
+            conn.execute(
+                """UPDATE incidentes SET
+                   status = ?, contador_reproducao = ?, contador_correcao = ?,
+                   contador_revisao = ?, contador_deploy = ?, contador_recovery = ?,
+                   atualizado_em = ?
+                   WHERE incidente_id = ?""",
+                (
+                    incidente.status,
+                    incidente.contador_reproducao,
+                    incidente.contador_correcao,
+                    incidente.contador_revisao,
+                    incidente.contador_deploy,
+                    incidente.contador_recovery,
+                    incidente.atualizado_em,
+                    incidente.incidente_id,
+                ),
+            )
+        return incidente
+
+    def listar(self, status: str | None = None, limite: int = 100) -> list[Incidente]:
+        with self._db.connect() as conn:
+            if status:
+                rows = conn.execute(
+                    "SELECT * FROM incidentes WHERE status = ? ORDER BY criado_em DESC LIMIT ?",
+                    (status, limite),
+                ).fetchall()
+            else:
+                rows = conn.execute("SELECT * FROM incidentes ORDER BY criado_em DESC LIMIT ?", (limite,)).fetchall()
+        return [_incidente(r) for r in rows]
+
+
+class SqliteDiagnosticoRepository:
+    """Repositório de diagnósticos."""
+
+    def __init__(self, db: Database) -> None:
+        self._db = db
+
+    def criar(self, diagnostico: Diagnostico) -> Diagnostico:
+        with self._db.transaction() as conn:
+            conn.execute(
+                """INSERT INTO diagnosticos
+                   (incidente_id, tipo, componente_afetado, hipotesa_raiz, reproduzivel,
+                    prioridade, tags, classificador_id, confianca, alternativas_consideradas, criado_em)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    diagnostico.incidente_id,
+                    diagnostico.tipo,
+                    diagnostico.componente_afetado,
+                    diagnostico.hipotesa_raiz,
+                    int(diagnostico.reproduzivel),
+                    diagnostico.prioridade,
+                    json.dumps(diagnostico.tags),
+                    diagnostico.classificador_id,
+                    diagnostico.confianca,
+                    json.dumps(diagnostico.alternativas_consideradas),
+                    diagnostico.criado_em,
+                ),
+            )
+        return diagnostico
+
+    def obter_por_incidente(self, incidente_id: str) -> Diagnostico | None:
+        with self._db.connect() as conn:
+            row = conn.execute("SELECT * FROM diagnosticos WHERE incidente_id = ?", (incidente_id,)).fetchone()
+        return _diagnostico(row) if row else None
+
+
+class SqliteReproducaoRepository:
+    """Repositório de reproduções."""
+
+    def __init__(self, db: Database) -> None:
+        self._db = db
+
+    def criar(self, reproducao: Reproducao) -> Reproducao:
+        with self._db.transaction() as conn:
+            conn.execute(
+                """INSERT INTO reproducoes
+                   (incidente_id, sucesso, passos, ambiente_isolado_id, logs, artefatos, erro, tentativa, criado_em)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    reproducao.incidente_id,
+                    int(reproducao.sucesso),
+                    json.dumps(reproducao.passos),
+                    reproducao.ambiente_isolado_id,
+                    json.dumps(reproducao.logs),
+                    json.dumps(reproducao.artefatos),
+                    reproducao.erro,
+                    reproducao.tentativa,
+                    reproducao.criado_em,
+                ),
+            )
+        return reproducao
+
+    def listar_por_incidente(self, incidente_id: str) -> list[Reproducao]:
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM reproducoes WHERE incidente_id = ? ORDER BY tentativa",
+                (incidente_id,),
+            ).fetchall()
+        return [_reproducao(r) for r in rows]
+
+
+class SqliteCorrecaoRepository:
+    """Repositório de correções candidatas."""
+
+    def __init__(self, db: Database) -> None:
+        self._db = db
+
+    def criar(self, correcao: CorrecaoCandidata) -> CorrecaoCandidata:
+        with self._db.transaction() as conn:
+            conn.execute(
+                """INSERT INTO correcoes_candidatas
+                   (incidente_id, diff, arquivos_afetados, testes_regressao, hipoteses_correcao,
+                    hash_versao_testada, autor_id, branch_manutencao, status, criado_em, atualizado_em)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    correcao.incidente_id,
+                    correcao.diff,
+                    json.dumps(correcao.arquivos_afetados),
+                    json.dumps(correcao.testes_regressao),
+                    correcao.hipoteses_correcao,
+                    correcao.hash_versao_testada,
+                    correcao.autor_id,
+                    correcao.branch_manutencao,
+                    correcao.status,
+                    correcao.criado_em,
+                    correcao.atualizado_em,
+                ),
+            )
+        # O ID é gerado pelo banco (AUTOINCREMENT)
+        # Retorna a correcao com o ID (precisaria buscar, mas por simplicidade retorna sem ID)
+        return correcao
+
+    def obter(self, correcao_id: int) -> CorrecaoCandidata | None:
+        with self._db.connect() as conn:
+            row = conn.execute("SELECT * FROM correcoes_candidatas WHERE id = ?", (correcao_id,)).fetchone()
+        return _correcao(row) if row else None
+
+    def obter_por_hash(self, hash_versao: str) -> CorrecaoCandidata | None:
+        with self._db.connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM correcoes_candidatas WHERE hash_versao_testada = ?",
+                (hash_versao,),
+            ).fetchone()
+        return _correcao(row) if row else None
+
+    def atualizar_status(self, correcao_id: int, status: str) -> CorrecaoCandidata | None:
+        with self._db.transaction() as conn:
+            conn.execute(
+                "UPDATE correcoes_candidatas SET status = ?, atualizado_em = ? WHERE id = ?",
+                (status, now_iso(), correcao_id),
+            )
+            row = conn.execute("SELECT * FROM correcoes_candidatas WHERE id = ?", (correcao_id,)).fetchone()
+        return _correcao(row) if row else None
+
+    def listar_por_incidente(self, incidente_id: str) -> list[CorrecaoCandidata]:
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM correcoes_candidatas WHERE incidente_id = ? ORDER BY criado_em DESC",
+                (incidente_id,),
+            ).fetchall()
+        return [_correcao(r) for r in rows]
+
+
+class SqliteResultadoTestesRepository:
+    """Repositório de resultados de testes."""
+
+    def __init__(self, db: Database) -> None:
+        self._db = db
+
+    def criar(self, resultado: ResultadoTestes) -> ResultadoTestes:
+        with self._db.transaction() as conn:
+            conn.execute(
+                """INSERT INTO resultados_testes
+                   (correcao_id, passou, relatorio, cobertura, metricas,
+                    hash_versao_testada, duracao_segundos, criado_em)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    resultado.correcao_id,
+                    int(resultado.passou),
+                    json.dumps(resultado.relatorio),
+                    json.dumps(resultado.cobertura),
+                    json.dumps(resultado.metricas),
+                    resultado.hash_versao_testada,
+                    resultado.duracao_segundos,
+                    resultado.criado_em,
+                ),
+            )
+        return resultado
+
+    def obter_por_correcao(self, correcao_id: int) -> list[ResultadoTestes]:
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM resultados_testes WHERE correcao_id = ? ORDER BY criado_em DESC",
+                (correcao_id,),
+            ).fetchall()
+        return [_resultado_testes(r) for r in rows]
+
+
+class SqliteRevisaoRepository:
+    """Repositório de revisões."""
+
+    def __init__(self, db: Database) -> None:
+        self._db = db
+
+    def criar(self, revisao: Revisao) -> Revisao:
+        with self._db.transaction() as conn:
+            conn.execute(
+                """INSERT INTO revisoes
+                   (correcao_id, aprovada, revisor_id, comentarios, riscos_identificados, checklist, timestamp)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    revisao.correcao_id,
+                    int(revisao.aprovada),
+                    revisao.revisor_id,
+                    json.dumps(revisao.comentarios),
+                    json.dumps(revisao.riscos_identificados),
+                    json.dumps(revisao.checklist),
+                    revisao.timestamp,
+                ),
+            )
+        return revisao
+
+    def obter_por_correcao(self, correcao_id: int) -> list[Revisao]:
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM revisoes WHERE correcao_id = ? ORDER BY timestamp DESC",
+                (correcao_id,),
+            ).fetchall()
+        return [_revisao(r) for r in rows]
+
+
+class SqliteAprovacaoRepository:
+    """Repositório de aprovações."""
+
+    def __init__(self, db: Database) -> None:
+        self._db = db
+
+    def criar(self, aprovacao: Aprovacao) -> Aprovacao:
+        with self._db.transaction() as conn:
+            conn.execute(
+                """INSERT INTO aprovacoes
+                   (correcao_id, hash_versao_aprovada, aprovador_id, timestamp, escopo_aprovado,
+                    expiracao, assinatura, sessao_id, status, criado_em)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    aprovacao.correcao_id,
+                    aprovacao.hash_versao_aprovada,
+                    aprovacao.aprovador_id,
+                    aprovacao.timestamp,
+                    json.dumps(aprovacao.escopo_aprovado),
+                    aprovacao.expiracao,
+                    aprovacao.assinatura,
+                    aprovacao.sessao_id,
+                    aprovacao.status,
+                    aprovacao.criado_em,
+                ),
+            )
+        return aprovacao
+
+    def obter_por_correcao(self, correcao_id: int) -> list[Aprovacao]:
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM aprovacoes WHERE correcao_id = ? ORDER BY criado_em DESC",
+                (correcao_id,),
+            ).fetchall()
+        return [_aprovacao(r) for r in rows]
+
+    def obter_por_hash(self, hash_versao: str) -> Aprovacao | None:
+        with self._db.connect() as conn:
+            row = conn.execute("SELECT * FROM aprovacoes WHERE hash_versao_aprovada = ?", (hash_versao,)).fetchone()
+        return _aprovacao(row) if row else None
+
+    def atualizar_status(self, aprovacao_id: int, status: str) -> Aprovacao | None:
+        with self._db.transaction() as conn:
+            conn.execute("UPDATE aprovacoes SET status = ? WHERE id = ?", (status, aprovacao_id))
+            row = conn.execute("SELECT * FROM aprovacoes WHERE id = ?", (aprovacao_id,)).fetchone()
+        return _aprovacao(row) if row else None
+
+
+class SqliteAplicacaoRepository:
+    """Repositório de aplicações (deploy)."""
+
+    def __init__(self, db: Database) -> None:
+        self._db = db
+
+    def criar(self, aplicacao: Aplicacao) -> Aplicacao:
+        with self._db.transaction() as conn:
+            conn.execute(
+                """INSERT INTO aplicacoes
+                   (correcao_id, aprovacao_id, sucesso, versao_anterior_hash, versao_nova_hash,
+                    tempo_deploy_segundos, rollback_automatico, saude_pos_deploy, steps, erro, criado_em, concluido_em)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    aplicacao.correcao_id,
+                    aplicacao.aprovacao_id,
+                    int(aplicacao.sucesso),
+                    aplicacao.versao_anterior_hash,
+                    aplicacao.versao_nova_hash,
+                    aplicacao.tempo_deploy_segundos,
+                    int(aplicacao.rollback_automatico),
+                    json.dumps(aplicacao.saude_pos_deploy),
+                    json.dumps(aplicacao.steps),
+                    aplicacao.erro,
+                    aplicacao.criado_em,
+                    aplicacao.concluido_em,
+                ),
+            )
+        return aplicacao
+
+    def obter(self, aplicacao_id: int) -> Aplicacao | None:
+        with self._db.connect() as conn:
+            row = conn.execute("SELECT * FROM aplicacoes WHERE id = ?", (aplicacao_id,)).fetchone()
+        return _aplicacao(row) if row else None
+
+    def listar_por_correcao(self, correcao_id: int) -> list[Aplicacao]:
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM aplicacoes WHERE correcao_id = ? ORDER BY criado_em DESC",
+                (correcao_id,),
+            ).fetchall()
+        return [_aplicacao(r) for r in rows]
+
+
+class SqliteVerificacaoRepository:
+    """Repositório de verificações pós-deploy."""
+
+    def __init__(self, db: Database) -> None:
+        self._db = db
+
+    def criar(self, verificacao: Verificacao) -> Verificacao:
+        with self._db.transaction() as conn:
+            conn.execute(
+                """INSERT INTO verificacoes
+                   (aplicacao_id, saudavel, metricas, anomalias, janela_inicio, janela_fim, acao, criado_em)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    verificacao.aplicacao_id,
+                    int(verificacao.saudavel),
+                    json.dumps(verificacao.metricas),
+                    json.dumps(verificacao.anomalias),
+                    verificacao.janela_inicio,
+                    verificacao.janela_fim,
+                    verificacao.acao,
+                    verificacao.criado_em,
+                ),
+            )
+        return verificacao
+
+    def obter_por_aplicacao(self, aplicacao_id: int) -> list[Verificacao]:
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM verificacoes WHERE aplicacao_id = ? ORDER BY criado_em DESC",
+                (aplicacao_id,),
+            ).fetchall()
+        return [_verificacao(r) for r in rows]
+
+
+class SqliteRecuperacaoRepository:
+    """Repositório de recuperações."""
+
+    def __init__(self, db: Database) -> None:
+        self._db = db
+
+    def criar(self, recuperacao: Recuperacao) -> Recuperacao:
+        with self._db.transaction() as conn:
+            conn.execute(
+                """INSERT INTO recuperacoes
+                   (incidente_id, cenario, acao, sucesso, evidencias, tempo_decorrido_segundos,
+                    versao_restaurada_hash, contador, criado_em)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    recuperacao.incidente_id,
+                    recuperacao.cenario,
+                    recuperacao.acao,
+                    int(recuperacao.sucesso),
+                    json.dumps(recuperacao.evidencias),
+                    recuperacao.tempo_decorrido_segundos,
+                    recuperacao.versao_restaurada_hash,
+                    recuperacao.contador,
+                    recuperacao.criado_em,
+                ),
+            )
+        return recuperacao
+
+    def listar_por_incidente(self, incidente_id: str) -> list[Recuperacao]:
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM recuperacoes WHERE incidente_id = ? ORDER BY contador",
+                (incidente_id,),
+            ).fetchall()
+        return [_recuperacao(r) for r in rows]
+
+    def obter_ultima(self, incidente_id: str) -> Recuperacao | None:
+        with self._db.connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM recuperacoes WHERE incidente_id = ? ORDER BY contador DESC LIMIT 1",
+                (incidente_id,),
+            ).fetchone()
+        return _recuperacao(row) if row else None
+
+
+# =====================================================================
+# Repositórios para NEXO
+# =====================================================================
+
+
+def _alternativa(row: sqlite3.Row) -> Alternative:
+    return Alternative(
+        alternativa_id=row["alternativa_id"],
+        mission_id=row["mission_id"],
+        parent_alternativa_id=row["parent_alternativa_id"],
+        title=row["title"],
+        proposal=row["proposal"],
+        assumptions=json.loads(row["assumptions"]),
+        risks=json.loads(row["risks"]),
+        expected_benefits=json.loads(row["expected_benefits"]),
+        state=row["state"],
+        discard_reason=row["discard_reason"],
+        created_at=row["created_at"],
+        updated_at=row["updated_at"],
+        revision=row["revision"],
+    )
+
+
+def _hypothesis(row: sqlite3.Row) -> Hypothesis:
+    return Hypothesis(
+        hypothesis_id=row["hypothesis_id"],
+        mission_id=row["mission_id"],
+        alternative_id=row["alternative_id"],
+        text=row["text"],
+        classification=row["classification"],
+        origin=row["origin"],
+        evidence_ids=json.loads(row["evidence_ids"]),
+        validation_condition=row["validation_condition"],
+        verification_state=row["verification_state"],
+        created_at=row["created_at"],
+        updated_at=row["updated_at"],
+        revision=row["revision"],
+    )
+
+
+def _task_nexo(row: sqlite3.Row) -> TaskNexo:
+    return TaskNexo(
+        id=row["id"],
+        mission_id=row["mission_id"],
+        alternative_id=row["alternative_id"],
+        title=row["title"],
+        description=row["description"],
+        priority=row["priority"],
+        state=row["state"],
+        dependencies=json.loads(row["dependencies"]),
+        completion_criterion=row["completion_criterion"],
+        blocked_reason=row["blocked_reason"],
+        created_at=row["created_at"],
+        updated_at=row["updated_at"],
+        revision=row["revision"],
+    )
+
+
+def _experiment(row: sqlite3.Row) -> Experiment:
+    return Experiment(
+        experimento_id=row["experimento_id"],
+        alternative_id=row["alternative_id"],
+        hypothesis_id=row["hypothesis_id"],
+        question=row["question"],
+        procedure=row["procedure"],
+        preconditions=json.loads(row["preconditions"]),
+        approval_criterion=row["approval_criterion"],
+        state=row["state"],
+        result=row["result"],
+        evidence_ids=json.loads(row["evidence_ids"]),
+        result_origin=row["result_origin"],
+        executed_by=row["executed_by"],
+        executed_at=row["executed_at"],
+        created_at=row["created_at"],
+        updated_at=row["updated_at"],
+        revision=row["revision"],
+    )
+
+
+def _evidence(row: sqlite3.Row) -> Evidence:
+    return Evidence(
+        evidencia_id=row["evidencia_id"],
+        type=row["type"],
+        content=row["content"],
+        origin=row["origin"],
+        recorded_at=row["recorded_at"],
+        verification_method=row["verification_method"],
+        experimento_id=row["experimento_id"],
+        checksum=row["checksum"],
+    )
+
+
+def _retrospect(row: sqlite3.Row) -> RetrospectPoint:
+    return RetrospectPoint(
+        mission_id=row["mission_id"],
+        objective=row["objective"],
+        current_path=row["current_path"],
+        last_decision=row["last_decision"],
+        completed_tasks=json.loads(row["completed_tasks"]),
+        pending_items=json.loads(row["pending_items"]),
+        blocking_items=json.loads(row["blocking_items"]),
+        unverified_hypotheses=json.loads(row["unverified_hypotheses"]),
+        next_action=row["next_action"],
+        generated_at=row["generated_at"],
+    )
+
+
+def _capsule(row: sqlite3.Row) -> CapsuleManifest:
+    return CapsuleManifest(
+        capsula_id=row["capsula_id"],
+        format_version=row["format_version"],
+        exported_at=row["exported_at"],
+        counts=json.loads(row["counts"]),
+        entities=json.loads(row["entities"]),
+        retrospect_point=json.loads(row["retrospect_point"]) if row["retrospect_point"] else None,
+        artifact_references=json.loads(row["artifact_references"]),
+        external_references=json.loads(row["external_references"]),
+        checksum=row["checksum"],
+        criado_em=row["criado_em"],
+    )
+
+
+def _decision_nexo(row: sqlite3.Row) -> DecisionNexo:
+    return DecisionNexo(
+        decisao_id=row["decisao_id"],
+        mission_id=row["mission_id"],
+        context=row["context"],
+        alternatives_considered=json.loads(row["alternatives_considered"]),
+        chosen_alternative_id=row["chosen_alternative_id"],
+        justification=row["justification"],
+        evidence_ids=json.loads(row["evidence_ids"]),
+        revisit_conditions=json.loads(row["revisit_conditions"]),
+        decided_at=row["decided_at"],
+        revision=row["revision"],
+    )
+
+
+class SqliteAlternativeRepository:
+    """Repositório de alternativas NEXO."""
+
+    def __init__(self, db: Database) -> None:
+        self._db = db
+
+    def criar(self, alt: Alternative) -> Alternative:
+        with self._db.transaction() as conn:
+            conn.execute(
+                """INSERT INTO alternativas
+                   (alternativa_id, mission_id, parent_alternativa_id, title, proposal,
+                    assumptions, risks, expected_benefits, state, discard_reason,
+                    created_at, updated_at, revision)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    alt.alternativa_id,
+                    alt.mission_id,
+                    alt.parent_alternativa_id,
+                    alt.title,
+                    alt.proposal,
+                    json.dumps(alt.assumptions),
+                    json.dumps(alt.risks),
+                    json.dumps(alt.expected_benefits),
+                    alt.state,
+                    alt.discard_reason,
+                    alt.created_at,
+                    alt.updated_at,
+                    alt.revision,
+                ),
+            )
+        return alt
+
+    def obter(self, alternativa_id: str) -> Alternative | None:
+        with self._db.connect() as conn:
+            row = conn.execute("SELECT * FROM alternativas WHERE alternativa_id = ?", (alternativa_id,)).fetchone()
+        return _alternativa(row) if row else None
+
+    def listar_por_missao(self, mission_id: str) -> list[Alternative]:
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM alternativas WHERE mission_id = ? ORDER BY created_at",
+                (mission_id,),
+            ).fetchall()
+        return [_alternativa(r) for r in rows]
+
+    def atualizar(self, alt: Alternative) -> Alternative:
+        with self._db.transaction() as conn:
+            conn.execute(
+                """UPDATE alternativas SET
+                   title = ?, proposal = ?, assumptions = ?, risks = ?, expected_benefits = ?,
+                   state = ?, discard_reason = ?, updated_at = ?, revision = ?
+                   WHERE alternativa_id = ?""",
+                (
+                    alt.title,
+                    alt.proposal,
+                    json.dumps(alt.assumptions),
+                    json.dumps(alt.risks),
+                    json.dumps(alt.expected_benefits),
+                    alt.state,
+                    alt.discard_reason,
+                    alt.updated_at,
+                    alt.revision,
+                    alt.alternativa_id,
+                ),
+            )
+        return alt
+
+
+class SqliteHypothesisRepository:
+    """Repositório de hipóteses NEXO."""
+
+    def __init__(self, db: Database) -> None:
+        self._db = db
+
+    def criar(self, hyp: Hypothesis) -> Hypothesis:
+        with self._db.transaction() as conn:
+            conn.execute(
+                """INSERT INTO hypotheses
+                   (hypothesis_id, mission_id, alternative_id, text, classification,
+                    origin, evidence_ids, validation_condition, verification_state,
+                    created_at, updated_at, revision)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    hyp.hypothesis_id,
+                    hyp.mission_id,
+                    hyp.alternative_id,
+                    hyp.text,
+                    hyp.classification,
+                    hyp.origin,
+                    json.dumps(hyp.evidence_ids),
+                    hyp.validation_condition,
+                    hyp.verification_state,
+                    hyp.created_at,
+                    hyp.updated_at,
+                    hyp.revision,
+                ),
+            )
+        return hyp
+
+    def obter(self, hypothesis_id: str) -> Hypothesis | None:
+        with self._db.connect() as conn:
+            row = conn.execute("SELECT * FROM hypotheses WHERE hypothesis_id = ?", (hypothesis_id,)).fetchone()
+        return _hypothesis(row) if row else None
+
+    def listar_por_alternativa(self, alternative_id: str) -> list[Hypothesis]:
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM hypotheses WHERE alternative_id = ? ORDER BY created_at",
+                (alternative_id,),
+            ).fetchall()
+        return [_hypothesis(r) for r in rows]
+
+    def atualizar(self, hyp: Hypothesis) -> Hypothesis:
+        with self._db.transaction() as conn:
+            conn.execute(
+                """UPDATE hypotheses SET
+                   text = ?, classification = ?, origin = ?, evidence_ids = ?,
+                   validation_condition = ?, verification_state = ?, updated_at = ?, revision = ?
+                   WHERE hypothesis_id = ?""",
+                (
+                    hyp.text,
+                    hyp.classification,
+                    hyp.origin,
+                    json.dumps(hyp.evidence_ids),
+                    hyp.validation_condition,
+                    hyp.verification_state,
+                    hyp.updated_at,
+                    hyp.revision,
+                    hyp.hypothesis_id,
+                ),
+            )
+        return hyp
+
+
+class SqliteTaskNexoRepository:
+    """Repositório de tarefas NEXO."""
+
+    def __init__(self, db: Database) -> None:
+        self._db = db
+
+    def criar(self, task: TaskNexo) -> TaskNexo:
+        with self._db.transaction() as conn:
+            conn.execute(
+                """INSERT INTO tasks
+                   (id, mission_id, alternative_id, title, description, priority, state,
+                    dependencies, completion_criterion, blocked_reason, created_at, updated_at, revision)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    task.id,
+                    task.mission_id,
+                    task.alternative_id,
+                    task.title,
+                    task.description,
+                    task.priority,
+                    task.state,
+                    json.dumps(task.dependencies),
+                    task.completion_criterion,
+                    task.blocked_reason,
+                    task.created_at,
+                    task.updated_at,
+                    task.revision,
+                ),
+            )
+        return task
+
+    def obter(self, task_id: str) -> TaskNexo | None:
+        with self._db.connect() as conn:
+            row = conn.execute("SELECT * FROM tasks WHERE id = ?", (task_id,)).fetchone()
+        return _task_nexo(row) if row else None
+
+    def listar_por_alternativa(self, alternative_id: str) -> list[TaskNexo]:
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM tasks WHERE alternative_id = ? ORDER BY created_at",
+                (alternative_id,),
+            ).fetchall()
+        return [_task_nexo(r) for r in rows]
+
+    def atualizar(self, task: TaskNexo) -> TaskNexo:
+        with self._db.transaction() as conn:
+            conn.execute(
+                """UPDATE tasks SET
+                   title = ?, description = ?, priority = ?, state = ?,
+                   dependencies = ?, completion_criterion = ?, blocked_reason = ?,
+                   updated_at = ?, revision = ?
+                   WHERE id = ?""",
+                (
+                    task.title,
+                    task.description,
+                    task.priority,
+                    task.state,
+                    json.dumps(task.dependencies),
+                    task.completion_criterion,
+                    task.blocked_reason,
+                    task.updated_at,
+                    task.revision,
+                    task.id,
+                ),
+            )
+        return task
+
+
+class SqliteExperimentRepository:
+    """Repositório de experimentos NEXO."""
+
+    def __init__(self, db: Database) -> None:
+        self._db = db
+
+    def criar(self, exp: Experiment) -> Experiment:
+        with self._db.transaction() as conn:
+            conn.execute(
+                """INSERT INTO experimentos
+                   (experimento_id, alternative_id, hypothesis_id, question, procedure,
+                    preconditions, approval_criterion, state, result, evidence_ids,
+                    result_origin, executed_by, executed_at, created_at, updated_at, revision)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    exp.experimento_id,
+                    exp.alternative_id,
+                    exp.hypothesis_id,
+                    exp.question,
+                    exp.procedure,
+                    json.dumps(exp.preconditions),
+                    exp.approval_criterion,
+                    exp.state,
+                    exp.result,
+                    json.dumps(exp.evidence_ids),
+                    exp.result_origin,
+                    exp.executed_by,
+                    exp.executed_at,
+                    exp.created_at,
+                    exp.updated_at,
+                    exp.revision,
+                ),
+            )
+        return exp
+
+    def obter(self, experimento_id: str) -> Experiment | None:
+        with self._db.connect() as conn:
+            row = conn.execute("SELECT * FROM experimentos WHERE experimento_id = ?", (experimento_id,)).fetchone()
+        return _experiment(row) if row else None
+
+    def listar_por_hypothesis(self, hypothesis_id: str) -> list[Experiment]:
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM experimentos WHERE hypothesis_id = ? ORDER BY created_at",
+                (hypothesis_id,),
+            ).fetchall()
+        return [_experiment(r) for r in rows]
+
+    def atualizar(self, exp: Experiment) -> Experiment:
+        with self._db.transaction() as conn:
+            conn.execute(
+                """UPDATE experimentos SET
+                   question = ?, procedure = ?, preconditions = ?, approval_criterion = ?,
+                   state = ?, result = ?, evidence_ids = ?, result_origin = ?,
+                   executed_by = ?, executed_at = ?, updated_at = ?, revision = ?
+                   WHERE experimento_id = ?""",
+                (
+                    exp.question,
+                    exp.procedure,
+                    json.dumps(exp.preconditions),
+                    exp.approval_criterion,
+                    exp.state,
+                    exp.result,
+                    json.dumps(exp.evidence_ids),
+                    exp.result_origin,
+                    exp.executed_by,
+                    exp.executed_at,
+                    exp.updated_at,
+                    exp.revision,
+                    exp.experimento_id,
+                ),
+            )
+        return exp
+
+
+class SqliteEvidenceRepository:
+    """Repositório de evidências NEXO."""
+
+    def __init__(self, db: Database) -> None:
+        self._db = db
+
+    def criar(self, ev: Evidence) -> Evidence:
+        with self._db.transaction() as conn:
+            conn.execute(
+                """INSERT INTO evidencias
+                   (evidencia_id, type, content, origin, recorded_at, verification_method,
+                    experimento_id, checksum)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    ev.evidencia_id,
+                    ev.type,
+                    ev.content,
+                    ev.origin,
+                    ev.recorded_at,
+                    ev.verification_method,
+                    ev.experimento_id,
+                    ev.checksum,
+                ),
+            )
+        return ev
+
+    def obter(self, evidencia_id: str) -> Evidence | None:
+        with self._db.connect() as conn:
+            row = conn.execute("SELECT * FROM evidencias WHERE evidencia_id = ?", (evidencia_id,)).fetchone()
+        return _evidence(row) if row else None
+
+    def listar_por_experimento(self, experimento_id: str) -> list[Evidence]:
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM evidencias WHERE experimento_id = ? ORDER BY recorded_at",
+                (experimento_id,),
+            ).fetchall()
+        return [_evidence(r) for r in rows]
+
+
+class SqliteRetrospectRepository:
+    """Repositório de pontos de retomada."""
+
+    def __init__(self, db: Database) -> None:
+        self._db = db
+
+    def criar(self, rp: RetrospectPoint) -> RetrospectPoint:
+        with self._db.transaction() as conn:
+            conn.execute(
+                """INSERT INTO retrospect_points
+                   (mission_id, objective, current_path, last_decision, completed_tasks,
+                    pending_items, blocking_items, unverified_hypotheses, next_action, generated_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    rp.mission_id,
+                    rp.objective,
+                    rp.current_path,
+                    rp.last_decision,
+                    json.dumps(rp.completed_tasks),
+                    json.dumps(rp.pending_items),
+                    json.dumps(rp.blocking_items),
+                    json.dumps(rp.unverified_hypotheses),
+                    rp.next_action,
+                    rp.generated_at,
+                ),
+            )
+        return rp
+
+    def obter_por_missao(self, mission_id: str) -> RetrospectPoint | None:
+        with self._db.connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM retrospect_points WHERE mission_id = ? ORDER BY generated_at DESC LIMIT 1",
+                (mission_id,),
+            ).fetchone()
+        return _retrospect(row) if row else None
+
+
+class SqliteCapsuleRepository:
+    """Repositório de cápsulas NEXO."""
+
+    def __init__(self, db: Database) -> None:
+        self._db = db
+
+    def criar(self, capsula: CapsuleManifest) -> CapsuleManifest:
+        with self._db.transaction() as conn:
+            conn.execute(
+                """INSERT INTO capsulas
+                   (capsula_id, format_version, exported_at, counts, entities,
+                    retrospect_point, artifact_references, external_references, checksum, criado_em)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    capsula.capsula_id,
+                    capsula.format_version,
+                    capsula.exported_at,
+                    json.dumps(capsula.counts),
+                    json.dumps(capsula.entities),
+                    json.dumps(capsula.retrospect_point) if capsula.retrospect_point else None,
+                    json.dumps(capsula.artifact_references),
+                    json.dumps(capsula.external_references),
+                    capsula.checksum,
+                    capsula.criado_em,
+                ),
+            )
+        return capsula
+
+    def obter(self, capsula_id: str) -> CapsuleManifest | None:
+        with self._db.connect() as conn:
+            row = conn.execute("SELECT * FROM capsulas WHERE capsula_id = ?", (capsula_id,)).fetchone()
+        return _capsule(row) if row else None
+
+    def listar(self, limite: int = 50) -> list[CapsuleManifest]:
+        with self._db.connect() as conn:
+            rows = conn.execute("SELECT * FROM capsulas ORDER BY criado_em DESC LIMIT ?", (limite,)).fetchall()
+        return [_capsule(r) for r in rows]
+
+
+class SqliteDecisionNexoRepository:
+    """Repositório de decisões NEXO."""
+
+    def __init__(self, db: Database) -> None:
+        self._db = db
+
+    def criar(self, dec: DecisionNexo) -> DecisionNexo:
+        with self._db.transaction() as conn:
+            conn.execute(
+                """INSERT INTO decisoes_nexo
+                   (decisao_id, mission_id, context, alternatives_considered, chosen_alternative_id,
+                    justification, evidence_ids, revisit_conditions, decided_at, revision)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    dec.decisao_id,
+                    dec.mission_id,
+                    dec.context,
+                    json.dumps(dec.alternatives_considered),
+                    dec.chosen_alternative_id,
+                    dec.justification,
+                    json.dumps(dec.evidence_ids),
+                    json.dumps(dec.revisit_conditions),
+                    dec.decided_at,
+                    dec.revision,
+                ),
+            )
+        return dec
+
+    def listar_por_missao(self, mission_id: str) -> list[DecisionNexo]:
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM decisoes_nexo WHERE mission_id = ? ORDER BY decided_at DESC",
+                (mission_id,),
+            ).fetchall()
+        return [_decision_nexo(r) for r in rows]
+
+
+# Helper para now_iso
+def now_iso() -> str:
+    return datetime.now().isoformat()

@@ -190,6 +190,15 @@ class AgentesConfig(_Model):
     # Ex.: "08:00-22:00" (pode virar a meia-noite: "22:00-06:00"). Vazio = a qualquer hora. Quem já
     # roda não é parado pelo relógio. "Modo noturno" dos avisos = [telegram] quiet_hours.
     janela_execucao: str | None = None
+    # Nemotron (V3): integração com NeMo Agent Toolkit para orquestração.
+    # O segredo da API fica em charles-secret nemotron-api-key.
+    nemotron_api_key_secret: str | None = None
+    modelo_nemotron: str | None = None  # ex.: nvidia/nemotron-3-ultra-550b-a55b
+    # Nemotron: limite máximo de iterações no loop de execução de ferramentas.
+    # 0 = ilimitado (cuidado com loops). Padrão 3.
+    nemotron_max_iteracoes: Annotated[int, Field(ge=0, le=50)] = 3
+    # Nemotron: permitir continuação explícita após atingir o limite (evita repetição).
+    nemotron_continuacao_explicita: bool = True
 
     @field_validator("janela_execucao")
     @classmethod
@@ -237,6 +246,19 @@ class AgentesConfig(_Model):
         for p in value:
             if not p.is_absolute() or p == Path("/"):
                 raise ValueError(f"raizes_git: use caminhos absolutos e específicos (não '{p}').")
+        return value
+
+    @field_validator("modelo_nemotron")
+    @classmethod
+    def _modelo_nemotron(cls, value: str | None) -> str | None:
+        if not value:
+            return None
+        # A validação estrita será feita no domínio com a lista de permitidos
+        # Aqui só validamos o prefixo básico
+        if not value.startswith("nvidia/nemotron-"):
+            raise ValueError("modelo_nemotron: prefixo deve ser 'nvidia/nemotron-'")
+        if len(value) > 128:
+            raise ValueError("modelo_nemotron: excede 128 caracteres")
         return value
 
 

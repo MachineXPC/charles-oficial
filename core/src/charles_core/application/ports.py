@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import AsyncIterator, Callable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from enum import StrEnum
@@ -16,11 +16,16 @@ from ..domain.auth import ApiToken, Scope, Session, User
 from ..domain.busca import Fonte, Resultado
 from ..domain.caixa_preta import Registro
 from ..domain.controle import ControleAgente, EstadoGeral
+from ..domain.ferramentas import AprovacaoFerramenta
 from ..domain.inspetor import Porta, Processo
 from ..domain.internet import InternetSeries, ProbeReading
 from ..domain.log import FiltroLog
 from ..domain.missoes import DadosMissao, EstadoMissao, Missao
 from ..domain.monitoring import Alert, NodeHistory, NodeInfo, NodeMetrics
+from ..domain.nemotron import (
+    RespostaNemotron,
+    SolicitacaoNemotron,
+)
 from ..domain.network import GeoLocation, SondaSnapshot
 from ..domain.notas import Escopo, EstadoNota, Nota
 from ..domain.notify import TrackedAlert
@@ -503,3 +508,41 @@ class RuntimeAgentes(Protocol):
     # descartar a branch de uma missão revertida, guardando antes um ref (dá para recuperar).
     def continuar(self, pedido: PedidoInicio, worktree: str) -> None: ...
     def descartar(self, repo: str, branch: str, worktree: str, guardar_em: str) -> bool: ...
+
+
+class NemotronClient(Protocol):
+    """Cliente para o Nemotron via NeMo Agent Toolkit.
+
+    O Nemotron participa da inteligência do Charles:
+    - Interpretar solicitações do usuário
+    - Consultar o contexto autorizado
+    - Propor planos
+    - Coordenar atividades e agentes dentro das permissões
+    - Utilizar ferramentas autorizadas
+    - Acompanhar resultados e explicar falhas
+    - Auxiliar a execução das missões e a revisão do trabalho
+
+    O modelo NÃO substitui o código responsável por autenticação, autorização, estados,
+    auditoria, limites, persistência ou parada de emergência.
+    """
+
+    @property
+    def disponivel(self) -> bool: ...
+    def processar(self, solicitacao: SolicitacaoNemotron) -> RespostaNemotron: ...
+    async def processar_async(self, solicitacao: SolicitacaoNemotron) -> RespostaNemotron: ...
+    def processar_stream(self, solicitacao: SolicitacaoNemotron) -> Sequence[RespostaNemotron]: ...
+    async def processar_stream_async(self, solicitacao: SolicitacaoNemotron) -> AsyncIterator[RespostaNemotron]: ...
+    def processar_resposta_texto(self, texto: str, solicitacao: SolicitacaoNemotron) -> RespostaNemotron | None: ...
+
+
+class AprovacaoFerramentaStore(Protocol):
+    """Armazena aprovações pendentes de execução de ferramenta pelo Nemotron.
+
+    As aprovações expiram e não podem ser reutilizadas após uso.
+    """
+
+    def criar(self, aprovacao: AprovacaoFerramenta) -> None: ...
+    def obter(self, id: str) -> AprovacaoFerramenta | None: ...
+    def aprovar(self, id: str, aprovador: str, agora: datetime) -> AprovacaoFerramenta | None: ...
+    def usar(self, id: str, agora: datetime) -> AprovacaoFerramenta | None: ...
+    def limpar_expiradas(self, agora: datetime) -> int: ...

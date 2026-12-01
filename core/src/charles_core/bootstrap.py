@@ -28,6 +28,8 @@ from .application.grafo_codigo import GrafoCodigoService
 from .application.internet import InternetMonitor
 from .application.missoes import MissoesService
 from .application.monitoring import MonitoringService, SondaSnapshots
+from .application.nemotron import NemotronService
+from .application.nemotron_manager import NemotronManager
 from .application.network import NetworkService
 from .application.notas import NotasService
 from .application.notifications import DailySummary, NotificationService, NotifySettings
@@ -35,6 +37,7 @@ from .application.oficina import OficinaService
 from .application.passos import PassoAPassoService
 from .application.plano import PlanoService
 from .application.ports import (
+    AprovacaoFerramentaStore,
     BancoLeituraPort,
     BuscaArquivosPort,
     ConnectivitySource,
@@ -43,6 +46,7 @@ from .application.ports import (
     GitPort,
     InspetorPort,
     MetricsSource,
+    NemotronClient,
     RuntimeAgentes,
     ServiceManager,
     SondaGateway,
@@ -74,6 +78,7 @@ from .domain.tasks import Column, Priority, TaskDraft
 from .domain.uso import Orcamento
 from .infrastructure.agenda import SqliteAgendaEstado
 from .infrastructure.agentes import SqliteAgentesRepository
+from .infrastructure.aprovacao_ferramenta import AprovacaoFerramentaMemoria
 from .infrastructure.busca import SqliteBuscaRepository
 from .infrastructure.busca_arquivos import BuscaArquivosDemo, BuscaArquivosPython, BuscaArquivosRg
 from .infrastructure.caixa_preta import SqliteCaixaPretaRepository
@@ -103,6 +108,7 @@ from .infrastructure.git_cli import GitCli
 from .infrastructure.inspetor import BancoSomenteLeitura, InspetorProc
 from .infrastructure.leitor_codigo import LeitorCodigoDemo, LeitorCodigoDisco
 from .infrastructure.missoes import SqliteMissoesRepository
+from .infrastructure.nemotron_client import NemotronDemoClient, criar_cliente_nemotron
 from .infrastructure.notas import SqliteNotasRepository
 from .infrastructure.passos import SqlitePassoAPasso
 from .infrastructure.plano import SqlitePlanoRepository
@@ -171,6 +177,10 @@ class Container:
     barramento: Barramento
     workspace: WorkspaceService
     notifications: NotificationService | None = None
+    nemotron: NemotronClient | None = None
+    nemotron_service: NemotronService | None = None
+    aprovacao_ferramenta: AprovacaoFerramentaStore | None = None
+    nemotron_manager: NemotronManager | None = None
     # Tarefas de fundo extras (ex.: a simulação da demo), iniciadas junto com o app.
     background_jobs: list[tuple[str, Callable[[], Coroutine[Any, Any, None]]]] = field(default_factory=list)
     clients: list[httpx.AsyncClient] = field(default_factory=list)
@@ -384,6 +394,10 @@ def build_container(settings: Settings, secrets: SecretStore | None = None) -> C
     )
     container.notifications = build_notifications(settings, secrets, container, metrics, db, clients)
     container.agenda = build_agenda(settings, db, container)
+    container.nemotron = build_nemotron(settings, secrets, container)
+    container.aprovacao_ferramenta = AprovacaoFerramentaMemoria()
+    container.nemotron_service = build_nemotron_service(settings, secrets, container)
+    container.nemotron_manager = build_nemotron_manager(container)
     if settings.demo.enabled:
         semear_demo(container, settings.demo.simulate_agents)
     return container
@@ -422,6 +436,83 @@ def seed_demo_recorrencia(container: Container) -> None:
     )
     r = container.recorrencias.criar(m.id, "semanal seg 08:00", "demo")
     container.recorrencias.ativar(r.id, False, "demo")
+
+
+def build_nemotron(
+    settings: Settings,
+    secrets: SecretStore,
+    container: Container,
+) -> NemotronClient:
+    """Cria o cliente Nemotron (demo ou real via NeMo Agent Toolkit)."""
+    if settings.demo.enabled:
+        log.info("Nemotron: modo demo ativado")
+        return NemotronDemoClient()  # type: ignore[return-value]
+
+    # Produção: usa NeMo Agent Toolkit com NIM
+    api_key = None
+    if settings.agentes.nemotron_api_key_secret:
+        try:
+            api_key = secrets.read(settings.agentes.nemotron_api_key_secret)
+        except ConfigError as exc:
+            log.warning("Segredo da API Nemotron não encontrado: %s", exc)
+
+    modelo = settings.agentes.modelo_nemotron or "nvidia/nemotron-3-ultra-550b-a55b"
+    modelos_permitidos = tuple(settings.agentes.modelos)
+    return criar_cliente_nemotron(demo=False, modelo=modelo, api_key=api_key, modelos_permitidos=modelos_permitidos)
+
+
+def build_nemotron_service(
+    settings: Settings,
+    secrets: SecretStore,
+    container: Container,
+) -> NemotronService:
+    """Cria o serviço Nemotron (usa o cliente e adiciona serviços do Charles)."""
+    build_nemotron(settings, secrets, container)
+    # Campos garantidos não-None após build_container
+    auditoria_log = container.auditoria._log
+    if auditoria_log is None:
+        raise RuntimeError("Audit log not configured")
+    aprovacao_store = container.aprovacao_ferramenta
+    if aprovacao_store is None:
+        raise RuntimeError("Aprovação de ferramenta não configurada")
+    return NemotronService(
+        cliente=build_nemotron(settings, secrets, container),
+        oficina=container.oficina,
+        missoes=container.missoes,
+        agentes=container.agentes,
+        controle=container.controle,
+        busca=container.busca,
+        caixa_preta=container.caixa_preta,
+        auditoria=container.auditoria._log,  # type: ignore[arg-type]
+        clock=container.auth._clock,
+        barramento=container.barramento,
+        aprovacao_store=container.aprovacao_ferramenta,  # type: ignore[arg-type]
+        max_iteracoes=settings.agentes.nemotron_max_iteracoes,
+        continuacao_explicita=settings.agentes.nemotron_continuacao_explicita,
+    )
+
+
+def build_nemotron_manager(container: Container) -> NemotronManager:
+    """Cria o gerente de agentes Nemotron."""
+    if container.nemotron_service is None:
+        raise RuntimeError("Nemotron service not configured")
+    if container.aprovacao_ferramenta is None:
+        raise RuntimeError("Aprovação de ferramenta não configurada")
+    if container.auditoria._log is None:
+        raise RuntimeError("Audit log not configured")
+    return NemotronManager(
+        nemotron_service=container.nemotron_service,
+        missoes=container.missoes,
+        oficina=container.oficina,
+        agentes=container.agentes,
+        controle=container.controle,
+        busca=container.busca,
+        caixa_preta=container.caixa_preta,
+        aprovacao_store=container.aprovacao_ferramenta,
+        clock=container.auth._clock,
+        barramento=container.barramento,
+        auditoria=container.auditoria._log,
+    )
 
 
 def build_notifications(

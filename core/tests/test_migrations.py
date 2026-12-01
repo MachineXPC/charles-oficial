@@ -75,9 +75,30 @@ def test_009_sobre_banco_v2_preserva_agentes_e_decisoes(tmp_path: Path) -> None:
             "missao_relatorios",
             "missao_dependencias",
             "missoes",
+            # Novas tabelas de autorregeneração e NEXO
+            "incidentes",
+            "diagnosticos",
+            "reproducoes",
+            "correcoes_candidatas",
+            "resultados_testes",
+            "revisoes",
+            "aprovacoes",
+            "aplicacoes",
+            "verificacoes",
+            "recuperacoes",
+            "alternativas",
+            "hypotheses",
+            "tasks",
+            "experimentos",
+            "evidencias",
+            "retrospect_points",
+            "capsulas",
+            "referencias_artefatos",
+            "referencias_externas",
+            "decisoes_nexo",
         )
         for tabela in v3:
-            conn.execute(f"DROP TABLE {tabela}")
+            conn.execute(f"DROP TABLE IF EXISTS {tabela}")
         conn.execute("DROP INDEX decisoes_ferramenta")
         conn.execute("DELETE FROM schema_migrations WHERE version >= '009'")
         conn.execute(

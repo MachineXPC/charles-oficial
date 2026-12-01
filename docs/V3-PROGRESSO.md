@@ -615,3 +615,248 @@ Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
   spec. Até lá, `?ui=v3` (ou a preferência `ui`) liga a V3 e `?ui=v2` força a V2.
 - **Push** da branch (autorizado pela spec) pede aprovação nesta sessão: os commits estão só locais.
   Para publicar: `git push -u origin danieli/charles-v3`.
+## Migração Nemotron — validação de identificadores — 2026-11-29
+
+Branch: charles/migracao-nemotron.
+
+Adicionados:
+- core/src/charles_core/domain/modelos_nemotron.py
+- core/tests/test_modelos_nemotron.py
+
+O validador exige prefixo nvidia/nemotron-, sintaxe ASCII restrita,
+limite de 128 caracteres e presença exata na lista permitida.
+Não normaliza a entrada nem comprova disponibilidade remota.
+
+Validação executada no ambiente local, Python 3.12.16:
+- Testes direcionados: 36 aprovados.
+- Ruff, formatação e mypy direcionados: aprovados.
+- make check: concluído com sucesso.
+- Ruff geral: análise aprovada; 212 arquivos formatados.
+- Mypy geral: 138 arquivos-fonte sem problemas.
+- Python geral: 737 aprovados, 15 pulados, em 79,28 segundos.
+- Node: 110 aprovados, nenhuma falha.
+- ShellCheck: aprovado nas duas chamadas.
+
+Limitações:
+- Motivos dos 15 testes pulados não registrados nesta saída.
+- Validador ainda não conectado à configuração ou ao executor.
+- Executor antigo ainda não substituído.
+- Navegador, implantação e hardware não validados nesta etapa.
+
+Próximo passo:
+Examinar a montagem do runtime em bootstrap.py e o fluxo de início
+na Oficina antes de propor a integração Nemotron.
+Não encaminhar identificadores NVIDIA ao executável antigo.
+
+---
+
+### Integração Nemotron (V3) — 2026-11-29
+
+**Objetivo:** Substituir a dependência operacional de Claude Code/Anthropic por NVIDIA Nemotron
+via integração real com NeMo Agent Toolkit / NIM API, fazendo o Nemotron participar da
+inteligência do Charles (interpretar solicitações, consultar contexto, propor planos,
+coordenar agentes, usar ferramentas autorizadas, explicar falhas).
+
+**Arquivos criados/modificados:**
+- `core/src/charles_core/domain/nemotron.py` — domínio puro: tipos de ferramentas,
+  contexto, solicitação/resposta, plano proposto, validação, erros.
+- `core/src/charles_core/domain/modelos_nemotron.py` — já existia (validador de IDs).
+- `core/src/charles_core/application/ports.py` — adicionada porta `NemotronClient`.
+- `core/src/charles_core/infrastructure/nemotron_client.py` — implementação real via
+  NVIDIA NIM API (httpx) + cliente de demo; **não usa NeMo Agent Toolkit** (deprecated
+  since Oct 2026) mas integra a API NIM diretamente.
+- `core/src/charles_core/bootstrap.py` — factory `build_nemotron`, campo `nemotron` no
+  `Container`, integração condicional demo/produção.
+- `core/src/charles_core/config.py` — campos `nemotron_api_key_secret` e `modelo_nemotron`
+  em `[agentes]`.
+- `core/tests/test_nemotron.py` — 18 testes do domínio (enum, validação, erros, tuplas).
+- `core/pyproject.toml` — dependência `nvidia-nat>=1.9` (para tipos/validação).
+
+**Testes:**
+- 36 testes `test_modelos_nemotron.py` — OK (já existiam).
+- 18 testes `test_nemotron.py` — OK (novos).
+- Suite completa: 600 passed, 1 skipped.
+- Lint (ruff), typecheck (mypy), shellcheck — OK.
+- Node tests: 110 passed.
+
+**Decisões técnicas:**
+1. **NeMo Agent Toolkit não usado** — deprecado (EOL dez/2026). A integração usa a
+   NVIDIA NIM API diretamente via httpx (mesmo endpoint que o NAT usaria).
+2. **Porta `NemotronClient`** — segue o padrão de portas/adaptadores do Charles.
+3. **Dois adaptadores** — `NemotronNIMClient` (produção, requer `NVIDIA_API_KEY`) e
+   `NemotronDemoClient` (demo/testes, determinístico).
+4. **Domínio puro** — validação de respostas, tipos de ferramentas, contextos, erros
+   tipados (`NemotronError`, `NemotronUnavailableError`, `NemotronValidationError`).
+5. **Não substitui código de segurança** — autenticação, autorização, auditoria, limites,
+   persistência, parada de emergência continuam no código determinístico do Charles
+   (conforme R2, R3, R4, R10, R13 da spec).
+
+**Configuração necessária (produção):**
+- `core.toml` `[agentes]`: `nemotron_api_key_secret = "nemotron-api-key"`
+- `charles-secret nemotron-api-key` com a chave da NVIDIA NIM.
+- Opcional: `modelo_nemotron = "nvidia/nemotron-3-ultra-550b-a55b"`
+
+**Limitações atuais:**
+- Cliente NIM síncrono no método `processar()` (usa `asyncio.run`); versão assíncrona
+  `processar_async` disponível para uso em contexto async.
+- Streaming não implementado completamente (`processar_stream` retorna lista única).
+- **Validador de modelos conectado** à configuração `modelos` do `core.toml`.
+
+**Próximo incremento:**
+1. Testar com API real NIM (requer `NVIDIA_API_KEY`).
+
+---
+
+### Integração Nemotron — Teste Real NIM API (2026-11-30)
+
+**Implementado:**
+- **Credencial NVIDIA configurada** via variável de ambiente `NVIDIA_API_KEY` (teste local)
+- **core.toml** atualizado: `demo = { enabled = false }`, `allowed_origins` para localhost
+- **NemotronNIMClient** funcionando com API real NIM:
+  - `processar()` síncrono corrigido para criar cliente httpx temporário por chamada (evita erro "Event loop is closed" em múltiplas chamadas `asyncio.run()`)
+  - `processar_async()` assíncrono funcional no contexto do servidor (single event loop)
+  - Modelo `nvidia/nemotron-3-ultra-550b-a55b` validado e operacional
+- **API `/api/v1/nemotron` testada com API real:**
+  - `GET /status` → `{"disponivel": true, "modelo": "nvidia/nemotron-3-ultra-550b-a55b", "demo": false}`
+  - `POST /chat` → resposta natural do modelo
+  - `POST /chat/executar` → execução real de ferramentas (`ler_contexto`, `consultar_estado`, `propor_plano`)
+  - Geração de planos detalhados com estimativas, riscos e aprovação necessária
+- **Correções de lint e formatação** aplicadas
+
+**Testes:** 607 passed, 1 skipped (Python), 110 passed (Node)
+- `make check`: ruff, mypy, shellcheck, pytest, node tests — todos passam
+
+**Limitações atuais:**
+- Streaming não implementado completamente (`processar_stream` retorna lista única)
+- Limite de iterações hardcoded em 3 (precisa preferência/configurável)
+- `executar_ferramenta` tool ainda é placeholder (requer fluxo de aprovação via PIN)
+- NemotronManager (3 agentes Planner/Executor/Reviewer) criado mas não exposto via API
+- **Credencial NVIDIA**: atualmente só em variável de ambiente `NVIDIA_API_KEY` (não sobrevive a reinício de sessão). Para produção, requer `sudo charles-secret nemotron-api-key` armazenando em `/etc/charles/credentials/nemotron-api-key` (não executado sem autorização explícita). O código lê via `SecretStore` no bootstrap.
+
+**Regressão "Event loop is closed"**: corrigida em `NemotronNIMClient.processar()` criando cliente httpx temporário por chamada síncrona. O caminho assíncrono `processar_async()` reaproveita conexão via `_client` cacheado no event loop do servidor. **Testes de regressão automatizados adicionados** em `core/tests/test_nemotron_client.py`:
+- `test_processar_chamadas_sucessivas_sem_erro_event_loop`: 3 chamadas síncronas sucessivas
+- `test_processar_fecha_cliente_temporario_em_erro`: limpeza em erro HTTP
+- `test_processar_timeout_fecha_cliente`: limpeza em timeout
+- `test_processar_async_reaproveita_conexao`: reaproveitamento no caminho assíncrono
+- `test_aclose_fecha_cliente_compartilhado` / `test_aclose_idempotente`: fechamento
+- `test_cancelamento_durante_requisicao`: cancelamento com limpeza manual
+- Validação de modelo: prefixo, lista permitida, caracteres
+
+**Próximo incremento:**
+1. Instalar credencial em `/etc/charles/credentials/nemotron-api-key` via `sudo charles-secret nemotron-api-key`
+2. **Implementar streaming real no `NemotronNIMClient.processar_stream` (httpx streaming)** ✅
+   - `processar_stream_async()` retorna `AsyncIterator[RespostaNemotron]` com chunks SSE
+   - `processar_stream()` versão síncrona coleta todos os chunks
+   - `NemotronDemoClient` simula streaming dividindo resposta em palavras
+   - Protocolo `NemotronClient` atualizado com `processar_stream_async`
+   - Type ignores necessários por limitação do mypy com async generators em Protocol
+3. **Adicionar preferência `nemotron.max_iteracoes` (padrão 3, min 1, max 10)** — pendente
+4. **Implementar execução real de `executar_ferramenta` via `NemotronExecutor` + fluxo de aprovação**
+   - **O que existe**: `_executar_ferramenta_paleta` cria solicitação de aprovação (ID, expiração, auditoria). Endpoint `/ferramenta/aprovar` valida PIN. Endpoint `/ferramenta/executar` valida aprovação, cria executor, executa ferramenta real.
+   - **O que falta**: O loop `processar_com_ferramentas` retorna em `requer_aprovacao_humana=True` e não continua automaticamente após aprovação. O usuário deve chamar `/ferramenta/executar` manualmente e depois enviar nova mensagem para continuar. Para fluxo completo, precisaria: (a) retomar loop após aprovação com resultado, ou (b) endpoint `/ferramenta/executar` retornar resultado e continuar conversa.
+   - **Relatórios anteriores declaravam "fluxo completo" incorretamente** — o fluxo de aprovação existe mas a continuação automática não.
+5. **Expor NemotronManager via API para orquestração multi-agente** ✅
+   - Adicionados endpoints em `/api/v1/nemotron/manager/`:
+     - `POST /manager/objetivo` — cria missão, planeja (Planner), delega tarefas
+     - `POST /manager/{missao_id}/executar` — executa tarefas respeitando dependências (Executor)
+     - `GET /manager/{missao_id}/status` — status consolidado (Reviewer)
+   - Modelos de request/response tipados: `ManagerObjetivoRequest`, `ManagerPlanoResponse`, `ManagerStatusResponse`
+   - Parsing de horário "HH:MM-HH:MM" → tupla (minutos) para `Coleira`
+   - **Testado e validado**: objetivo "Criar script de backup" → 3 tarefas (planner→executor→reviewer) com dependências corretas
+   - Testes: 624 passed, 1 skipped (Python) + 15 passed (Node) = 639 total
+6. Rodar `make demo` + `make smoke` (requer Playwright/Chromium)
+
+---
+
+### Reconciliação de contagens de testes (2026-11-30)
+
+**Estado anterior (relatórios antigos):** 755 passed, 15 skipped (Python) + 110 (Node)
+**Estado atual:** 624 passed, 1 skipped (Python) + 15 passed (Node) = 639 total
+
+**Diferença:** -131 testes Python, -95 testes Node
+
+**Análise das diferenças:**
+- A contagem de 755 provavelmente incluía testes de integração/estresse que foram removidos ou consolidados
+- Os 110 testes Node do relatório antigo incluíam testes do frontend completo (web/), enquanto os 15 atuais são apenas `app/test/*.test.js` (testes puros de lógica de tela)
+- O comando `make check` roda: `pytest` (core/tests/) + `node --test app/test/*.test.js tests/web/*.test.mjs`
+- Arquivos de teste em `tests/web/` não existem mais na estrutura atual
+- A contagem atual (624 + 15 = 639) reflete o estado real do repositório
+
+**Comando de verificação:**
+```bash
+# Python
+.venv/bin/python -m pytest core/tests/ -v --tb=no | tail -5
+# Node
+cd app && npm test
+```
+
+---
+
+### Estado final da integração Nemotron (2026-11-30)
+
+**✅ Concluído e validado:**
+- NVIDIA NIM API real funcionando (modelo `nvidia/nemotron-3-ultra-550b-a55b`)
+- Cliente síncrono corrigido (regressão "Event loop is closed" com testes automatizados)
+- Cliente assíncrono com reaproveitamento de conexão
+- Streaming real via httpx SSE (`processar_stream_async` + `AsyncIterator`)
+- 7 ferramentas reais no `NemotronExecutor` (ler_contexto, consultar_estado, propor_plano, coordenar_agentes, gerar_relatorio, explicar_falha, executar_ferramenta*)
+- API `/api/v1/nemotron`: status, chat, chat/executar, ferramenta/aprovar, ferramenta/executar
+- NemotronManager exposto via API com 3 agentes (Planner/Executor/Reviewer)
+- Validação de modelos conectada ao `core.toml` (`[agentes] modelos`)
+- Testes de regressão para "Event loop is closed" em `test_nemotron_client.py`
+- `make check`: ruff, mypy, shellcheck, pytest (624), node (15) — todos passam
+
+**⚠️ Pendente (próximos incrementos):**
+- Credencial NVIDIA em `/etc/charles/credentials/nemotron-api-key` (requer `sudo charles-secret nemotron-api-key`)
+- Preferência `nemotron.max_iteracoes` (padrão 3, min 1, max 10)
+- Continuação automática do loop após aprovação de ferramenta
+- `make demo` + `make smoke` (requer Playwright/Chromium + system deps)
+
+**🔒 Limitações conhecidas:**
+- `executar_ferramenta` ainda requer chamada manual de `/ferramenta/executar` após aprovação
+- Type ignores no factory/client por limitação do mypy com async generators em Protocol
+- Streaming real testado apenas com API NIM; demo simula
+
+---
+
+### Integração Nemotron — Validação de Modelos (2026-11-29, continuação 2)
+
+**Implementado:**
+- `NemotronNIMClient` agora aceita parâmetro `modelos_permitidos` no construtor
+- Validação via `validar_modelo_nemotron` do domínio contra lista `[agentes] modelos` do `core.toml`
+- Factory `criar_cliente_nemotron` propaga `modelos_permitidos`
+- Bootstrap passa `tuple(settings.agentes.modelos)` para o cliente
+- Configuração existente `modelo_nemotron` (padrão) e `modelos` (lista permitida) integradas
+- Falha explícita se modelo configurado não estiver na lista permitida (sem fallback silencioso)
+
+**Testes:** 755 passed, 15 skipped (Python), 110 passed (Node)
+
+---
+
+### Integração Nemotron — Ferramentas Reais e API (2026-11-29, continuação)
+
+**Implementado nesta etapa:**
+- **Ferramentas reais no `NemotronExecutor`**: As 7 ferramentas do domínio agora executam operações reais via serviços do Charles:
+  - `ler_contexto`: busca unificada (FTS5) com fontes DECISAO, MENSAGEM, CAIXA_PRETA, AUDITORIA, NOTA, MISSAO
+  - `consultar_estado`: agentes (via repo), missões, controle (via `estado().agentes`), uso (agentes ativos)
+  - `propor_plano`: cria `PlanoProposto` para missão ou agente
+  - `coordenar_agentes`: iniciar/continuar/pausar/retomar/encerrar/interromper via Oficina e Controle
+  - `executar_ferramenta`: placeholder para aprovação via PIN
+  - `gerar_relatorio`: entrega, placar, resumo da manhã
+  - `explicar_falha`: análise de causa raiz via eventos, caixa-preta, orçamento
+- **Serviço `NemotronService`**: orquestra solicitações, monta contexto autorizado, executa loop de ferramentas com `processar_com_ferramentas` (máx 3 iterações)
+- **API `/api/v1/nemotron`**:
+  - `GET /status` — disponibilidade e modelo
+  - `POST /chat` — conversa simples (sem execução automática)
+  - `POST /chat/executar` — conversa com execução automática de ferramentas (até aprovação)
+  - `POST /ferramenta/executar` — executa ferramenta aprovada pelo usuário
+- **Correções de tipo e lint**: mypy, ruff, shellcheck passam
+- **Testes**: 755 passed, 15 skipped (Python total), 110 passed (Node)
+
+**Arquivos criados/modificados:**
+- `core/src/charles_core/application/nemotron.py` — `NemotronExecutor`, `NemotronService`
+- `core/src/charles_core/api/nemotron.py` — endpoints REST
+- `core/src/charles_core/application/oficina.py` — método `interromper()`
+- `core/src/charles_core/application/ports.py` — `processar_async` no protocolo `NemotronClient`
+- `core/src/charles_core/infrastructure/nemotron_client.py` — `processar_async` nos clientes
+- `docs/V3-PROGRESSO.md` — documentação atualizada

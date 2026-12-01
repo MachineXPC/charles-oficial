@@ -191,6 +191,11 @@ class OficinaService:
         self._registrar("oficina_enviar", f"{quem} digitou na sessão de {nome}" + ("" if ok else " (sem sessão)"), nome)
         return ok
 
+    def interromper(self, agente: str) -> bool:
+        """Envia Esc para a sessão do agente (interrompe ação em andamento)."""
+        nome = self._existente(agente)
+        return self._runtime.interromper(nome)
+
     def _existente(self, agente: str) -> str:
         nome = validar_nome(agente)
         if self._agentes.agente(nome) is None:

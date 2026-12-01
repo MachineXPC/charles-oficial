@@ -35,6 +35,7 @@ from .controle import controle_router
 from .git import git_router
 from .middleware import AccessLogMiddleware, BodyLimitMiddleware, SecurityHeadersMiddleware
 from .missoes import missoes_router
+from .nemotron import nemotron_router
 from .notas import notas_router
 from .oficina import oficina_router
 from .plano import plano_router
@@ -134,6 +135,7 @@ def create_app(container: Container) -> FastAPI:
         oficina_router,
         git_router,
         missoes_router,
+        nemotron_router,
         workspace_router,
         internal_router,
     ):
