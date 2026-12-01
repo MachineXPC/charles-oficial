@@ -1,6 +1,6 @@
 # Charles V3 — Assistente e Ambiente Central de Trabalho
 
-> **Status (2026-12-01):** V3 implementada no código (branch `charles/migracao-nemotron`), 770 testes passando (660 Python + 110 Node), `make check` verde. **Próximo passo crítico:** `make smoke` no hardware real (T110) para validar V3 no navegador.
+> **Status (2026-12-01):** V3 consolidada como interface padrão (branch `charles/migracao-nemotron`), 770 testes passando (660 Python + 110 Node), `make check` verde, CI corrigido. **Próximo passo crítico:** `make smoke` no hardware real (T110) para validar V3 no navegador.
 
 Charles V3 é a **central de comando do homelab e ambiente central de trabalho** do Daniel. A **bancada** é onde você trabalha junto com vários **agentes** (sessões do Claude Code, cada uma no seu worktree): a IA faz o trabalho, você acompanha, decide e também programa na mão. O **Workspace** guarda seus **projetos** (contexto, decisões, pesquisas, tarefas). E a saúde dos servidores, para onde eles se conectam, suas tarefas e o backup, com uma sessão do **Claude Code** sempre aberta para conversar e agir.
 
@@ -91,7 +91,7 @@ Modo demonstração com dados sintéticos, no seu PC (Linux, macOS ou WSL, Pytho
 
 Abra `http://127.0.0.1:8700` e crie o usuário quando o script pedir. Na demo, os agentes se mexem sozinhos.
 
-> **V3 na demo**: acesse `/?ui=v3` (só nesta janela) ou grave a preferência `ui=v3`. `?ui=v2` força a V2. A V2 continua sendo o padrão até o `make smoke` rodar no navegador.
+> **V3 na demo**: a V3 é agora a interface padrão. `?ui=v2` força a V2 (compatibilidade durante transição). `?ui=v3` força a V3 explicitamente. A preferência `ui` do servidor também controla o padrão.
 
 ---
 
