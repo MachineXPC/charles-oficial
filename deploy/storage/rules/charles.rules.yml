@@ -1,0 +1,199 @@
+# Charles V2 — regras de alerta. Aparecem no painel (Infra → Alertas) e no status geral.
+# severity: critical (vermelho), warning (âmbar), info (só informa).
+groups:
+  - name: charles-nodes
+    rules:
+      - alert: NodeDown
+        expr: up{job="node"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.node }} não responde ao Prometheus (fora do ar)"
+
+      - alert: HighTemperature
+        expr: max by (node) (node_thermal_zone_temp) > 75 or max by (node) (node_hwmon_temp_celsius) > 80
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.node }}: temperatura em {{ $value | printf \"%.0f\" }}°C há 5 min"
+
+      - alert: CriticalTemperature
+        expr: max by (node) (node_thermal_zone_temp) > 82
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.node }}: {{ $value | printf \"%.0f\" }}°C — o Pi vai reduzir a velocidade"
+
+      - alert: LowMemory
+        expr: (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100 > 90
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.node }}: memória acima de 90% há 10 min"
+
+      - alert: DiskAlmostFull
+        expr: (1 - node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs|devtmpfs|ramfs"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs|devtmpfs|ramfs"}) * 100 > 85
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.node }}: disco {{ $labels.mountpoint }} com {{ $value | printf \"%.0f\" }}% de uso"
+
+      - alert: DiskFull
+        expr: (1 - node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs|devtmpfs|ramfs"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs|devtmpfs|ramfs"}) * 100 > 95
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.node }}: disco {{ $labels.mountpoint }} quase cheio ({{ $value | printf \"%.0f\" }}%)"
+
+      - alert: PiUnderVoltage
+        expr: rpi_throttled{flag="under_voltage_now"} == 1
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.node }}: alimentação insuficiente agora — troque a fonte ou o cabo"
+
+      - alert: PiThrottled
+        expr: rpi_throttled{flag="throttled_now"} == 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.node }}: CPU limitada (calor ou energia) há 5 min"
+
+      - alert: ClockNotSynced
+        expr: node_timex_sync_status == 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.node }}: relógio sem sincronizar (afeta login com código 2FA e HTTPS)"
+
+      - alert: RebootRequired
+        expr: node_reboot_required > 0
+        for: 24h
+        labels:
+          severity: info
+        annotations:
+          summary: "{{ $labels.node }}: reinício pendente após atualização"
+
+      - alert: UpdatesPending
+        expr: sum by (node) (apt_upgrades_pending) > 0
+        for: 3d
+        labels:
+          severity: info
+        annotations:
+          summary: "{{ $labels.node }}: {{ $value }} atualização(ões) aguardando há 3 dias"
+
+      # Saúde dos discos: vem do coletor SMART do node_exporter (smartmontools), ligado pelo
+      # bootstrap da máquina principal. Sem essas métricas (ex.: Raspberry Pi), as regras não disparam.
+      - alert: DiskSmartFailing
+        expr: smartmon_device_smart_healthy == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.node }}: o disco {{ $labels.disk }} declarou falha no SMART — troque-o e confira o backup"
+
+      - alert: DiskBadSectors
+        expr: smartmon_current_pending_sector_raw_value > 0 or smartmon_offline_uncorrectable_raw_value > 0
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.node }}: o disco {{ $labels.disk }} tem setores ilegíveis — confira com: sudo smartctl -a {{ $labels.disk }}"
+
+  - name: charles-backup
+    rules:
+      # "unless ... partial == 1": parcial tem alerta próprio (abaixo). Métricas de um script
+      # antigo, sem charles_backup_last_run_partial, continuam disparando o BackupFailed.
+      - alert: BackupFailed
+        expr: charles_backup_last_run_success == 0 unless charles_backup_last_run_partial == 1
+        labels:
+          severity: critical
+        annotations:
+          summary: "O último backup falhou (nada novo foi guardado) — veja: journalctl -u charles-backup"
+
+      - alert: BackupPartial
+        expr: charles_backup_last_run_partial == 1
+        labels:
+          severity: warning
+        annotations:
+          summary: "Backup PARCIAL: faltou o banco do Core ou outro item obrigatório — veja: journalctl -u charles-backup"
+
+      - alert: BackupStale
+        expr: time() - charles_backup_last_success_timestamp_seconds > 36 * 3600
+        labels:
+          severity: warning
+        annotations:
+          summary: "Nenhum backup com sucesso há mais de 36 h"
+
+  # Monitor de internet (blackbox na máquina de storage). Os alertas se excluem entre si para não
+  # virar uma avalanche: se o roteador caiu, não adianta avisar também que "a internet caiu".
+  # "max_over_time(...[2m])" = respondeu ao menos uma vez em 2 min: com perda de pacotes o
+  # valor instantâneo pisca e zeraria o "for:" — o alerta de perda nunca dispararia.
+  # Testes destas regras: deploy/storage/rules/tests/internet_test.yml (promtool test rules).
+  - name: charles-internet
+    rules:
+      - alert: RouterUnreachable
+        expr: max(probe_success{job="probe-icmp", kind="lan"}) == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "O roteador não responde: a rede de casa caiu (ou o cabo do servidor soltou)"
+
+      - alert: InternetDown
+        expr: >
+          max(probe_success{kind="internet", job=~"probe-icmp|probe-http"}) == 0
+          and on() max(probe_success{job="probe-icmp", kind="lan"}) == 1
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Sem internet — o roteador responde, então o problema é na operadora"
+
+      - alert: DNSFailing
+        expr: >
+          probe_success{job="probe-dns"} == 0
+          and on() max(max_over_time(probe_success{job="probe-icmp", kind="internet"}[2m])) == 1
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.target_name }} não resolve nomes (a internet em si responde)"
+
+      - alert: InternetPacketLoss
+        expr: >
+          (1 - avg_over_time(probe_success{job="probe-icmp", kind="internet"}[10m])) * 100 > 10
+          and on() max(max_over_time(probe_success{kind="internet", job=~"probe-icmp|probe-http"}[2m])) == 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Perda de pacotes de {{ $value | printf \"%.0f\" }}% até {{ $labels.target_name }} (10 min)"
+
+      - alert: InternetSlow
+        # "> 0" ignora os testes que falharam (latência 0), senão a média ficaria mentirosa.
+        expr: >
+          avg(avg_over_time((probe_icmp_duration_seconds{phase="rtt", kind="internet"} > 0)[10m:30s])) * 1000 > 150
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Internet lenta: latência média de {{ $value | printf \"%.0f\" }} ms (normal: < 60 ms)"
+
+      - alert: InternetMonitorDown
+        expr: min(up{job=~"probe-.*"}) == 0
+        for: 5m
+        labels:
+          severity: warning
+          node: storage
+        annotations:
+          summary: "O monitor de internet (blackbox) parou — veja: docker compose logs blackbox"

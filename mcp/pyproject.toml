@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=84.2.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "charles-mcp"
+version = "3.0.0"
+description = "Charles 3.0 — ferramentas MCP para o Claude Code consultar e agir sobre o homelab"
+requires-python = ">=3.11"
+dependencies = ["mcp>=2.3,<3", "httpx>=0.28.1"]
+
+[project.scripts]
+charles-mcp = "charles_mcp.server:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

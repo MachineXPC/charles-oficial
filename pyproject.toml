@@ -1,0 +1,45 @@
+# Configuração das ferramentas de qualidade para todo o monorepo.
+# Cada componente (core/, mcp/) tem o próprio pyproject para empacotamento.
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+src = ["core/src", "sonda", "sentinela", "mcp/src"]
+extend-exclude = [".venv", "nexo-preparacao"]
+
+[tool.ruff.lint]
+select = [
+  "E", "W", "F", "I", "B", "UP", "S", "SIM", "RUF", "N", "C4", "PTH", "RET", "ASYNC", "PL",
+]
+ignore = [
+  "PLR0913", "PLR0917",  # serviços recebem várias dependências por injeção — intencional
+  "PLR2004",  # limites numéricos de domínio são nomeados onde importa
+  "PLR0911",
+  "S311",     # random só é usado no modo demo (dados sintéticos), nunca em segurança
+  "RUF001", "RUF002", "RUF003",  # textos em português com acentos
+]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["S101", "S105", "S106", "PLR2004", "S108", "PLC0415", "S603", "S607"]
+"core/src/charles_core/bootstrap.py" = ["PLR0915"]
+"core/src/charles_core/application/nemotron.py" = ["PLR0912"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+warn_unreachable = true
+mypy_path = ["core/src", "sonda", "sentinela", "mcp/src"]
+explicit_package_bases = true
+exclude = ["(^|/)tests/", "(^|/)\\.venv/"]
+
+[[tool.mypy.overrides]]
+module = ["maxminddb.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+pythonpath = ["core/src", "sonda", "sentinela", "mcp/src"]
+testpaths = ["core/tests", "sonda/tests", "sentinela/tests", "mcp/tests", "scripts/tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+filterwarnings = ["error::pytest.PytestUnraisableExceptionWarning"]
+addopts = "-q --strict-markers"

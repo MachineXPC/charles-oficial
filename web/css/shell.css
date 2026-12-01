@@ -1,0 +1,238 @@
+/* Charles 3.0 — shell: barra global, grade dos manifestos, palco com visões, paleta Ctrl+K.
+   Só estrutura e densidade. Cor SEMPRE pelos tokens (tokens.css): nenhum seletor por sistema troca
+   cor (regra R5; o teste tests/web/shell-css.test.mjs confere). */
+
+body.v3 { font-size: calc(var(--fonte, 15px) * 0.87 * var(--fonte-rel, 1)); background-image: var(--pontilhado); background-size: 18px 18px; }
+.v3-app { height: 100vh; display: flex; flex-direction: column; gap: var(--gap); padding: var(--gap); }
+.v3-main { flex: 1; min-height: 0; min-width: 0; container-type: inline-size; }
+.ico { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+kbd { font: 600 10.5px var(--mono); color: var(--muted); border: 1px solid var(--line2); border-radius: 5px; padding: 1px 5px; white-space: nowrap; }
+
+/* ------------------------------------------------------------ barra global (R1) */
+.barra {
+  flex: none; display: flex; align-items: center; gap: 8px; min-height: var(--barra-h); padding: 6px 10px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); min-width: 0; position: relative; z-index: 30;
+}
+body.painel-v3 .barra, body[data-pagina="painel"] .barra { margin: var(--gap) var(--gap) 0; }
+.barra__parar { display: inline-flex; flex: none; }
+.parar {
+  display: inline-flex; align-items: baseline; gap: 6px; min-height: 34px; padding: 4px 12px; cursor: pointer;
+  background: var(--red); color: var(--red-ink); border: 1px solid var(--red); border-radius: 8px 0 0 8px;
+}
+.parar b { font-size: 13px; font-weight: 800; }
+.parar__escopo { font: 600 10.5px var(--mono); opacity: 0.85; }
+.parar.is-ativo { box-shadow: 0 0 0 2px var(--red-line); }
+.parar__mais {
+  min-height: 34px; padding: 0 8px; cursor: pointer; background: var(--red); color: var(--red-ink);
+  border: 1px solid var(--red); border-left-color: var(--red-ink); border-radius: 0 8px 8px 0;
+}
+.parar__mais::after { content: "▾"; }
+.parar__estado { flex: none; }
+.barra__k { flex: none; }
+.barra__chatwrap { position: relative; flex: 1 1 220px; min-width: 140px; }
+.barra__chat { min-height: 32px; padding: 5px 10px; }
+.barra__proposta {
+  position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 40; display: grid; gap: 8px; padding: 10px 12px;
+  background: var(--panel2); border: 1px solid var(--line2); border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+.barra__texto { white-space: pre-wrap; max-height: 8em; overflow: auto; }
+.barra__acoes { display: flex; gap: 6px; }
+.barra__ajuda { padding-left: 16px; display: grid; gap: 2px; font-size: 12px; color: var(--text2); }
+.barra__esperando { flex: none; text-decoration: none; }
+.barra__menuwrap { position: relative; flex: none; }
+.barra__menu {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 40; min-width: 230px; display: grid; padding: 6px;
+  background: var(--panel2); border: 1px solid var(--line2); border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+.barra__menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 2px; }
+.barra__item { text-align: left; background: none; border: 0; border-radius: 6px; padding: 7px 10px; cursor: pointer; color: var(--text); }
+.barra__item:hover:not([disabled]), .barra__item:focus-visible { background: var(--green-bg); }
+.barra__item[disabled] { color: var(--muted); cursor: default; }
+.barra__item--perigo { color: var(--red); }
+.selo {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 3px 10px; cursor: pointer;
+  background: transparent; color: var(--text); border: 1px solid var(--line2); border-radius: 8px;
+}
+.selo b { font-weight: 700; }
+.selo span { color: var(--muted); font-size: 11.5px; }
+.barra__modo { flex: none; }
+.barra__vivo, .barra__foco { flex: none; }
+.barra__foco[hidden] { display: none; }
+.barra .clock { flex: none; font-size: 14px; }
+
+/* Barra estreita: some primeiro o relógio, depois os textos longos; PARAR e o chat ficam SEMPRE. */
+@media (max-width: 1500px) { .barra .clock, .barra__vivo { display: none; } }
+@media (max-width: 1200px) { .selo span, .barra__k kbd, .parar__escopo { display: none; } .barra__k::after { content: "K"; } }
+@media (max-width: 760px) {
+  .barra { flex-wrap: wrap; }
+  .barra__chatwrap { order: 10; flex-basis: 100%; }
+  .barra__modo, #barra-bloquear { display: none; }
+}
+
+/* ------------------------------------------------------------ grade do manifesto */
+.v3-grade { height: 100%; display: grid; gap: var(--gap); min-height: 0; position: relative; }
+.v3-area { display: flex; flex-direction: column; gap: var(--gap); min-height: 0; min-width: 0; overflow: auto; }
+.v3-area > .panel { flex: 1 1 auto; min-height: 120px; }
+.v3-area--radar { overflow: visible; }
+.v3-area--radar > .panel, .v3-area--tempo > .panel { min-height: 0; }
+.v3-area.is-fora { display: none; }
+/* Única "gaveta" da V3: em tela estreita, os outros painéis aparecem por cima do palco. */
+.v3-grade.is-sobreposto .v3-area.is-fora {
+  display: flex; position: absolute; top: 44px; right: 0; bottom: 0; width: min(440px, 92%); z-index: 20;
+  background: var(--bg); padding: var(--gap); border: 1px solid var(--line2); border-radius: var(--radius);
+}
+.v3-grade.is-sobreposto .v3-area.is-fora ~ .v3-area.is-fora { top: auto; height: 40%; }
+
+/* palco: abas das visões + conteúdo */
+.v3-area--palco { overflow: hidden; }
+.v3-abas { display: flex; align-items: center; gap: 4px; flex: none; overflow-x: auto; }
+.v3-abas .sp { flex: 1; }
+.v3-aba {
+  background: transparent; border: 1px solid transparent; border-radius: 8px; padding: 5px 12px; cursor: pointer;
+  color: var(--muted); white-space: nowrap;
+}
+.v3-aba:hover { color: var(--text); }
+.v3-aba[aria-selected="true"] { color: var(--green); background: var(--green-bg); border-color: var(--green-line); }
+.v3-palco { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.v3-visao { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--gap); overflow: auto; }
+.v3-visao > .panel { flex: 1 1 auto; min-height: 160px; }
+.v3-futuro { border-style: dashed; }
+.v3-futuro .ph::before { background: var(--dim); box-shadow: none; }
+
+/* densidade: o manifesto escolhe (Missão baixa, Cabine média, Oficina alta) */
+[data-densidade="baixa"] .pbody { padding: 2px 16px 16px; }
+[data-densidade="alta"] .pbody { padding: 0 8px 8px; }
+[data-densidade="alta"] .ph { padding: 7px 9px 5px; }
+
+/* ------------------------------------------------------------ bloqueio, avisos, paleta */
+.v3-trava {
+  position: fixed; inset: calc(var(--barra-h) + var(--gap) * 3) var(--gap) var(--gap); z-index: 25; display: grid; place-items: center;
+  background: color-mix(in srgb, var(--bg) 88%, transparent); border-radius: var(--radius);
+}
+.v3-trava .lockcard { max-width: 760px; }
+body.v3.is-locked .v3-main { filter: saturate(0.4); }
+.v3-aviso {
+  position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 50; max-width: min(720px, 92vw);
+  padding: 9px 14px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--line2); color: var(--text);
+}
+.v3-aviso[data-tom="g"] { border-color: var(--green-line); }
+.v3-aviso[data-tom="a"] { border-color: var(--amber-line); color: var(--amber); }
+.v3-aviso[data-tom="r"] { border-color: var(--red-line); color: var(--red); }
+
+.paleta { width: min(640px, calc(100% - 32px)); padding: 10px; align-self: start; margin-top: 12vh; }
+.paleta__lista { list-style: none; padding: 0; margin-top: 8px; max-height: 50vh; overflow: auto; display: grid; gap: 2px; }
+.paleta__item { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 8px; cursor: pointer; }
+.paleta__item[aria-selected="true"] { background: var(--green-bg); }
+.paleta__grupo { color: var(--muted); font-size: 11px; width: 74px; flex: none; }
+.paleta__titulo { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.paleta__dica { color: var(--muted); font-size: 11px; margin-top: 8px; }
+
+/* Cabine (etapa 3): diff por trecho, passo a passo, verificações, checkpoints, cartão. Só tokens. */
+.diff__arquivo { border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 8px; background: var(--sunk); }
+.diff__arquivo > summary { padding: 6px 10px; cursor: pointer; }
+.diff__trecho { border-top: 1px solid var(--line); }
+.diff__trecho--aceito { box-shadow: inset 3px 0 0 var(--green-line); }
+.diff__cab { display: flex; align-items: center; gap: 8px; padding: 4px 10px; color: var(--muted); flex-wrap: wrap; }
+.diff__cab code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.diff__acoes { display: flex; gap: 6px; }
+.diff__corpo { margin: 0; padding: 4px 0; font: 12px/1.45 var(--mono); overflow-x: auto; }
+.diff__corpo span { display: block; padding: 0 10px; white-space: pre; }
+.diff__add { background: var(--green-bg); color: var(--text); }
+.diff__del { background: var(--red-bg); color: var(--text); }
+.diff__meta, .diff__ctx { color: var(--text2); }
+.diff__pedidos { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+.diff__pedidos .input { flex: 1 1 220px; min-width: 0; }
+.diff__comentar { display: grid; gap: 6px; padding: 6px 10px 10px; }
+.passos__acoes, .verificacoes__linha { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.passos { list-style: none; padding: 0; display: grid; gap: 3px; }
+.passo--feito { color: var(--muted); }
+.passo--atual { color: var(--text); font-weight: 600; }
+.verificacoes, .checkpoints { list-style: none; padding: 0; display: grid; gap: 8px; }
+.log { margin: 6px 0 0; max-height: 280px; overflow: auto; font: 12px/1.45 var(--mono); background: var(--sunk); padding: 8px; border-radius: 8px; white-space: pre; }
+.arvore { list-style: none; margin: 0; padding-left: 14px; display: grid; gap: 2px; }
+.arvore__arquivo { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.arvore__arquivo code { overflow-wrap: anywhere; }
+.arvore__pasta summary { cursor: pointer; color: var(--text2); }
+.gantt__topo { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.gantt__legenda { margin: 0; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.gantt { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.gantt__linha { display: grid; grid-template-columns: minmax(120px, 22%) minmax(0, 1fr); gap: 8px; align-items: center; }
+.gantt__nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.gantt__faixa { position: relative; height: 14px; background: var(--sunk); border-radius: 4px; }
+.gantt__trecho { position: absolute; top: 2px; bottom: 2px; left: var(--esq); width: var(--larg); min-width: 2px; border-radius: 3px; }
+.gantt__trecho--g { background: var(--green); }
+.gantt__trecho--a { background: var(--amber); }
+.gantt__trecho--n { background: var(--muted); }
+.gantt__prazo { position: absolute; top: -2px; bottom: -2px; left: var(--esq); width: 2px; background: var(--text); }
+.gantt__amostra { display: inline-block; position: static; width: 12px; height: 8px; border-radius: 2px; }
+.grafo { overflow: auto; max-width: 100%; }
+.grafo__svg { display: block; }
+.grafo__no { cursor: pointer; }
+.grafo__no rect { fill: var(--sunk); stroke: var(--muted); stroke-width: 1.5; }
+.grafo__no--g rect { stroke: var(--green); }
+.grafo__no--a rect { stroke: var(--amber); }
+.grafo__no.is-foco rect { stroke-width: 3; }
+.grafo__no:focus-visible { outline: none; }
+.grafo__no:focus-visible rect { stroke: var(--text); stroke-width: 3; }
+.grafo__titulo { fill: var(--text); font-size: 12.5px; font-weight: 600; }
+.grafo__estado { fill: var(--text2); font-size: 11.5px; }
+.grafo__ligacao { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.grafo__ligacao.is-pronta { stroke: var(--green); stroke-dasharray: none; }
+.grafo-codigo__lista { margin: 2px 0 6px; padding-left: 18px; display: grid; gap: 2px; }
+.grafo-codigo__lista code { overflow-wrap: anywhere; }
+.grafo-codigo__no summary { cursor: pointer; }
+.cartao { display: grid; gap: 6px; margin: 0; }
+.cartao__linha { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 8px; }
+.cartao__linha dt { color: var(--muted); }
+.cartao__linha dd { margin: 0; overflow-wrap: anywhere; }
+.cartao__linha ul { margin: 0; padding-left: 16px; }
+
+/* Oficina (etapa 4): formulário de chamar agente, log com filtros, tabelas do inspetor e do banco. */
+.field--check { display: flex; align-items: center; gap: 8px; }
+.input--mono { font: 12px/1.45 var(--mono); }
+
+/* Missão (etapa 5): quadro por estado e cartões. Só tokens. */
+.kanban { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; align-items: start; }
+.kanban__coluna { background: var(--sunk); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px; min-width: 0; }
+.kanban__lista { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.missao { display: grid; gap: 2px; width: 100%; text-align: left; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; font: inherit; }
+.missao:hover, .missao:focus-visible { border-color: var(--green-line); }
+.missao--foco { box-shadow: inset 3px 0 0 var(--green-line); }
+.missao__titulo { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.missoes__nova { margin-bottom: 10px; }
+.missoes__nova > summary { cursor: pointer; padding: 4px 0; }
+.log__filtros { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.log__filtros .input { flex: 1 1 120px; min-width: 0; }
+.tabela__rolagem { overflow: auto; max-height: 60vh; }
+.tabela { width: 100%; border-collapse: collapse; font: 12px/1.4 var(--mono); }
+.tabela th, .tabela td { text-align: left; padding: 3px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; max-width: 40ch; overflow: hidden; text-overflow: ellipsis; }
+.tabela th { color: var(--muted); font-weight: 600; position: sticky; top: 0; background: var(--sunk); }
+
+/* Conhecimento (etapa 8d+): plano em duas camadas, busca, notas, regras e precedentes. Só tokens. */
+.plano { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.plano__camada { min-width: 0; display: grid; gap: 6px; align-content: start; }
+.plano__camada h3, .notas h3, .regras h3 { margin: 0; font-size: 1em; color: var(--text2); }
+.plano__campo { width: 100%; font: 12px/1.45 var(--mono); resize: vertical; }
+.busca__form, .notas__form, .regras__form { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.busca__form .input, .notas__form .input, .regras__form .input { flex: 1 1 140px; min-width: 0; }
+.notas__form textarea { flex-basis: 100%; }
+.achados, .notas__lista, .regras__lista { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.achado, .nota, .regra { padding: 6px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); min-width: 0; overflow-wrap: anywhere; }
+.achado__cabeca, .nota__cabeca, .regra__cabeca { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.achado__trecho { margin: 3px 0 0; color: var(--text2); }
+.achado__trecho mark { background: var(--green-bg); color: var(--text); border-radius: 3px; padding: 0 2px; }
+.nota--sugerida { border-color: var(--amber-line); }
+.nota__texto { margin: 4px 0; white-space: pre-wrap; }
+.regra--inativa { color: var(--muted); }
+.notas, .regras { display: grid; gap: 10px; }
+
+/* Radar da Missão: uma linha de números (faixa) ou uma coluna. */
+.radar { display: flex; flex-wrap: wrap; gap: 6px 14px; list-style: none; margin: 0; padding: 0; align-items: center; }
+.radar--coluna { flex-direction: column; align-items: flex-start; }
+
+/* Editor e terminal embutidos (OFI-01/02): o iframe ocupa o painel inteiro. */
+.embutido { display: flex; flex-direction: column; min-height: 60vh; height: 100%; }
+.embutido iframe { flex: 1; border: 0; width: 100%; min-height: 60vh; background: var(--bg); }
+
+@media (prefers-reduced-motion: reduce) { .pill--live i { animation: none; } }
+:root[data-movimento="reduzido"] .pill--live i { animation: none; }

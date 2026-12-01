@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Segredos e dados locais — nunca versionar
+*.env
+!*.env.example
+credentials/
+secrets/
+*.db
+*.db-wal
+*.db-shm
+*.mmdb
+*.key
+*.pem
+!deploy/**/*.example.pem
+
+# Saídas de desenvolvimento
+.dev/
+screenshots/
+node_modules/
+
+# Editores / SO
+.idea/
+.vscode/
+*.swp
+.DS_Store

@@ -1,0 +1,21 @@
+[Unit]
+Description=Charles V2 — métricas de energia/temperatura do Raspberry Pi
+ConditionPathExists=/usr/bin/vcgencmd
+
+[Service]
+Type=oneshot
+ExecStart=/opt/charles/bin/rpi-throttle-metrics.sh
+# precisa de /dev/vcio (vcgencmd); fora isso, tudo travado
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/prometheus/node-exporter
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+CapabilityBoundingSet=

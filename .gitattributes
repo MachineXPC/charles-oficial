@@ -1,0 +1,41 @@
+# Charles V2 — finais de linha.
+#
+# Tudo aqui roda em Linux (Raspberry Pi OS / Debian), inclusive quando você edita pelo Windows.
+# Por isso todo arquivo de TEXTO fica com LF no repositório E na sua cópia de trabalho, em qualquer
+# sistema. Sem isto, o Git do Windows (core.autocrlf=true) converte para CRLF no checkout e o bash
+# quebra com erros como:  set: pipefail: invalid option name   (ele lê "pipefail\r").
+* text=auto eol=lf
+
+# Explícitos (os mais sensíveis a CRLF): scripts e arquivos lidos por bash, systemd, Caddy, polkit.
+*.sh        text eol=lf
+*.py        text eol=lf
+*.service   text eol=lf
+*.timer     text eol=lf
+*.conf      text eol=lf
+*.rules     text eol=lf
+*.tmpl      text eol=lf
+*.toml      text eol=lf
+*.yml       text eol=lf
+*.yaml      text eol=lf
+*.sql       text eol=lf
+*.lock      text eol=lf
+*.example   text eol=lf
+Makefile    text eol=lf
+Caddyfile   text eol=lf
+xinitrc     text eol=lf
+bash_profile      text eol=lf
+openbox-autostart text eol=lf
+
+# Binários: nunca converter.
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.ico   binary
+*.webp  binary
+*.woff  binary
+*.woff2 binary
+*.mmdb  binary
+*.db    binary
+*.gz    binary
+*.zip   binary

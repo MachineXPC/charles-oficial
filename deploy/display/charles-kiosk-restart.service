@@ -1,0 +1,25 @@
+[Unit]
+Description=Charles V2 — reinicia o Chromium do painel (limpa memória acumulada em dias ligado)
+Documentation=file:///opt/charles/docs/OPERATIONS.md
+
+[Service]
+Type=oneshot
+# Encerra o navegador de forma limpa (SIGTERM); o laço do kiosk.sh o reabre em ~3 s.
+# Roda como o próprio usuário "kiosk": não precisa de root para encerrar os próprios processos.
+# As políticas de segurança do Chromium não mudam: é o mesmo navegador, reaberto.
+User=kiosk
+Group=kiosk
+ExecStart=/usr/bin/pkill -TERM -u kiosk ^chromium
+# pkill devolve 1 quando não havia Chromium aberto (ex.: tela ainda subindo): não é erro.
+SuccessExitStatus=1
+NoNewPrivileges=yes
+PrivateNetwork=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+SystemCallArchitectures=native

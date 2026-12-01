@@ -1,0 +1,11 @@
+{
+  "url": "https://charles.home.arpa",
+  "raiz_sha256": "",
+  "edicao": "auto",
+  "telas": null,
+  "satelites": [
+    { "monitor": 2, "painel": "decisoes" },
+    { "monitor": 3, "painel": "agentes" }
+  ],
+  "iniciar_com_o_sistema": true
+}

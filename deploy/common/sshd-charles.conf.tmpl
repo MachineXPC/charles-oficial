@@ -1,0 +1,18 @@
+# Charles V2 — endurecimento do SSH (gerado por scripts/bootstrap.sh; não edite à mão)
+# Login só com chave, nunca com senha, nunca como root, e só pelos usuários listados.
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitEmptyPasswords no
+PermitRootLogin no
+PubkeyAuthentication yes
+AuthenticationMethods publickey
+AllowUsers {{ALLOW_USERS}}
+MaxAuthTries 3
+MaxSessions 4
+LoginGraceTime 20
+ClientAliveInterval 300
+ClientAliveCountMax 2
+X11Forwarding no
+AllowAgentForwarding no
+PermitTunnel no
+PermitUserEnvironment no

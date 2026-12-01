@@ -1,0 +1,39 @@
+# Charles V2 — Caddy no nó de storage: HTTPS para o Prometheus (só o backend acessa).
+{
+	# Sem API de administração: para aplicar mudanças, "docker compose restart caddy".
+	admin off
+	skip_install_trust
+	servers {
+		protocols h1 h2
+	}
+}
+
+(lan_only) {
+	@outside not remote_ip private_ranges
+	respond @outside "Acesso permitido apenas pela rede local." 403
+}
+
+(headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+}
+
+{$CHARLES_STORAGE_DOMAIN}, {$CHARLES_STORAGE_IP} {
+	tls internal
+	import lan_only
+	import headers
+
+	handle /prometheus* {
+		# Defesa em camadas: além do firewall, só o IP do backend e com usuário/senha.
+		@not_backend not remote_ip {$CHARLES_BACKEND_IP} 127.0.0.1
+		respond @not_backend "Somente o Charles Core acessa as métricas." 403
+		import /etc/caddy/prometheus-auth.caddy
+		reverse_proxy 127.0.0.1:9090
+	}
+
+	handle {
+		respond "Charles V2 · storage" 200
+	}
+}

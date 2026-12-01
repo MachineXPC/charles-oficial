@@ -1,0 +1,11 @@
+[Unit]
+Description=Charles V2 — reinicia o Chromium do painel uma vez por dia, de madrugada
+
+[Timer]
+OnCalendar=*-*-* 04:20:00
+RandomizedDelaySec=10min
+# Se o Pi estava desligado nessa hora, não reinicia o navegador logo ao ligar.
+Persistent=false
+
+[Install]
+WantedBy=timers.target

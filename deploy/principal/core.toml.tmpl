@@ -1,0 +1,91 @@
+# Charles V2 — configuração do Core na MÁQUINA PRINCIPAL (Dell T110 II). Gerado por
+# scripts/bootstrap.sh principal; pode editar à vontade: o bootstrap não sobrescreve este arquivo
+# (grava core.toml.new). Segredos NÃO ficam aqui: são arquivos em /etc/charles/credentials
+# (veja docs/SECURITY.md). A versão para 3 aparelhos separados é deploy/backend/core.toml.tmpl.
+
+assistant_node = "principal"
+drive_configured = false
+secrets_dir = "/etc/charles/credentials"
+
+[server]
+host = "127.0.0.1"          # só o Caddy (na mesma máquina) fala com o Core
+port = 8700
+allowed_origins = ["https://{{CHARLES_DOMAIN}}", "https://{{CHARLES_BACKEND_IP}}"]
+secure_cookies = true
+web_dir = "/opt/charles/web"
+trusted_proxies = ["127.0.0.1"]
+enable_docs = false
+
+[database]
+path = "/var/lib/charles/charles.db"
+
+[auth]
+session_ttl_hours = 12          # navegador comum
+kiosk_session_ttl_days = 30     # painel fixo (bloqueia por PIN quando ocioso)
+idle_lock_minutes = 10
+
+[home]
+name = "{{CHARLES_HOME_NAME}}"
+latitude = {{CHARLES_HOME_LAT}}
+longitude = {{CHARLES_HOME_LON}}
+timezone = "{{CHARLES_TIMEZONE}}"
+
+# O Prometheus roda na própria máquina (container só em 127.0.0.1): sem HTTPS, sem senha, sem rede.
+[prometheus]
+url = "http://127.0.0.1:9090/prometheus"
+
+[geoip]
+city_db = "/var/lib/charles/geoip/dbip-city-lite.mmdb"
+asn_db = "/var/lib/charles/geoip/dbip-asn-lite.mmdb"
+
+[tasks]
+wip_limit = 3
+
+[[nodes]]
+name = "principal"
+label = "T110 (principal)"
+role = "principal"
+sonda_url = "http://127.0.0.1:9101"
+sonda_key_secret = "sonda-key-principal"
+
+[[nodes]]
+name = "display"
+label = "Pi Display"
+role = "display"
+sonda_url = "http://{{CHARLES_DISPLAY_IP}}:9101"
+sonda_key_secret = "sonda-key-display"
+
+# Sentinela (o Pi que vigia o T110): só aparece se CHARLES_SENTINELA_IP estiver no cluster.env.
+{{CHARLES_CORE_SENTINELA}}
+
+# Discos: o SSD guarda o sistema e os dados vivos; o HDD é SÓ o disco de backup (separado de verdade).
+[[volumes]]
+name = "Sistema (SSD)"
+node = "principal"
+mountpoint = "/"
+
+[[volumes]]
+name = "Dados (SSD)"
+node = "principal"
+mountpoint = "/srv/data"
+
+[[volumes]]
+name = "Backup (HDD)"
+node = "principal"
+mountpoint = "/srv/backup"
+
+# Avisos no celular pelo Telegram (opcional). Passo a passo em docs/DEPLOY.md, seção "Avisos no Telegram":
+#   1. crie o bot com o @BotFather e grave o token:  sudo charles-secret telegram-bot-token
+#   2. mande /start para o bot e descubra o chat_id:
+#      sudo -u charles-core charles-admin --config /etc/charles/core.toml telegram-chat-id
+#   3. descomente abaixo, ponha o chat_id e reinicie:  sudo systemctl restart charles-core
+#   4. teste:  sudo -u charles-core charles-admin --config /etc/charles/core.toml telegram-test
+# [telegram]
+# chat_id = 123456789
+# quiet_hours = "23:00-07:00"   # de madrugada só o que é crítico toca ("" desliga)
+# daily_summary = "08:00"       # resumo da manhã; se não chegar, a máquina principal caiu ("" desliga)
+# min_severity = "warning"      # ou "critical"
+# security_events = true        # logins, falhas repetidas, tokens, 2FA
+# task_titles = false           # títulos de tarefas no resumo (iriam para os servidores do Telegram)
+# resumo_agentes = "diario 08:05"              # V3: resumo dos agentes (só contagens; desligado por padrão)
+# resumo_agentes_semanal = "semanal seg 08:10" # V3: o mesmo, dos últimos 7 dias

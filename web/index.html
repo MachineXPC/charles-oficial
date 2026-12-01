@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="referrer" content="no-referrer">
+  <title>Charles 3.0</title>
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/charles.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<!-- Charles V2 — a bancada. Uma página só: login, bloqueio (PIN) e o hub com as visões
+     Bancada, Terminal, Tarefas, Projetos e Infra. Cada painel da bancada também abre sozinho em
+     painel.html?p=<id> (satélites em outros monitores). Nada inline: a CSP do Core proíbe. -->
+<body data-pagina="hub">
+  <div id="boot" class="boot" role="status">
+    <span class="boot__mark">charles</span>
+    <span class="boot__text">Inicializando…</span>
+  </div>
+
+  <!-- ============================================================ LOGIN -->
+  <main id="view-login" class="login" hidden>
+    <section class="panel login__card" aria-labelledby="login-title">
+      <header class="login__head">
+        <span id="login-logo" class="login__logo"></span>
+        <h1 id="login-title">charles <small>V2</small></h1>
+      </header>
+      <form id="login-form" class="form" autocomplete="on" novalidate>
+        <label class="field">
+          <span class="field__label">Usuário</span>
+          <input id="login-user" name="username" autocomplete="username" required maxlength="64" spellcheck="false" autocapitalize="none">
+        </label>
+        <label class="field">
+          <span class="field__label">Senha</span>
+          <input id="login-pass" name="password" type="password" autocomplete="current-password" required maxlength="256">
+        </label>
+        <label class="check">
+          <input id="login-kiosk" type="checkbox">
+          <span>Este é o painel fixo da casa (mantém conectado e bloqueia por PIN)</span>
+        </label>
+        <button class="btn btn--primary" type="submit">Entrar</button>
+      </form>
+      <form id="totp-form" class="form" hidden novalidate>
+        <p class="form__hint">Digite o código de 6 dígitos do seu app autenticador.</p>
+        <label class="field">
+          <span class="field__label">Código</span>
+          <input id="totp-code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
+        </label>
+        <button class="btn btn--primary" type="submit">Confirmar</button>
+        <button id="totp-cancel" class="btn btn--ghost" type="button">Voltar</button>
+      </form>
+      <p id="login-msg" class="form__msg" role="alert" aria-live="assertive"></p>
+    </section>
+  </main>
+
+  <!-- ============================================================== APP -->
+  <div id="view-app" class="app" hidden>
+    <header id="top" class="top"></header>
+    <div class="main">
+      <nav id="rail" class="rail" aria-label="Visões"></nav>
+
+      <div id="col-left" class="col col--left">
+        <section class="panel panel--status" aria-labelledby="status-title" data-painel="status">
+          <header class="ph"><h2 id="status-title">Status</h2><span class="sp"></span><span id="status-level"></span></header>
+          <div class="pbody">
+            <ul id="status-reasons" class="reasons"></ul>
+            <p id="assistant-line" class="assistant"></p>
+          </div>
+        </section>
+      </div>
+
+      <main id="col-center" class="col col--center">
+        <!-- Bloqueado (modo vitrine): o teclado do PIN aparece aqui e só a Infra continua visível. -->
+        <section id="lock-card" class="panel lockcard" aria-labelledby="lock-title" hidden>
+          <div class="lockcard__time">
+            <p id="lock-clock" class="lockcard__clock">--:--</p>
+            <p id="lock-date" class="lockcard__date"></p>
+            <h2 id="lock-title" class="sr-only">Painel bloqueado</h2>
+            <p class="lockcard__hint">Bloqueado: o status continua visível; agentes, terminal, tarefas, projetos e rede pedem o PIN.</p>
+          </div>
+          <form id="unlock-form" class="lockcard__form" novalidate>
+            <label class="field">
+              <span id="unlock-label" class="field__label">PIN</span>
+              <input id="unlock-secret" type="password" inputmode="numeric" autocomplete="off" maxlength="256" required>
+            </label>
+            <div id="keypad" class="keypad" aria-label="Teclado numérico"></div>
+            <button class="btn btn--primary" type="submit">Desbloquear</button>
+            <p id="unlock-msg" class="form__msg" role="alert" aria-live="assertive"></p>
+            <button id="lock-logout" class="btn btn--ghost btn--small" type="button">Sair desta sessão</button>
+          </form>
+        </section>
+
+        <div class="view view--bancada" data-view="bancada" id="v-bancada"></div>
+
+        <div class="view" data-view="terminal" id="v-terminal" hidden>
+          <section id="terminal-panel" class="panel panel--terminal" aria-labelledby="terminal-title">
+            <header class="ph">
+              <h2 id="terminal-title">Terminal do Claude</h2>
+              <span id="terminal-state" class="meta"></span>
+              <span class="sp"></span>
+              <button id="btn-terminal-reload" class="btn" type="button">Reconectar</button>
+              <button id="btn-terminal-max" class="btn" type="button" aria-pressed="false">Expandir</button>
+            </header>
+            <div id="terminal-slot" class="terminal"></div>
+          </section>
+        </div>
+
+        <div class="view" data-view="editor" id="v-editor" hidden>
+          <section id="editor-panel" class="panel panel--terminal" aria-labelledby="editor-title">
+            <header class="ph">
+              <h2 id="editor-title">Editor</h2>
+              <span class="meta">code-server na máquina dos agentes · cada agente no próprio worktree</span>
+              <span class="sp"></span>
+              <select id="editor-pasta" class="editor__pasta" aria-label="Pasta (worktree) para abrir"></select>
+              <button id="editor-abrir" class="btn" type="button">Abrir</button>
+              <button id="editor-janela" class="btn" type="button" title="Abrir o editor numa janela própria (outro monitor)">⧉</button>
+            </header>
+            <div id="editor-slot" class="terminal"></div>
+          </section>
+        </div>
+
+        <div class="view" data-view="tarefas" id="v-tarefas" hidden>
+          <section class="panel panel--tasks" aria-labelledby="tasks-title">
+            <header class="ph"><h2 id="tasks-title">Tarefas</h2><span id="wip" class="meta"></span></header>
+            <div class="pbody">
+              <form id="task-form" class="task-form" novalidate>
+                <input id="task-title" class="task-form__title" maxlength="200" placeholder="Nova tarefa…" aria-label="Título da nova tarefa" required>
+                <select id="task-column" aria-label="Coluna">
+                  <option value="next">Próximo</option>
+                  <option value="doing">Fazendo</option>
+                  <option value="someday">Algum dia</option>
+                </select>
+                <select id="task-priority" aria-label="Prioridade">
+                  <option value="normal">Normal</option>
+                  <option value="urgent">Urgente</option>
+                  <option value="high">Alta</option>
+                  <option value="low">Baixa</option>
+                </select>
+                <input id="task-project" list="project-list" maxlength="30" placeholder="Projeto" aria-label="Projeto">
+                <input id="task-due" type="date" aria-label="Prazo">
+                <button class="btn btn--primary" type="submit">Adicionar</button>
+              </form>
+              <datalist id="project-list"></datalist>
+              <div id="project-filter" class="chips" role="toolbar" aria-label="Filtrar por projeto"></div>
+              <p id="task-msg" class="form__msg" role="alert" aria-live="assertive"></p>
+              <div id="kanban" class="kanban"></div>
+            </div>
+          </section>
+        </div>
+
+        <div class="view" data-view="projetos" id="v-projetos" hidden>
+          <section class="panel panel--ws" aria-labelledby="projects-title">
+            <header class="ph">
+              <h2 id="projects-title">Projetos</h2>
+              <span class="meta">Workspace: contexto, decisões, pesquisas e tarefas de cada projeto</span>
+              <span class="sp"></span>
+              <label class="check ws__archived"><input id="ws-show-archived" type="checkbox"><span>Mostrar arquivados</span></label>
+            </header>
+            <div class="pbody">
+              <p id="ws-msg" class="form__msg" role="alert" aria-live="assertive"></p>
+              <div class="ws">
+                <aside class="ws__side" aria-label="Lista de projetos">
+                  <form id="ws-new" class="ws__new" novalidate>
+                    <input id="ws-new-name" maxlength="30" placeholder="Novo projeto…" aria-label="Nome do novo projeto" required>
+                    <button class="btn btn--primary" type="submit">Criar</button>
+                  </form>
+                  <ul id="ws-list" class="ws__list"></ul>
+                </aside>
+                <section id="ws-detail" class="ws__detail" aria-live="polite"></section>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div class="view view--infra" data-view="infra" id="v-infra" hidden>
+          <section class="panel panel--nodes" aria-labelledby="nodes-title">
+            <header class="ph"><h2 id="nodes-title">Nós</h2><span class="meta">clique no nome para ver o histórico e os serviços</span></header>
+            <div class="pbody"><div id="nodes" class="nodes"></div></div>
+          </section>
+          <section class="panel panel--internet" aria-labelledby="internet-title">
+            <header class="ph">
+              <h2 id="internet-title">Internet</h2>
+              <span id="internet-meta" class="meta"></span>
+              <span class="sp"></span>
+              <button id="internet-open" class="btn" type="button">Detalhes</button>
+            </header>
+            <div class="pbody">
+              <div id="internet-status" class="inet__status" role="status" aria-live="polite"></div>
+              <ul id="internet-probes" class="inet__groups" aria-label="Testes de conectividade"></ul>
+              <svg id="internet-spark" class="spark spark--wide" role="img" aria-label="Latência nas últimas 24 horas"></svg>
+            </div>
+          </section>
+          <section class="panel panel--storage" aria-labelledby="storage-title">
+            <header class="ph"><h2 id="storage-title">Armazenamento e backup</h2></header>
+            <div class="pbody">
+              <div id="volumes" class="meters"></div>
+              <p id="backup" class="backup"></p>
+              <p id="drive" class="muted"></p>
+            </div>
+          </section>
+          <section class="panel panel--alerts" aria-labelledby="alerts-title">
+            <header class="ph"><h2 id="alerts-title">Alertas</h2></header>
+            <div class="pbody"><ul id="alerts" class="list" aria-live="polite"></ul></div>
+          </section>
+          <section id="network-panel" class="panel panel--net" aria-labelledby="network-title">
+            <header class="ph"><h2 id="network-title">Conexões</h2><span id="network-meta" class="meta"></span></header>
+            <div class="pbody net">
+              <div>
+                <h3 class="subtitle">Destinos mais usados</h3>
+                <table class="table">
+                  <thead><tr><th scope="col">Onde</th><th scope="col">IP</th><th scope="col">Nós</th><th scope="col" class="num">Con.</th></tr></thead>
+                  <tbody id="dest-rows"></tbody>
+                </table>
+              </div>
+              <div>
+                <h3 class="subtitle">Bloqueios (fail2ban)</h3>
+                <ul id="threats" class="list list--compact"></ul>
+                <p class="credit"><a href="https://db-ip.com" target="_blank" rel="noopener noreferrer">IP Geolocation by DB-IP</a></p>
+              </div>
+            </div>
+          </section>
+        </div>
+      </main>
+
+      <div id="col-right" class="col col--right"></div>
+    </div>
+    <footer id="sb" class="sb"></footer>
+  </div>
+
+  <dialog id="node-dialog" class="dialog dialog--wide" aria-labelledby="node-dialog-title">
+    <header class="dialog__head">
+      <h2 id="node-dialog-title" class="dialog__title">Histórico</h2>
+      <div id="node-range" class="chips" role="group" aria-label="Período">
+        <button class="chip" type="button" data-hours="6">6 h</button>
+        <button class="chip" type="button" data-hours="24">24 h</button>
+        <button class="chip" type="button" data-hours="168">7 dias</button>
+      </div>
+      <button id="node-close" class="btn btn--small btn--ghost" type="button">Fechar</button>
+    </header>
+    <p id="node-msg" class="muted" role="status"></p>
+    <div id="node-charts" class="charts">
+      <figure class="chart-card"><figcaption>CPU</figcaption><div id="chart-cpu" class="chart-host"></div></figure>
+      <figure class="chart-card"><figcaption>Memória (RAM)</figcaption><div id="chart-memory" class="chart-host"></div></figure>
+      <figure class="chart-card"><figcaption>Temperatura</figcaption><div id="chart-temperature" class="chart-host"></div></figure>
+      <figure class="chart-card">
+        <figcaption>Rede (bytes/s)
+          <span class="legend legend--inline"><span class="key key--rx" aria-hidden="true"></span>Recebido <span class="key key--tx" aria-hidden="true"></span>Enviado</span>
+        </figcaption>
+        <div id="chart-network" class="chart-host"></div>
+      </figure>
+    </div>
+    <details class="history-table">
+      <summary>Ver tabela (<span id="history-caption">médias por hora</span>)</summary>
+      <table class="table">
+        <thead><tr><th scope="col">Período</th><th scope="col" class="num">CPU</th><th scope="col" class="num">RAM</th><th scope="col" class="num">Temp. máx.</th><th scope="col" class="num">Recebido</th><th scope="col" class="num">Enviado</th></tr></thead>
+        <tbody id="history-rows"></tbody>
+      </table>
+    </details>
+    <div id="node-services"></div>
+  </dialog>
+
+  <dialog id="net-dialog" class="dialog dialog--wide" aria-labelledby="net-dialog-title">
+    <header class="dialog__head">
+      <h2 id="net-dialog-title" class="dialog__title">Internet · histórico</h2>
+      <div id="net-range" class="chips" role="group" aria-label="Período">
+        <button class="chip" type="button" data-hours="24">24 h</button>
+        <button class="chip" type="button" data-hours="168">7 dias</button>
+      </div>
+      <button id="net-close" class="btn btn--small btn--ghost dialog__close" type="button">Fechar</button>
+    </header>
+    <p id="net-msg" class="muted" role="status"></p>
+    <div id="net-summary" class="inet__summary"></div>
+    <figure class="chart-card">
+      <figcaption>Quedas no período <span class="muted">(vermelho = sem internet)</span></figcaption>
+      <div id="net-timeline" class="timeline"></div>
+    </figure>
+    <figure class="chart-card">
+      <figcaption>Latência média até a internet</figcaption>
+      <div id="chart-latency" class="chart-host"></div>
+    </figure>
+    <div class="inet__cols">
+      <section>
+        <h3 class="subtitle">Quedas recentes</h3>
+        <ul id="net-outages" class="list list--compact"></ul>
+      </section>
+      <section>
+        <h3 class="subtitle">Testes agora</h3>
+        <table class="table">
+          <thead><tr><th scope="col">Teste</th><th scope="col">Tipo</th><th scope="col">Estado</th><th scope="col" class="num">Tempo</th><th scope="col" class="num">Perda 10 min</th></tr></thead>
+          <tbody id="net-probes"></tbody>
+        </table>
+      </section>
+    </div>
+    <p class="muted">Como ler: se o <b>roteador</b> falha, o problema é dentro de casa. Se só os testes
+      <b>lá fora</b> falham, é a operadora. Se o ping funciona e o <b>DNS</b> não, os sites não abrem
+      pelo nome — trocar o DNS do roteador para 1.1.1.1 resolve.</p>
+  </dialog>
+
+  <dialog id="task-dialog" class="dialog" aria-labelledby="task-dialog-title">
+    <form id="task-edit" class="form" novalidate>
+      <h2 id="task-dialog-title" class="dialog__title">Editar tarefa</h2>
+      <label class="field">
+        <span class="field__label">Título</span>
+        <input id="edit-title" maxlength="200" required>
+      </label>
+      <label class="field">
+        <span class="field__label">Anotações</span>
+        <textarea id="edit-notes" maxlength="2000" rows="4"></textarea>
+      </label>
+      <div class="form__row">
+        <label class="field">
+          <span class="field__label">Projeto</span>
+          <input id="edit-project" list="project-list" maxlength="30">
+        </label>
+        <label class="field">
+          <span class="field__label">Prazo</span>
+          <input id="edit-due" type="date">
+        </label>
+        <label class="field">
+          <span class="field__label">Prioridade</span>
+          <select id="edit-priority">
+            <option value="normal">Normal</option>
+            <option value="urgent">Urgente</option>
+            <option value="high">Alta</option>
+            <option value="low">Baixa</option>
+          </select>
+        </label>
+      </div>
+      <p id="edit-msg" class="form__msg" role="alert" aria-live="assertive"></p>
+      <div class="dialog__actions">
+        <button id="edit-cancel" class="btn btn--ghost" type="button">Cancelar</button>
+        <button class="btn btn--primary" type="submit">Salvar</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

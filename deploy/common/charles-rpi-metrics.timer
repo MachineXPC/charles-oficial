@@ -1,0 +1,10 @@
+[Unit]
+Description=Charles V2 — coleta periódica das métricas do Raspberry Pi
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=30s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

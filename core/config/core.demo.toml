@@ -1,0 +1,64 @@
+# Configuração de DEMONSTRAÇÃO — roda em qualquer PC, sem os Pis.
+# Uso: veja scripts/dev/run-demo.sh (cria um banco temporário em .dev/).
+
+demo = { enabled = true }
+assistant_node = "principal"
+drive_configured = false
+secrets_dir = ".dev/credentials"
+
+[server]
+host = "127.0.0.1"
+port = 8700
+allowed_origins = ["http://127.0.0.1:8700", "http://localhost:8700"]
+secure_cookies = false        # só porque o demo roda em http://localhost
+web_dir = "web"
+enable_docs = true
+
+[database]
+path = ".dev/charles-demo.db"
+
+[auth]
+idle_lock_minutes = 10
+
+[home]
+name = "Casa"
+latitude = -23.55
+longitude = -46.63
+timezone = "America/Sao_Paulo"
+
+# A demonstração mostra a topologia de hoje: a máquina principal (Dell T110 II), o Pi Display e a
+# sentinela (o antigo Pi Backend).
+[[nodes]]
+name = "principal"
+label = "T110 (principal)"
+role = "principal"
+
+[[nodes]]
+name = "display"
+label = "Pi Display"
+role = "display"
+
+[[nodes]]
+name = "sentinela"
+label = "Pi Sentinela"
+role = "sentinela"
+
+[[volumes]]
+name = "Sistema (SSD)"
+node = "principal"
+mountpoint = "/"
+
+[[volumes]]
+name = "Dados (SSD)"
+node = "principal"
+mountpoint = "/srv/data"
+
+[[volumes]]
+name = "Backup (HDD)"
+node = "principal"
+mountpoint = "/srv/backup"
+
+[[volumes]]
+name = "Cartão SD (sentinela)"
+node = "sentinela"
+mountpoint = "/"

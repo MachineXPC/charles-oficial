@@ -1,0 +1,98 @@
+rule_files: [../charles.rules.yml]
+evaluation_interval: 30s
+tests:
+  # 1) Operadora caiu: roteador ok, internet toda fora -> só InternetDown.
+  - interval: 30s
+    input_series:
+      - series: 'probe_success{job="probe-icmp",kind="lan",probe="router"}'
+        values: '1x20'
+      - series: 'probe_success{job="probe-icmp",kind="internet",probe="cloudflare",target_name="Cloudflare"}'
+        values: '0x20'
+      - series: 'probe_success{job="probe-http",kind="internet",probe="https-google",target_name="HTTPS Google"}'
+        values: '0x20'
+      - series: 'probe_success{job="probe-dns",kind="internet",probe="dns-cloudflare",target_name="DNS Cloudflare"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: InternetDown
+        exp_alerts: [{exp_labels: {severity: critical}, exp_annotations: {summary: "Sem internet — o roteador responde, então o problema é na operadora"}}]
+      - eval_time: 3m
+        alertname: RouterUnreachable
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: DNSFailing
+        exp_alerts: []
+      - eval_time: 9m
+        alertname: InternetPacketLoss
+        exp_alerts: []
+  # 2) Roteador caiu: tudo fora -> só RouterUnreachable.
+  - interval: 30s
+    input_series:
+      - series: 'probe_success{job="probe-icmp",kind="lan",probe="router"}'
+        values: '0x20'
+      - series: 'probe_success{job="probe-icmp",kind="internet",probe="cloudflare"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: RouterUnreachable
+        exp_alerts: [{exp_labels: {severity: critical}, exp_annotations: {summary: "O roteador não responde: a rede de casa caiu (ou o cabo do servidor soltou)"}}]
+      - eval_time: 3m
+        alertname: InternetDown
+        exp_alerts: []
+  # 3) Só o DNS do roteador falha.
+  - interval: 30s
+    input_series:
+      - series: 'probe_success{job="probe-icmp",kind="lan",probe="router"}'
+        values: '1x20'
+      - series: 'probe_success{job="probe-icmp",kind="internet",probe="cloudflare"}'
+        values: '1x20'
+      - series: 'probe_success{job="probe-dns",kind="lan",probe="dns-router",target_name="DNS do roteador",instance="192.168.1.1"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: DNSFailing
+        exp_alerts:
+          - exp_labels: {severity: warning, job: probe-dns, kind: lan, probe: dns-router, target_name: "DNS do roteador", instance: "192.168.1.1"}
+            exp_annotations: {summary: "DNS do roteador não resolve nomes (a internet em si responde)"}
+  # 4) Lenta (200 ms) com 1 a cada 4 pings perdidos (25%): latência ignora as falhas (0).
+  - interval: 30s
+    input_series:
+      - series: 'probe_success{job="probe-icmp",kind="lan",probe="router"}'
+        values: '1x60'
+      - series: 'probe_success{job="probe-icmp",kind="internet",probe="google",target_name="Google"}'
+        values: '1 1 1 0 1 1 1 0 1 1 1 0 1 1 1 0 1 1 1 0 1 1 1 0 1 1 1 0 1 1 1 0 1 1 1 0 1 1 1 0 1 1 1 0 1 1 1 0 1 1 1 0 1 1 1 0 1 1 1 0'
+      - series: 'probe_icmp_duration_seconds{phase="rtt",kind="internet",probe="google"}'
+        values: '0.2 0.2 0.2 0 0.2 0.2 0.2 0 0.2 0.2 0.2 0 0.2 0.2 0.2 0 0.2 0.2 0.2 0 0.2 0.2 0.2 0 0.2 0.2 0.2 0 0.2 0.2 0.2 0 0.2 0.2 0.2 0 0.2 0.2 0.2 0 0.2 0.2 0.2 0 0.2 0.2 0.2 0 0.2 0.2 0.2 0 0.2 0.2 0.2 0 0.2 0.2 0.2 0'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: InternetSlow
+        exp_alerts: [{exp_labels: {severity: warning}, exp_annotations: {summary: "Internet lenta: latência média de 200 ms (normal: < 60 ms)"}}]
+      - eval_time: 25m
+        alertname: InternetPacketLoss
+        exp_alerts:
+          - exp_labels: {severity: warning, job: probe-icmp, kind: internet, probe: google, target_name: Google}
+            exp_annotations: {summary: "Perda de pacotes de 25% até Google (10 min)"}
+  # 5) Perda forte mas a internet nunca some por 2 min inteiros -> sem InternetDown.
+  - interval: 30s
+    input_series:
+      - series: 'probe_success{job="probe-icmp",kind="lan",probe="router"}'
+        values: '1x40'
+      - series: 'probe_success{job="probe-icmp",kind="internet",probe="google"}'
+        values: '0 0 0 1 0 0 0 1 0 0 0 1 0 0 0 1 0 0 0 1 0 0 0 1 0 0 0 1 0 0 0 1 0 0 0 1 0 0 0 1'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: InternetDown
+        exp_alerts: []
+  # 6) O blackbox parou: um alerta só (não um por alvo).
+  - interval: 30s
+    input_series:
+      - series: 'up{job="probe-icmp",instance="1.1.1.1"}'
+        values: '0x20'
+      - series: 'up{job="probe-dns",instance="1.1.1.1"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: InternetMonitorDown
+        exp_alerts:
+          - exp_labels: {severity: warning, node: storage}
+            exp_annotations: {summary: "O monitor de internet (blackbox) parou — veja: docker compose logs blackbox"}

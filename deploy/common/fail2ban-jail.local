@@ -1,0 +1,17 @@
+# Charles V2 — fail2ban: bloqueia quem erra login no SSH repetidamente.
+# Cada bloqueio também vai para /var/lib/charles-security/bans.log (lido pela sonda → globo da bancada).
+[DEFAULT]
+backend = systemd
+banaction = ufw
+findtime = 10m
+maxretry = 4
+bantime = 1h
+bantime.increment = true
+bantime.maxtime = 1w
+ignoreip = 127.0.0.1/8 ::1
+action = %(action_)s
+         charles-log
+
+[sshd]
+enabled = true
+mode = aggressive

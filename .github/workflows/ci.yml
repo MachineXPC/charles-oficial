@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: lint, tipos e testes (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.11 = Raspberry Pi OS atual (Debian 12); 3.13 = Debian 13
+        python: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Ferramentas dos testes de backup (restic e sqlite3 reais, sem simulação)
+        run: sudo apt-get update -q && sudo apt-get install -y -q restic sqlite3
+      - name: Instalar
+        run: make dev
+      - name: Lint
+        run: make lint
+      - name: Tipos
+        run: make typecheck
+      - name: Testes
+        run: make test
+      - name: ShellCheck
+        run: make shellcheck
+
+  deploy:
+    name: configs de deploy (promtool, blackbox, compose, caddy)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Validar com os binários oficiais
+        run: make deploy-check

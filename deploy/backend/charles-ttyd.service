@@ -1,0 +1,40 @@
+[Unit]
+Description=Charles V2 — terminal web (ttyd) da sessão do Claude
+Requires=charles-claude.service
+After=charles-claude.service
+
+[Service]
+Type=simple
+User=charles
+# O socket nasce com o grupo charles-term (o Caddy é membro); ninguém mais acessa.
+Group=charles-term
+UMask=0007
+RuntimeDirectory=charles-ttyd
+RuntimeDirectoryMode=0750
+Environment=HOME=/home/charles
+Environment=LANG=C.UTF-8
+# Só socket UNIX (nunca porta TCP), checagem de origem no WebSocket e no máx. 3 telas conectadas.
+ExecStart=/usr/bin/ttyd --interface /run/charles-ttyd/ttyd.sock --base-path /terminal \
+    --writable --check-origin --max-clients 3 --ping-interval 30 \
+    -t fontSize=15 -t "fontFamily=DejaVu Sans Mono" -t disableLeaveAlert=true \
+    -t 'theme={"background":"#01070d","foreground":"#d6f3ff","cursor":"#7fdcff","selectionBackground":"#1f6f93"}' \
+    /usr/bin/tmux -L charles new-session -A -s charles /opt/charles/bin/charles-session
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=full
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectKernelLogs=yes
+ProtectHostname=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

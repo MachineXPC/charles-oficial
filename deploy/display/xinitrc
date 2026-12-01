@@ -1,0 +1,3 @@
+#!/bin/sh
+# ~kiosk/.xinitrc
+exec openbox-session

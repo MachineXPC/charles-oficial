@@ -1,0 +1,86 @@
+# Charles V2 — storage: Caddy (HTTPS), Prometheus (métricas) e blackbox (internet). Na máquina principal
+# (T110 II) sobem só prometheus e blackbox: o Caddy do painel já é dono da porta 443.
+# Variáveis: /opt/charles/storage/.env (gerado pelo bootstrap a partir do cluster.env).
+#
+# Tetos de memória (mem_limit) e GOMEMLIMIT (~80% do teto, para o Go liberar memória antes de
+# o kernel matar o processo): os padrões são PONTOS DE PARTIDA para um nó de 1 GB de RAM, ainda
+# não validados no hardware real. Ajuste no cluster.env (CHARLES_MEM_*) depois de olhar
+# "sudo docker stats" com o sistema rodando alguns dias.
+# Imagens com versão fixa: atualize de propósito, lendo as notas de versão.
+name: charles-storage
+
+x-hardening: &hardening
+  restart: unless-stopped
+  read_only: true
+  security_opt:
+    - no-new-privileges:true
+  cap_drop: [ALL]
+  logging:
+    driver: journald
+    options:
+      tag: "charles-{{.Name}}"
+
+services:
+  caddy:
+    <<: *hardening
+    image: caddy:2.11-alpine
+    # Rede do host: assim o firewall (ufw) do nó vale também para as portas 80/443.
+    network_mode: host
+    cap_add: [NET_BIND_SERVICE]
+    mem_limit: ${CHARLES_MEM_CADDY:-96m}
+    environment:
+      CHARLES_STORAGE_DOMAIN: ${CHARLES_STORAGE_DOMAIN}
+      CHARLES_STORAGE_IP: ${CHARLES_STORAGE_IP}
+      CHARLES_BACKEND_IP: ${CHARLES_BACKEND_IP}
+      GOMEMLIMIT: ${CHARLES_GOMEMLIMIT_CADDY:-76MiB}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./secrets/prometheus-auth.caddy:/etc/caddy/prometheus-auth.caddy:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    tmpfs:
+      - /tmp
+
+  prometheus:
+    <<: *hardening
+    image: prom/prometheus:v3.16.0
+    user: "65534:65534"
+    network_mode: host
+    mem_limit: ${CHARLES_MEM_PROMETHEUS:-320m}
+    environment:
+      GOMEMLIMIT: ${CHARLES_GOMEMLIMIT_PROMETHEUS:-256MiB}
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      # Apaga o que for mais antigo que o tempo OU passar do tamanho (o que vier primeiro).
+      - --storage.tsdb.retention.time=${CHARLES_PROM_RETENTION_TIME:-15d}
+      - --storage.tsdb.retention.size=${CHARLES_PROM_RETENTION_SIZE:-2GB}
+      # Só escuta em localhost: o acesso de fora passa pelo Caddy (HTTPS + senha + só o backend).
+      - --web.listen-address=127.0.0.1:9090
+      - --web.route-prefix=/prometheus
+      - --web.external-url=https://${CHARLES_STORAGE_DOMAIN}/prometheus
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/rules:/etc/prometheus/rules:ro
+      # No disco de DADOS (não no cartão SD/sistema): o Prometheus escreve o tempo todo.
+      - ${CHARLES_PROM_DATA:-/srv/data/prometheus}:/prometheus
+
+  blackbox:
+    <<: *hardening
+    image: prom/blackbox-exporter:v0.29.1
+    # A imagem roda como root por padrão; aqui não: nobody + ping sem privilégio (sysctl).
+    user: "65534:65534"
+    network_mode: host
+    mem_limit: ${CHARLES_MEM_BLACKBOX:-64m}
+    environment:
+      GOMEMLIMIT: ${CHARLES_GOMEMLIMIT_BLACKBOX:-51MiB}
+    command:
+      - --config.file=/etc/blackbox/blackbox.yml
+      # Só o Prometheus (mesma máquina) consulta. Nada exposto na LAN.
+      - --web.listen-address=127.0.0.1:9115
+    volumes:
+      - ./blackbox.yml:/etc/blackbox/blackbox.yml:ro
+
+volumes:
+  caddy-data:
+  caddy-config:
