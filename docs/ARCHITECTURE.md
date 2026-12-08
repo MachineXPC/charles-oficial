@@ -1,5 +1,10 @@
 # Arquitetura do Charles V2
 
+> **Nota (2026-12-08):** este documento descreve a arquitetura da era V2, em que a sessão e os agentes são
+> Claude Code. Isso é o que o código ainda faz hoje, mas é **runtime legado a substituir** (a IA de produção
+> do Charles V3 é só a NVIDIA Nemotron; o runtime novo ainda não foi decidido). Estado atual:
+> [README.md](../README.md).
+
 Este documento explica **como o Charles é montado e por quê**. Cada decisão importante tem um
 registro (ADR) no fim, com o motivo e o que foi descartado.
 

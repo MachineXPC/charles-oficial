@@ -1,8 +1,22 @@
 # Charles V3 — Assistente e Ambiente Central de Trabalho
 
-> **Status (2026-12-01):** V3 implementada no código (branch `charles/migracao-nemotron`), 770 testes passando (660 Python + 110 Node), `make check` verde. **Próximo passo crítico:** `make smoke` no hardware real (T110) para validar V3 no navegador.
+> **Status (2026-12-08):** ultra pré-alpha. A V3 está implementada no código (checkpoint de 2026-12-01),
+> mas **nunca rodou num navegador nem no hardware real** (`make smoke` pendente no T110). Os números de
+> teste da seção "Estado do Projeto" foram medidos em 2026-12-01.
 
-Charles V3 é a **central de comando do homelab e ambiente central de trabalho** do Daniel. A **bancada** é onde você trabalha junto com vários **agentes** (sessões do Claude Code, cada uma no seu worktree): a IA faz o trabalho, você acompanha, decide e também programa na mão. O **Workspace** guarda seus **projetos** (contexto, decisões, pesquisas, tarefas). E a saúde dos servidores, para onde eles se conectam, suas tarefas e o backup, com uma sessão do **Claude Code** sempre aberta para conversar e agir.
+Charles V3 é a **central de comando do homelab e ambiente central de trabalho** do Daniel. A **bancada** é onde você trabalha junto com vários **agentes** (cada um no seu worktree): a IA faz o trabalho, você acompanha, decide e também programa na mão. O **Workspace** guarda seus **projetos** (contexto, decisões, pesquisas, tarefas). E a saúde dos servidores, para onde eles se conectam, suas tarefas e o backup.
+
+## Regras do projeto (decididas em 2026-12)
+
+- **IA de produção: só NVIDIA Nemotron** (API NVIDIA). Claude, Gemini e OpenAI não fazem parte do Charles.
+- **Claude Code é legado.** Hoje o código ainda executa os agentes da bancada como sessões do Claude Code
+  (`RuntimeTmux`, hooks, servidor MCP, terminal web e instalação no bootstrap). Isso está **marcado para
+  substituição**; o runtime que entra no lugar ainda **não foi decidido**. Até lá, os trechos abaixo e em
+  `docs/` que falam em Claude Code descrevem o que o código faz hoje, não o desenho final.
+- **Memória do projeto no Mem0 (obrigatório).** Quem trabalha no Charles e no servidor Raptor busca o
+  contexto no Mem0 antes de mexer e atualiza depois. **Ainda não existe integração do Mem0 no código do
+  Charles**; isto é uma regra de trabalho, não uma funcionalidade pronta.
+- **Nada é "pronto" sem evidência** (comando, saída, versão). O que só existe no papel conta como documentado.
 
 ---
 
@@ -120,13 +134,12 @@ Guia completo: **[docs/PRINCIPAL.md](docs/PRINCIPAL.md)** | Deploy: **[docs/DEPL
 core/        Charles Core — API, autenticação, regras (Python/FastAPI, arquitetura em camadas)
 sonda/       Sonda de monitoramento de cada nó (Python, só biblioteca padrão)
 sentinela/   Vigia a máquina principal e avisa no Telegram se ela cair (Python, só biblioteca padrão)
-mcp/         Servidor MCP: as ferramentas do Claude
+mcp/         Servidor MCP (legado: serve o Claude Code, que será substituído)
 web/         A bancada V3 — HTML/CSS/JS puro, sem build, sem terceiros, CSP estrita
 app/         App em tela cheia (Electron): hub + satélites, um por monitor
 deploy/      Configurações: systemd, Caddy, Prometheus, Compose, kiosk, hardening
-scripts/     Bootstrap dos nós, hook dos agentes (scripts/agentes/), ferramentas de desenvolvimento
+scripts/     Bootstrap dos nós, hook dos agentes (scripts/agentes/, legado do Claude Code), ferramentas de desenvolvimento
 docs/        Arquitetura, segurança, instalação, operação, agentes, app, editor, plano (ROADMAP.md)
-nexo-preparacao/ Preparação do framework NEXO (código de referência, contratos, testes)
 ```
 
 ---
@@ -145,33 +158,39 @@ make lock          # regenera requirements.lock com hashes (ARM64 + x86)
 
 ---
 
-## Estado do Projeto (2026-12-01)
+## Estado do Projeto (verificado em 2026-12-08)
 
-| Métrica | Valor |
-|---------|-------|
-| **Testes Python** | 660 passed, 1 skipped |
-| **Testes Node** | 110 passed |
-| **Lint (ruff)** | ✅ All checks passed |
-| **Types (mypy estrito)** | ✅ Success |
-| **ShellCheck** | ✅ All passed |
-| **CI (`make check`)** | ✅ Verde |
+Medido num ambiente de nuvem com Python 3.13 (o projeto mira 3.11), sobre o commit `0dfb5ed`. Antes o
+README dizia "770 testes passando, `make check` verde"; **isso não se confirmou**.
 
-### Implementado (código + testes)
-- ✅ **Etapas 0–8ab** (V3 core): PARAR/chat/paleta, Cabine, Oficina, Missão, macros, janela execução, grafo código, mapa impacto, árvore marcada, Gantt, grafo missões, modo foco, recorrências, placar, resumo manhã, MCP missões, Electron edições.
-- ✅ **Nemotron Integration**: 7 ferramentas, streaming SSE, multiagente (Planner/Executor/Reviewer), aprovação PIN, iterações configuráveis + continuação.
-- ✅ **Autorregeneração**: 10 entidades, 3 migrações (019-021), SoD, RecoveryAgent, feature flags.
-- ✅ **NEXO**: 10 entidades, 2 migrações (022-023), cápsulas, validação cruzada, checkpoint determinístico.
-- ✅ **5 migrações SQL** (019–023) aplicáveis incremental.
-- ✅ **Testes**: 660 Python + 110 Node = 770 passing.
+| Verificação | Resultado em 2026-12-08 |
+|---|---|
+| Testes Node | ✅ 110 passaram |
+| Testes Python (tudo, menos `test_multiagente.py`) | ⚠️ 2 falhas: `test_autorregeneracao::test_aprovacao_criacao_e_validacao` (a aprovação de teste já expirou: depende da data) e `test_busca_arquivos::test_rg_real_acha_so_o_permitido` |
+| `core/tests/test_multiagente.py` | ❌ várias falhas e erros, e a execução **trava** (não termina) |
+| Tipos (mypy estrito) | ❌ 2 erros reais: `plano` não definido em `application/orquestrador.py` (linhas 531 e 590) |
+| Lint (ruff) | ❌ 41 erros e 10 arquivos fora do formato |
+| ShellCheck | não verificado (não instalado no ambiente) |
+| `make dev` | ❌ quebrado: `core/requirements.lock` não tem hashes e tem linhas `-e` que apontam para o repositório arquivado `charles-v3.0` |
+
+Conclusão: o código da Fase 2 (multiagente) e da Fase 3 (runtime Nemotron) ainda não está fechado.
+`docs/auditorias/FASE-3-RUNTIME.md` já registrava que esses módulos não tinham testes de comportamento.
+
+### Implementado no papel e no código (sem validação completa)
+- **Etapas 0–8ab** (V3 core): PARAR/chat/paleta, Cabine, Oficina, Missão, macros, janela execução, grafo código, mapa impacto, árvore marcada, Gantt, grafo missões, modo foco, recorrências, placar, resumo manhã, MCP missões, Electron edições.
+- **Nemotron Integration**: 7 ferramentas, streaming SSE, multiagente (Planner/Executor/Reviewer), aprovação PIN, iterações configuráveis + continuação. *Multiagente com testes falhando (ver acima).*
+- **Autorregeneração**: 10 entidades, 3 migrações (019-021), SoD, RecoveryAgent, feature flags.
+- **NEXO**: 10 entidades, 2 migrações (022-023), cápsulas, validação cruzada, checkpoint determinístico.
+- **5 migrações SQL** (019–023) aplicáveis incrementalmente.
 
 ### Bloqueado (precisa hardware T110)
 - ❌ `make smoke` (Chromium/Playwright) — V3 nunca rodou num navegador.
-- ❌ `RuntimeTmux` (tmux worktree + Claude Code real) — Oficina/Missão não iniciam agentes reais.
+- ❌ `RuntimeTmux` (tmux worktree + Claude Code real, runtime legado a substituir) — Oficina/Missão não iniciam agentes reais.
 - ❌ Electron 3 monitores — edição automática não validada.
 - ❌ RSS do Core — linha de base R12 (repouso + 16 SSE + 3 agentes).
 - ❌ `charles-secret nemotron-api-key` — Nemotron real não testável.
 
-> Detalhes completos: **[docs/V3-PROGRESSO.md](docs/V3-PROGRESSO.md)** | Matriz requisitos: **[docs/MATRIZ_REQUISITOS.md](docs/MATRIZ_REQUISITOS.md)** | Relatório preparação vs repositório: **[PREPARACAO-vs-REPOSITORIO.md](PREPARACAO-vs-REPOSITORIO.md)**.
+> Detalhes completos: **[docs/V3-PROGRESSO.md](docs/V3-PROGRESSO.md)** | Matriz requisitos: **[docs/MATRIZ_REQUISITOS.md](docs/MATRIZ_REQUISITOS.md)**.
 
 ---
 

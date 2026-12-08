@@ -1,5 +1,9 @@
 # Agentes na bancada
 
+> **Nota (2026-12-08):** hoje um agente da bancada é uma sessão do Claude Code (`RuntimeTmux` + hook). É um
+> **runtime legado, marcado para substituição**; o que vem no lugar ainda não foi decidido. As regras de
+> risco, fila "Esperando você" e PIN abaixo valem para qualquer runtime. Estado atual: [README.md](../README.md).
+
 **Agente** = uma sessão do Claude Code trabalhando sozinha num *worktree*/branch próprio.
 (As coletas de monitoramento dos nós se chamam **sondas**; antes também eram "agentes".)
 

@@ -2,7 +2,7 @@ STATUS: V3-EM-ANDAMENTO
 
 # Charles 3.0 — ledger de progresso
 
-Spec: `~/charles-v3-prompt-mestre.md`. Branch: `danieli/charles-v3`.
+Spec: `docs/ORIGINAL-ESPECIFICACAO-V3.md`. Branch: `danieli/charles-v3`.
 
 ## 1. Etapa atual e próximo passo exato
 

@@ -1,5 +1,10 @@
 # Plano de evolução: do painel do homelab ao ambiente central de trabalho
 
+> **Documento histórico (revisão de 2026-11-27, era V2).** Cita Claude Code como "Supervisor" e provedores
+> Anthropic/OpenAI/Google. Hoje a IA de produção do Charles é **só a NVIDIA Nemotron**, e o Claude Code é
+> runtime legado a substituir. Vale como registro das decisões da época, **não como plano atual**. Estado
+> atual: [README.md](../README.md) e [V3-PROGRESSO.md](V3-PROGRESSO.md).
+
 Este documento é o plano para transformar o Charles no **ambiente central de trabalho** do
 Daniel: projetos de qualquer tipo, memória, agentes, modelos de IA, laboratório e execução
 supervisionada. Ele separa com clareza o que **existe e foi testado**, o que é **novo nesta
